@@ -6,6 +6,9 @@ on:
     - cron: '0 9 * * 1'
   workflow_dispatch: # Allow manual triggering
 
+permissions:
+  contents: read
+
 jobs:
   # Job 1: Check for dependency updates
   dependency-updates:
@@ -19,11 +22,14 @@ jobs:
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
-        node-version: '18.x'
+        node-version: '22'
         cache: 'npm'
         
     - name: Install dependencies
       run: npm ci
+
+    - name: Check runtime version
+      run: npm run preflight:runtime
       
     - name: Check for outdated packages
       run: |
@@ -49,16 +55,27 @@ jobs:
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
-        node-version: '18.x'
+        node-version: '22'
         cache: 'npm'
         
     - name: Install dependencies
       run: npm ci
+
+    - name: Check runtime version
+      run: npm run preflight:runtime
       
-    - name: Run npm audit
+    - name: Run blocking npm audit
+      run: npm run audit:security
+
+    - name: Write full npm audit report
+      if: always()
       run: |
         echo "## Security Audit Report" > security-report.md
-        npm audit --audit-level=low >> security-report.md || true
+        echo "### Blocking beta audit" >> security-report.md
+        npm run audit:security >> security-report.md || true
+        echo "" >> security-report.md
+        echo "### Raw npm audit detail" >> security-report.md
+        npm audit --audit-level=moderate >> security-report.md || true
         
     - name: Run Snyk security scan
       uses: snyk/actions/node@master
@@ -94,21 +111,24 @@ jobs:
       uses: actions/checkout@v4
       
     - name: Initialize CodeQL
-      uses: github/codeql-action/init@v2
+      uses: github/codeql-action/init@v4
       with:
         languages: ${{ matrix.language }}
         
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
-        node-version: '18.x'
+        node-version: '22'
         cache: 'npm'
         
     - name: Install dependencies
       run: npm ci
+
+    - name: Check runtime version
+      run: npm run preflight:runtime
       
     - name: Build application
       run: npm run build
       
     - name: Perform CodeQL Analysis
-      uses: github/codeql-action/analyze@v2
+      uses: github/codeql-action/analyze@v4

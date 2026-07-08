@@ -12,13 +12,9 @@ import {
   Users,
   Calendar,
   Receipt,
-  Package,
-  Truck,
-  ClipboardList,
   Settings,
   LogOut,
   User,
-  Building,
   Moon,
   Sun,
   Palette,
@@ -49,10 +45,7 @@ export function MobileMenu({ open, onOpenChange }: MobileMenuProps) {
     { icon: Receipt, label: 'Rechnungen', path: '/invoices' },
     { icon: Calendar, label: 'Termine', path: '/calendar' },
     { icon: Users, label: 'Kunden', path: '/customers' },
-    { icon: Building, label: 'Lieferanten', path: '/suppliers' },
-    { icon: Package, label: 'Inventar', path: '/inventory' },
-    { icon: Truck, label: 'Lieferscheine', path: '/delivery' },
-    { icon: ClipboardList, label: 'Auftragsbestätigungen', path: '/order-confirmations' },
+    { icon: FileText, label: 'Dokumente', path: '/documents' },
   ];
 
   return (

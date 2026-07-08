@@ -1,6 +1,6 @@
 import apiClient, { ApiError } from './api';
 import { ApiResponse } from '@/types/calendar';
-import { AppointmentFormData } from '../components/AppointmentDialog';
+import type { AppointmentFormData } from '@/types/appointment';
 
 // API-specific types for appointments
 export interface ApiAppointment extends AppointmentFormData {

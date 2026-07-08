@@ -6,33 +6,23 @@ import {
   FolderOpen,
   FileText,
   Receipt,
-  CheckCircle,
   Calendar,
   Users,
   FileImage,
-  Users2,
-  BarChart3,
-  HardHat,
   Settings,
   LogOut,
   ChevronUp,
   User2,
-  Truck,
-  MessageCircle,
   Keyboard,
-  HelpCircle,
-  Warehouse,
   Sun,
   Moon,
   Monitor,
   Palette,
   Contrast,
   Check,
-  Calculator,
 } from "lucide-react";
 
 import LanguageSelector from "@/components/LanguageSelector";
-import { TeamPresence } from "@/components/realtime";
 import { SearchForm } from "@/components/search-form";
 import { KeyboardShortcutsPanel } from "@/components/ui/keyboard-shortcuts-panel";
 import {
@@ -106,22 +96,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           description: t("navigation.quotesDesc"),
         },
         {
-          title: "Auftragsbestätigungen",
-          url: "/order-confirmations",
-          icon: CheckCircle,
-          description: "Verwaltung und Übersicht aller Auftragsbestätigungen",
-        },
-        {
           title: t("navigation.invoices"),
           url: "/invoices",
           icon: Receipt,
           description: t("navigation.invoicesDesc"),
-        },
-        {
-          title: "Lieferscheine",
-          url: "/delivery-notes",
-          icon: Truck,
-          description: "Verwaltung und Übersicht aller Lieferscheine",
         },
       ],
     },
@@ -135,74 +113,16 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           description: t("navigation.calendarDesc"),
         },
         {
-          title: "Team-Chat",
-          url: "/chat",
-          icon: MessageCircle,
-          description: "Echtzeitchat für Teams und Projektkoordination",
-        },
-        {
           title: t("navigation.customers"),
           url: "/customers",
           icon: Users,
           description: t("navigation.customersDesc"),
         },
         {
-          title: t("navigation.suppliers"),
-          url: "/suppliers",
-          icon: Truck,
-          description: t("navigation.suppliersDesc"),
-        },
-        {
           title: t("navigation.documents"),
           url: "/documents",
           icon: FileImage,
           description: t("navigation.documentsDesc"),
-        },
-        {
-          title: t("navigation.teams"),
-          url: "/teams",
-          icon: Users2,
-          description: t("navigation.teamsDesc"),
-        },
-      ],
-    },
-    {
-      title: t("navigation.analysis"),
-      items: [
-        {
-          title: t("navigation.analytics"),
-          url: "/analytics",
-          icon: BarChart3,
-          description: t("navigation.analyticsDesc"),
-        },
-        {
-          title: "BWA",
-          url: "/bwa",
-          icon: Calculator,
-          description: "Betriebswirtschaftliche Auswertung",
-        },
-        {
-          title: t("navigation.procurement"),
-          url: "/procurement",
-          icon: Warehouse,
-          description: t("navigation.procurementDesc"),
-        },
-        {
-          title: t("navigation.fieldService"),
-          url: "/field",
-          icon: HardHat,
-          description: t("navigation.fieldServiceDesc"),
-        },
-      ],
-    },
-    {
-      title: "Support",
-      items: [
-        {
-          title: "Dokumentation",
-          url: "/documentation",
-          icon: HelpCircle,
-          description: "Hilfe und Anleitungen für Bauplan Buddy",
         },
       ],
     },
@@ -226,9 +146,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           </SidebarMenuItem>
         </SidebarMenu>
 
-        <div className="flex items-center gap-2 px-4 py-2">
-          <TeamPresence />
-        </div>
         <SearchForm />
       </SidebarHeader>
 

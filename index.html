@@ -6,15 +6,15 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=5.0, user-scalable=yes"
     />
-    <title>Bauplan Buddy - Construction Management</title>
+    <title>Bauplan Buddy - Baustellenmanagement</title>
     <meta
       name="description"
-      content="Professional construction project management and planning tool for contractors and builders"
+      content="Lokale Projektverwaltung fuer Bau, Handwerk und Baustellenalltag"
     />
     <meta name="author" content="Bauplan Buddy" />
     <meta
       name="keywords"
-      content="construction, building, project management, planning, contractor, field work"
+      content="Bau, Handwerk, Projektverwaltung, Planung, Baustelle, Angebote, Rechnungen"
     />
 
     <!-- PWA Meta Tags -->
@@ -115,11 +115,11 @@
     <!-- Open Graph -->
     <meta
       property="og:title"
-      content="Bauplan Buddy - Construction Management"
+      content="Bauplan Buddy - Baustellenmanagement"
     />
     <meta
       property="og:description"
-      content="Professional construction project management and planning tool for contractors and builders"
+      content="Lokale Projektverwaltung fuer Bau, Handwerk und Baustellenalltag"
     />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="./icons/icon-512x512.png" />
@@ -130,11 +130,11 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta
       name="twitter:title"
-      content="Bauplan Buddy - Construction Management"
+      content="Bauplan Buddy - Baustellenmanagement"
     />
     <meta
       name="twitter:description"
-      content="Professional construction project management and planning tool for contractors and builders"
+      content="Lokale Projektverwaltung fuer Bau, Handwerk und Baustellenalltag"
     />
     <meta name="twitter:image" content="./icons/icon-512x512.png" />
 
@@ -170,9 +170,9 @@
             max-width: 400px;
           "
         >
-          <h1 style="margin: 0 0 20px 0; font-size: 2em">🏗️ Bauplan Buddy</h1>
+          <h1 style="margin: 0 0 20px 0; font-size: 2em">Bauplan Buddy</h1>
           <p style="margin: 0 0 20px 0; opacity: 0.9">
-            Construction Management
+            Baustellenmanagement
           </p>
           <div
             style="
@@ -186,7 +186,7 @@
             "
           ></div>
           <p style="margin: 0; font-size: 0.9em; opacity: 0.8">
-            Lädt React App...
+            App wird geladen...
           </p>
         </div>
       </div>
@@ -434,7 +434,7 @@
                     // New content is available
                     if (
                       confirm(
-                        "Eine neue Version ist verfügbar. Jetzt aktualisieren?"
+                        "Eine neue Version ist verfuegbar. Jetzt aktualisieren?"
                       )
                     ) {
                       window.location.reload();
@@ -465,10 +465,10 @@
             <div style="position: fixed; bottom: 20px; left: 20px; right: 20px; background: #2563eb; color: white; padding: 16px; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; z-index: 1000; box-shadow: 0 4px 12px rgba(0,0,0,0.3);">
               <div>
                 <strong>Bauplan Buddy installieren</strong><br>
-                <small>Für bessere Performance und Offline-Nutzung</small>
+                <small>Fuer bessere Performance und Offline-Nutzung</small>
               </div>
               <button onclick="installApp()" style="background: white; color: #2563eb; border: none; padding: 8px 16px; border-radius: 4px; font-weight: bold;">Installieren</button>
-              <button onclick="this.parentElement.parentElement.remove()" style="background: transparent; color: white; border: none; padding: 8px; margin-left: 8px;">×</button>
+              <button onclick="this.parentElement.parentElement.remove()" style="background: transparent; color: white; border: none; padding: 8px; margin-left: 8px;">&times;</button>
             </div>
           `;
           document.body.appendChild(installBanner);
@@ -519,7 +519,7 @@
           // Warning after 3 seconds of unresponsiveness
           if (timeDiff > 3000 && !isEmergencyModeActive) {
             console.warn(
-              "Window may be unresponsive, timeDiff:",
+                  "Fenster reagiert moeglicherweise nicht, Zeitdifferenz:",
               timeDiff + "ms"
             );
 
@@ -540,7 +540,7 @@
                 font-size: 14px;
                 box-shadow: 0 2px 10px rgba(0,0,0,0.2);
               ">
-                ⚠️ Window may be unresponsive
+                    Fenster reagiert moeglicherweise nicht
               </div>
             `;
             document.body.appendChild(warningDiv);
@@ -581,7 +581,7 @@
                     width: 100%;
                     border: 3px solid #dc2626;
                   ">
-                    <h1 style="margin: 0 0 20px 0; color: #dc2626; font-size: 2.5em;">⚠️ Fenster reagiert nicht</h1>
+                        <h1 style="margin: 0 0 20px 0; color: #dc2626; font-size: 2.5em;">Fenster reagiert nicht</h1>
                     <p style="margin: 0 0 20px 0; color: #374151; font-size: 1.2em;">Das Browser-Fenster ist nicht mehr reaktionsfähig.</p>
                     <div style="
                       margin: 30px 0;
@@ -591,7 +591,7 @@
                       color: #92400e;
                       text-align: left;
                     ">
-                      <strong style="display: block; margin-bottom: 10px;">🔧 Lösungsvorschläge:</strong>
+                          <strong style="display: block; margin-bottom: 10px;">Loesungsvorschlaege:</strong>
                       <div style="margin-left: 20px;">
                         1. Seite neu laden (empfohlen)<br>
                         2. Browser neu starten<br>
@@ -613,7 +613,7 @@
                         font-weight: bold;
                         transition: background 0.3s;
                       " onmouseover="this.style.background='#b91c1c'" onmouseout="this.style.background='#dc2626'">
-                        🔄 Seite neu laden
+                            Seite neu laden
                       </button>
                       <button onclick="window.open(window.location.origin + '/', '_blank')" style="
                         background: #2563eb;
@@ -626,7 +626,7 @@
                         margin: 5px;
                         font-weight: bold;
                       ">
-                        🌐 Neues Fenster
+                            Neues Fenster
                       </button>
                       <button onclick="window.close()" style="
                         background: #6b7280;
@@ -638,7 +638,7 @@
                         font-size: 16px;
                         margin: 5px;
                       ">
-                        ❌ Fenster schließen
+                            Fenster schliessen
                       </button>
                     </div>
                     <div style="
@@ -650,8 +650,8 @@
                       color: #6b7280;
                     ">
                       <strong>Technische Details:</strong><br>
-                      Unresponsive time: ${timeDiff}ms<br>
-                      Timestamp: ${new Date().toLocaleString()}
+                          Zeit ohne Rueckmeldung: ${timeDiff}ms<br>
+                          Zeitpunkt: ${new Date().toLocaleString()}
                     </div>
                   </div>
                 </div>

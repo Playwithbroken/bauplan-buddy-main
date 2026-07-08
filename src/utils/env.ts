@@ -1,16 +1,30 @@
 /**
  * Utility to safely access environment variables in both Vite and Jest/Node environments.
- * Uses direct import.meta.env access (no eval) for Vite, and process.env for Node/tests.
+ * Uses a lazy Vite env reader and process.env fallback for Node/tests.
  */
-export function getEnvVar(key: string, defaultValue?: string): string | undefined {
-  // Vite environment — import.meta.env is statically replaced at build time
-  if (typeof import.meta !== 'undefined' && import.meta.env) {
-    const value = import.meta.env[key] as string | undefined;
-    if (value !== undefined) return value;
+const readViteEnv = ():
+  | Record<string, string | boolean | undefined>
+  | undefined => {
+  if (typeof import.meta !== "undefined" && import.meta.env) {
+    return import.meta.env as Record<string, string | boolean | undefined>;
   }
 
-  // Node.js / Jest environment fallback
-  if (typeof process !== 'undefined' && process?.env) {
+  return undefined;
+};
+
+export function getEnvVar(
+  key: string,
+  defaultValue?: string,
+): string | undefined {
+  const viteEnv = readViteEnv();
+  if (viteEnv) {
+    const value = viteEnv[key];
+    if (value !== undefined) {
+      return String(value);
+    }
+  }
+
+  if (typeof process !== "undefined" && process?.env) {
     return process.env[key] ?? defaultValue;
   }
 
@@ -18,13 +32,13 @@ export function getEnvVar(key: string, defaultValue?: string): string | undefine
 }
 
 export function isDevelopment(): boolean {
-  return getEnvVar('MODE') !== 'production';
+  return getEnvVar("MODE") !== "production";
 }
 
 export function isProduction(): boolean {
-  return getEnvVar('MODE') === 'production';
+  return getEnvVar("MODE") === "production" || getEnvVar("PROD") === "true";
 }
 
 export function isTest(): boolean {
-  return getEnvVar('NODE_ENV') === 'test' || getEnvVar('MODE') === 'test';
+  return getEnvVar("NODE_ENV") === "test" || getEnvVar("MODE") === "test";
 }

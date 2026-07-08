@@ -13,6 +13,7 @@ dist-ssr
 coverage
 playwright-report
 playwright-beta-report
+.playwright-mcp/
 test-results
 test-results-beta
 release/
@@ -23,6 +24,7 @@ audit-report.txt
 temp_*.txt
 *_results.txt
 *_verification.txt
+desktop-beta-*.png
 
 # Editor directories and files
 .vscode/*

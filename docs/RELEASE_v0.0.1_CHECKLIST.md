@@ -1,113 +1,147 @@
-# Desktop Beta Release Checklist
+# Desktop-Beta Release-Checkliste
 
-Use this checklist for the local Windows/Electron beta build. Current package
-version: `0.0.2-beta.17`.
+Hinweis: Diese Datei behaelt ihren historischen Namen
+`RELEASE_v0.0.1_CHECKLIST.md`, damit aeltere Release-Verweise weiter
+funktionieren. Die aktuelle Release-Notiz fuer `0.0.2-beta.17` ist
+`docs/RELEASE_0.0.2-beta.17.md`; diese Datei ist die lokale
+Desktop-Beta-Abnahmecheckliste.
 
-## 1. Pre-release sanity
+Diese Checkliste gilt fuer den lokalen Windows/Electron-Beta-Build. Aktuelle
+Paketversion: `0.0.2-beta.17`.
 
-- Confirm the release branch contains only intended beta-stabilization changes.
-- Confirm `release/`, `dist/`, `playwright-report/`, `test-results/`, and local logs are not staged.
-- Confirm the beta scope is local-first: Dashboard, Projekte, Angebote, Rechnungen, Kalender, Kunden, Dokumente, Einstellungen.
+## 1. Pre-Release-Pruefung
 
-Commands:
+- Sicherstellen, dass der Release-Branch nur beabsichtigte
+  Beta-Stabilisierungs-Aenderungen enthaelt.
+- Sicherstellen, dass `release/`, `dist/`, `playwright-report/`,
+  `playwright-beta-report/`, `.playwright-mcp/`, `test-results/`,
+  `test-results-beta/` und lokale Logs nicht gestaged sind.
+- Sicherstellen, dass der Beta-Scope local-first bleibt: Dashboard, Projekte,
+  Angebote, Rechnungen, Kalender, Kunden, Dokumente, Einstellungen.
+
+Befehle:
 
 ```bash
 git status
 npm run quality:beta
+npm run bundle:beta
+npm run changeset:beta:diff
 npm run quality:desktop-beta
 npm run quality:desktop-beta:installer
+npm run release:beta:docs
 ```
 
-The default Playwright beta smoke runs Chromium only. Use
-`PLAYWRIGHT_FULL_MATRIX=true npm run test:e2e:legacy` for the wider legacy
-browser matrix after installing all Playwright browsers.
+Der normale Playwright-Beta-Smoke laeuft nur mit Chromium. Fuer die breitere
+Legacy-Browser-Matrix nach Installation aller Playwright-Browser:
 
-## 2. Windows preflight
+```bash
+PLAYWRIGHT_FULL_MATRIX=true npm run test:e2e:legacy
+```
 
-Run the desktop release preflight without publishing:
+## 2. Windows-Preflight
+
+Desktop-Release-Preflight ohne Publishing ausfuehren:
 
 ```bash
 npm run preflight:desktop-release:win
 ```
 
-For GitHub Actions publishing, confirm signing and publishing secrets are configured
-before setting `publish=true`.
+Fuer GitHub-Actions-Publishing muessen Signing- und Publishing-Secrets
+konfiguriert sein, bevor `publish=true` gesetzt wird.
 
-## 3. Local installer dry run
+## 3. Lokaler Installer-Dry-Run
 
 ```bash
 npm run build:desktop:win
 ```
 
-If this fails while extracting `winCodeSign` with `Cannot create symbolic link`,
-enable Windows Developer Mode or run the build from an elevated shell. The app
-bundle itself is already validated when `npm run build` and the preflight pass.
-For the repeatable local desktop beta gate, run:
+Dieser Befehl ist der normale Windows-Releasepfad und kann je nach
+Signing-/Windows-Umgebung zusaetzliche Voraussetzungen haben. Fuer das
+reproduzierbare lokale Desktop-Beta-Gate:
 
 ```bash
 npm run quality:desktop-beta
 ```
 
-This also launches the unpacked Windows app once and checks that the production
-renderer starts.
+Dieses Gate startet auch die unpacked Windows-App einmal und prueft, dass der
+Produktions-Renderer startet.
 
-For a distributable unsigned beta installer, run:
+Fuer einen verteilbaren unsigned Beta-Installer:
 
 ```bash
 npm run quality:desktop-beta:installer
+npm run release:beta:docs
 ```
 
-This final gate also verifies the unsigned Windows beta Authenticode status and
-runs `npm run smoke:desktop:win:installer`. The installer smoke performs a
-silent install into a local test directory, launches the installed EXE, waits
-for the production renderer startup signal, checks login, restarts the
-installed app, verifies project persistence, exports and imports a backup,
-exercises the native update panel, then removes the test installation again.
-Before that isolated flow, it checks the package-based default per-user install
-path and removes that default test installation too. It refuses to run if an
-existing local installation is detected at the default user install path.
+Dieses finale Gate baut den lokalen unsigned Beta-Installer mit
+`signExecutable=false`, prueft VersionInfo, unsigned
+Windows-Beta-Authenticode-Status und fuehrt
+`npm run smoke:desktop:win:installer` aus. Der Installer-Smoke installiert
+still in ein lokales Testverzeichnis, startet die installierte EXE, wartet auf
+das Produktions-Renderer-Signal, prueft Login, startet die App neu, prueft
+Projektpersistenz, exportiert und importiert ein Backup, prueft das native
+Update-Panel und entfernt die Testinstallation wieder. Vor diesem isolierten
+Flow prueft er den paketbasierten Default-Installationspfad pro Benutzer und
+entfernt auch diese Default-Testinstallation. Das Gate bricht ab, wenn am
+Default-Benutzerpfad bereits eine lokale Installation erkannt wird.
 
-Validate artifacts in `release/`:
+Artefakte in `release/` pruefen:
 
-- Windows installer `.exe`
-- updater metadata `beta.yml`
-- blockmap file
+- Windows-Installer `.exe`
+- Updater-Metadaten `beta.yml`
+- Blockmap-Datei
 
-Current local beta artifact:
+Aktuelles lokales Beta-Artefakt:
 
 - `release/Bauplan Buddy Setup 0.0.2-beta.17.exe`
-- SHA256 `7AD97E1DF4E677B6E2F387110A54C8033963E8A2579E7119EF67A3968EC825BD`
+- Groesse `120014740` Bytes
+- SHA256 `1F1FE43DDBAB787A260840FEFC9B4D96529A8EDB19D9B3E9E95496E72DEB80A0`
+- `beta.yml` Release-Date `2026-07-08T13:29:44.664Z`
 
-The full local installer gate passed for this artifact on 31.05.2026.
+Das komplette lokale Installer-Gate ist fuer dieses Artefakt am 08.07.2026
+gruen gelaufen.
 
-GitHub PR CI status:
+Artefakt-Nachkontrolle vom 08.07.2026: Das komplette lokale Installer-Gate
+wurde nach Security-Update, Capability-Schicht und deutschem
+Wiederherstellungs-Polish erneut ausgefuehrt. `Get-FileHash`,
+Installer-Groesse und `release\beta.yml` wurden gegen das lokale Artefakt
+geprueft. `npm run release:beta:docs` bestaetigt, dass die Release-Dokus mit
+den oben genannten Werten uebereinstimmen.
 
-- `CI/CD Pipeline` Run `#53` passed for commit `ecdcd14`.
-- This CI gate covers TypeScript, lint, Jest coverage reporting, Vite build,
-  and the Playwright beta smoke.
+GitHub-PR-CI-Status:
 
-## 4. Manual beta smoke
+- `CI/CD Pipeline` Run `#53` war fuer Commit `ecdcd14` gruen.
+- Dieses CI-Gate deckt TypeScript, Lint, Jest-Coverage-Reporting, Vite-Build
+  und den Playwright-Beta-Smoke ab.
 
-Record the result in `docs/DESKTOP_BETA_MANUAL_QA.md`.
+## 4. Manueller Beta-Smoke
 
-- Install and launch the Windows app. The automated installer smoke already
-  covers silent install, launch, login, app restart, persistence,
-  backup export/import, native update-panel handling, and cleanup; this manual
-  step should use the interactive NSIS One-Click launch from Explorer.
-- Log in with `admin@bauplan.de` / `admin123`.
-- Create one project, quote, invoice, appointment, customer, and document entry.
-- Edit one project title, filter the project list, and confirm the changed title remains after reload.
-- Export one quote and one invoice from the local beta list.
-- Delete one document entry and confirm the delete prompt appears.
-- Close and restart the app.
-- Confirm the entries remain available.
-- Export a backup, reset the beta data, and restore the backup.
-- Download a support report and confirm it does not contain raw customer/project records.
-- Open Einstellungen and reset beta demo data.
-- Check the app at 1366x768, 1920x1080, 768x1024, and 390x844 viewport widths.
-- Confirm the app shows no crash screen and no visible encoding damage.
+Ergebnis in `docs/DESKTOP_BETA_MANUAL_QA.md` dokumentieren.
 
-## 5. Rollback readiness
+- Windows-App installieren und starten. Der automatische Installer-Smoke deckt
+  Silent-Install, Start, Login, App-Neustart, Persistenz, Backup-Export,
+  Backup-Import, natives Update-Panel und Bereinigung bereits ab; dieser
+  manuelle Schritt nutzt den interaktiven NSIS-One-Click-Start aus dem
+  Explorer.
+- Mit `admin@bauplan.de` / `admin123` anmelden.
+- Je ein Projekt, Angebot, Rechnung, Termin, Kunde und Dokument anlegen.
+- Einen Projekttitel bearbeiten, Projektliste filtern und pruefen, dass der
+  geaenderte Titel nach Reload erhalten bleibt.
+- Ein Angebot und eine Rechnung aus der lokalen Liste exportieren.
+- Einen Dokumenteintrag loeschen und pruefen, dass die Loeschabfrage erscheint.
+- App schliessen und neu starten.
+- Pruefen, dass die Eintraege weiterhin vorhanden sind.
+- Backup exportieren, lokale Beispieldaten zuruecksetzen und Backup
+  wiederherstellen.
+- Supportbericht herunterladen und pruefen, dass er keine rohen Kunden- oder
+  Projektdatensaetze enthaelt.
+- Einstellungen oeffnen und lokale Beispieldaten zuruecksetzen.
+- App bei 1366x768, 1920x1080, 768x1024 und 390x844 pruefen.
+- Pruefen, dass die App keinen Crash-Screen und keine sichtbaren
+  Encoding-Schaeden zeigt.
 
-- Keep the previous beta installer available.
-- If the build is bad, mark the release as draft/prerelease and ship a patched beta.
+## 5. Rollback-Bereitschaft
+
+- Vorherigen Beta-Installer verfuegbar halten.
+- Wenn der Build fehlerhaft ist, Release als Draft/Prerelease markieren und
+  eine gepatchte Beta ausliefern.

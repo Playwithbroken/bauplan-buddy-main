@@ -30,7 +30,7 @@ interface Window {
     openPath: (targetPath: string) => Promise<{ ok: boolean; reason?: string; message?: string }>;
     openFileDialog: (
       filters?: Array<{ name: string; extensions: string[] }>,
-      properties?: Array<"openFile" | "openDirectory" | "multiSelections" | "showHiddenFiles" | "createDirectory" | "promptToCreate" | "noResolveAliases" | "treatPackageAsDirectory" | "dontAddToRecent">,
+      properties?: Array<"openFile" | "multiSelections">,
       title?: string
     ) => Promise<{ canceled: boolean; filePaths: string[] }>;
     readFile: (targetPath: string) => Promise<{
@@ -86,8 +86,5 @@ interface Window {
         total: number;
       };
     }) => void) => () => void;
-  };
-  electron?: {
-    openTearOffDialog: (path: string, title?: string, width?: number, height?: number) => void;
   };
 }

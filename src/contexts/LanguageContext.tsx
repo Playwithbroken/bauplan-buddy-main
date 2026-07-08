@@ -18,8 +18,54 @@ interface LanguageContextType {
   direction: 'ltr' | 'rtl';
 }
 
+const DEFAULT_LANGUAGE = 'de';
+
+const defaultTranslations: Record<string, Translations> = {
+  de: deTranslations,
+  en: enTranslations,
+};
+
+const defaultTranslate = (key: string): string => {
+  const keys = key.split('.');
+  let translation: string | Translations = defaultTranslations[DEFAULT_LANGUAGE];
+
+  for (const currentKey of keys) {
+    if (
+      translation &&
+      typeof translation === 'object' &&
+      currentKey in translation
+    ) {
+      translation = (translation as Translations)[currentKey];
+      continue;
+    }
+
+    return key;
+  }
+
+  return typeof translation === 'string' ? translation : key;
+};
+
+const defaultLanguageContext: LanguageContextType = {
+  language: DEFAULT_LANGUAGE,
+  setLanguage: () => undefined,
+  t: defaultTranslate,
+  translations: defaultTranslations,
+  formatDate: (date: Date, options?: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('de-DE', options ?? {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    }).format(date),
+  formatNumber: (value: number, options?: Intl.NumberFormatOptions) =>
+    new Intl.NumberFormat('de-DE', options ?? {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value),
+  direction: 'ltr',
+};
+
 // Create the context with a default value
-const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
+const LanguageContext = createContext<LanguageContextType>(defaultLanguageContext);
 
 // Define the provider props
 interface LanguageProviderProps {
@@ -115,9 +161,5 @@ export const LanguageProvider: React.FC<LanguageProviderProps> = ({
 
 // Custom hook to use the language context
 export const useLanguage = (): LanguageContextType => {
-  const context = useContext(LanguageContext);
-  if (context === undefined) {
-    throw new Error('useLanguage must be used within a LanguageProvider');
-  }
-  return context;
+  return useContext(LanguageContext);
 };

@@ -23,7 +23,7 @@ const LoginPage = () => {
     setShowPassword,
     isLoading,
     error,
-    demoCredentials,
+    demoCredentials: localCredentials,
     submitLogin,
     quickLogin,
   } = useLoginPageState();
@@ -46,7 +46,7 @@ const LoginPage = () => {
     await submitLogin(data.email, data.password);
   };
 
-  const fillDemoCredentials = (email: string, password: string) => {
+  const fillLocalCredentials = (email: string, password: string) => {
     setValue("email", email, { shouldValidate: true });
     setValue("password", password, { shouldValidate: true });
   };
@@ -65,14 +65,14 @@ const LoginPage = () => {
                 <Building2 className="h-12 w-12 text-blue-600" />
               </div>
               <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Bauplan Buddy</h1>
-              <p className="text-gray-600 dark:text-gray-400">Lokale Desktop-Beta anmelden</p>
+              <p className="text-gray-600 dark:text-gray-400">Lokale Desktop-Version anmelden</p>
             </div>
 
             <Card>
               <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">
                 <CardHeader className="space-y-1 text-center">
                   <CardTitle className="text-2xl">Anmeldung</CardTitle>
-                  <CardDescription>Mit freigegebenem Beta-Konto fortfahren</CardDescription>
+                  <CardDescription>Mit lokalem Konto fortfahren</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   {error && (
@@ -128,7 +128,7 @@ const LoginPage = () => {
                   </Button>
 
                   <p className="text-center text-sm text-gray-600">
-                    Lokale Testkonten bleiben von produktiven Web-Konten getrennt.
+                    Lokale Konten bleiben von produktiven Web-Konten getrennt.
                   </p>
                 </CardFooter>
               </form>
@@ -136,19 +136,19 @@ const LoginPage = () => {
 
             <Card className="border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-900/20">
               <CardHeader>
-                <CardTitle className="text-sm text-blue-800 dark:text-blue-200">Beta-Testkonten</CardTitle>
+                <CardTitle className="text-sm text-blue-800 dark:text-blue-200">Lokale Konten</CardTitle>
                 <CardDescription className="text-blue-600 dark:text-blue-300">
                   Rolle wählen und lokale Zugangsdaten übernehmen
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="grid grid-cols-2 gap-2">
-                  {demoCredentials.map((cred) => (
+                  {localCredentials.map((cred) => (
                     <Button
                       key={cred.role}
                       variant="outline"
                       size="sm"
-                      onClick={() => fillDemoCredentials(cred.email, cred.password)}
+                      onClick={() => fillLocalCredentials(cred.email, cred.password)}
                       className="justify-start text-xs"
                       disabled={isLoading}
                     >
@@ -183,33 +183,33 @@ const LoginPage = () => {
 
         <div className="relative hidden lg:flex lg:w-1/2">
           <div className="absolute inset-0">
-            <div className="h-full w-full bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-700" />
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(255,255,255,0.25),_transparent_60%)]" />
+            <div className="h-full w-full bg-[#123c3f]" />
+            <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.06)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.06)_1px,transparent_1px)] bg-[size:48px_48px]" />
           </div>
           <div className="relative z-10 flex h-full w-full flex-col justify-between p-12 text-white">
             <div className="space-y-6">
-              <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-1 text-sm font-medium text-white/90">
-                <BriefcaseBusiness className="h-4 w-4" /> Arbeitsstand lokale Beta
+              <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-1 text-sm font-medium text-white/90 ring-1 ring-white/15">
+                <BriefcaseBusiness className="h-4 w-4" /> Lokale Desktop-Version
               </span>
               <h2 className="text-4xl font-semibold leading-tight">Baualltag lokal im Griff.</h2>
               <p className="max-w-sm text-base text-white/80">
-                Projekte, Angebote, Rechnungen, Termine und Dokumente laufen in
-                dieser Beta stabil auf dem Desktop.
+                Projekte, Angebote, Rechnungen, Termine und Dokumente bleiben
+                lokal auf dem Desktop verfügbar.
               </p>
             </div>
-            <div className="rounded-2xl border border-white/20 bg-white/10 p-6 backdrop-blur">
+            <div className="rounded-xl border border-white/15 bg-white/10 p-6 shadow-2xl backdrop-blur">
               <p className="text-sm uppercase tracking-wide text-white/70">Heute auf Ihrer Agenda</p>
               <ul className="mt-4 space-y-3 text-sm">
                 <li className="flex items-center gap-3">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white">08:30</span>
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f4b860]/20 text-[#ffd28a]">08:30</span>
                   Baustellen-Check-in Projekt Südtor
                 </li>
                 <li className="flex items-center gap-3">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white">11:00</span>
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f4b860]/20 text-[#ffd28a]">11:00</span>
                   Lieferantengespräch Stahlkonstruktion
                 </li>
                 <li className="flex items-center gap-3">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white">15:15</span>
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f4b860]/20 text-[#ffd28a]">15:15</span>
                   Freigabe Finanzbericht Q2
                 </li>
               </ul>

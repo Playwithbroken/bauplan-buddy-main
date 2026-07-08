@@ -48,6 +48,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Run desktop beta quality gate
+        run: npm run quality:beta
+
       - name: Preflight checks
         env:
           PUBLISH_ENABLED: ${{ github.event_name == 'push' || github.event.inputs.publish == 'true' }}
@@ -66,13 +69,7 @@ jobs:
 
       - name: Build desktop artifacts (no publish)
         if: (github.event_name != 'push' && github.event.inputs.publish != 'true') && matrix.platform == 'win'
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: >
-          npx electron-builder
-          --${{ matrix.platform }}
-          --config.${{ matrix.platform }}.target=${{ matrix.target }}
-          --publish never
+        run: npm run build:desktop:win:unsigned
 
       - name: Build desktop artifacts (no publish, mac multi-target)
         if: (github.event_name != 'push' && github.event.inputs.publish != 'true') && matrix.platform == 'mac'
@@ -106,7 +103,12 @@ jobs:
           --mac dmg zip
           --publish always
 
+      - name: Smoke check unsigned Windows release artifacts
+        if: (github.event_name != 'push' && github.event.inputs.publish != 'true') && matrix.platform == 'win'
+        run: npm run verify:desktop-release:win:unsigned
+
       - name: Smoke check release artifacts
+        if: (github.event_name == 'push' || github.event.inputs.publish == 'true') || matrix.platform != 'win'
         run: node scripts/verify-desktop-release.cjs --platform=${{ matrix.verify_platform }} --dir=release
 
       - name: Upload release artifacts

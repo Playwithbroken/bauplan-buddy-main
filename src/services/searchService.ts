@@ -2,25 +2,26 @@ import Fuse from 'fuse.js';
 
 export interface SearchResultItem {
   id: string;
-  type: 'project' | 'invoice' | 'contact' | 'document' | 'action';
+  type: 'project' | 'invoice' | 'customer' | 'quote' | 'appointment' | 'document' | 'action';
   title: string;
   subtitle: string;
   url?: string;
   tags?: string[];
-  metadata?: any;
+  metadata?: unknown;
 }
 
-// Mock data for search demo
+// Local desktop search seed for valid beta routes only.
 const MOCK_DATA: SearchResultItem[] = [
-  { id: 'p1', type: 'project', title: 'Office Renovation Berlin', subtitle: 'Active • Due Oct 25', url: '/projects/1' },
-  { id: 'p2', type: 'project', title: 'Villa Schmidt Construction', subtitle: 'Planning • Budget €1.2M', url: '/projects/2' },
-  { id: 'i1', type: 'invoice', title: 'INV-2023-001', subtitle: '€4,500.00 • Overdue', url: '/invoices/1' },
-  { id: 'i2', type: 'invoice', title: 'INV-2023-002', subtitle: '€12,000.00 • Paid', url: '/invoices/2' },
-  { id: 'c1', type: 'contact', title: 'Hans Müller', subtitle: 'Architect • Berlin', url: '/contacts/1' },
-  { id: 'c2', type: 'contact', title: 'Schmidt Bau GmbH', subtitle: 'Contractor • Munich', url: '/contacts/2' },
-  { id: 'd1', type: 'document', title: 'Floor_Plan_v2.pdf', subtitle: 'Blueprint • 2.4MB', url: '/docs/1' },
-  { id: 'a1', type: 'action', title: 'Create New Invoice', subtitle: 'Action', url: '/invoices/new' },
-  { id: 'a2', type: 'action', title: 'Add New Project', subtitle: 'Action', url: '/projects/new' },
+  { id: 'p1', type: 'project', title: 'Wohnhaus Suedtor', subtitle: 'Projekt - aktiv', url: '/projects' },
+  { id: 'p2', type: 'project', title: 'Sanierung Altbau Mitte', subtitle: 'Projekt - Planung', url: '/projects' },
+  { id: 'q1', type: 'quote', title: 'Angebot Metallbau Eingang', subtitle: 'Angebot - Entwurf', url: '/quotes' },
+  { id: 'i1', type: 'invoice', title: 'Rechnung RE-001', subtitle: 'Rechnung - offen', url: '/invoices' },
+  { id: 'c1', type: 'customer', title: 'Familie Mueller', subtitle: 'Kunde - aktiv', url: '/customers' },
+  { id: 'c2', type: 'customer', title: 'Schmidt Bau GmbH', subtitle: 'Kunde - Firma', url: '/customers' },
+  { id: 'a1', type: 'appointment', title: 'Baustellenbegehung', subtitle: 'Termin - Kalender', url: '/calendar' },
+  { id: 'd1', type: 'document', title: 'Bauzeitenplan.pdf', subtitle: 'Dokument - lokal', url: '/documents' },
+  { id: 'a2', type: 'action', title: 'Neue Rechnung erfassen', subtitle: 'Aktion', url: '/invoices' },
+  { id: 'a3', type: 'action', title: 'Neues Projekt anlegen', subtitle: 'Aktion', url: '/projects' },
 ];
 
 class SearchService {
@@ -29,7 +30,7 @@ class SearchService {
   constructor() {
     const options = {
       keys: ['title', 'subtitle', 'type', 'tags'],
-      threshold: 0.3, // Fuzzy match threshold
+      threshold: 0.3,
       distance: 100,
     };
     this.fuse = new Fuse(MOCK_DATA, options);
@@ -37,10 +38,9 @@ class SearchService {
 
   search(query: string): SearchResultItem[] {
     if (!query) return [];
-    return this.fuse.search(query).map(result => result.item);
+    return this.fuse.search(query).map((result) => result.item);
   }
 
-  // In a real app, this would index data from API
   async indexData(data: SearchResultItem[]) {
     this.fuse.setCollection(data);
   }

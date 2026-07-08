@@ -23,21 +23,95 @@ Realtime-/AI-Demo-Flaechen.
 
 ## Abnahme-Status
 
-- `npm run quality:desktop-beta:installer` ist am 31.05.2026 auf dem aktuellen
-  HEAD mit robustem Installer-Smoke-Cleanup gruen gelaufen.
-- Automatisiert geprueft sind TypeScript, Lint, Jest, Playwright-Beta-Smoke,
-  Vite-Build, Kernmodul-Persistenz, Drucklayout-Persistenz,
+- Das Desktop-Installer-Gate `npm run quality:desktop-beta:installer` wurde am
+  14.06.2026 nach dem `changeset:beta:diff`-Gate, der Release-Doku-
+  Aktualisierung und dem Vite-Chunk-Split erneut vollstaendig gruen
+  ausgefuehrt.
+- Das Desktop-Installer-Gate `npm run quality:desktop-beta:installer` wurde am
+  06.07.2026 erneut vollstaendig gruen ausgefuehrt. Der Lauf deckte
+  `quality:beta`, unpacked Windows-Build/-Smoke, unsigned Installer-Build,
+  Authenticode-`NotSigned`-Pruefung, VersionInfo, Installer-Smoke und
+  Release-Doku-Abgleich ab.
+- Automatisiert geprueft sind TypeScript, Lint, `scope:desktop-beta`,
+  `artifact:hygiene`, `changeset:beta`, `changeset:beta:diff`, `audit:security`,
+  `test:inventory`, Jest,
+  Playwright-Beta-Smoke, Vite-Build, `bundle:beta`, Kernmodul-Persistenz, Drucklayout-Persistenz,
   lokale Kunde/Projekt/Angebot-Beziehungen,
   Bereinigung lokaler Kunden-/Projektverweise beim Loeschen,
   Angebots-/Rechnungs-Export und Druckansicht mit Kunde/Projekt-Kontext,
+  optionales Drucklogo inklusive Logogroesse, Logo-Position, alter
+  Speicherstaende ohne Logo, Drucklayout-Reset und verworfener ungueltiger
+  Logo-Daten,
   lokaler Dokumentimport, importierte und verlinkte Dokument-Neuzuordnung,
   Missing-File-Zustand, Backup-Export, Backup-Import mit Bestaetigung und
   Supportbericht ohne Rohdaten.
+- Der Produktionsbuild trennt React und grosse optionale Bibliotheken in
+  stabile Vendor-Chunks. Der Haupt-JavaScript-Chunk bleibt dadurch unter der
+  Vite-Warngrenze von 500 kB; `npm run bundle:beta` blockiert Regressionen.
+- Der lokale Build-/Desktop-Stack wurde fuer diesen Kandidaten konservativ
+  aktualisiert: Vite `7.3.5`, Electron `40.10.3`, Electron-Builder `26.15.3`
+  und Electron-Updater `6.8.9`. Major-Upgrades bleiben fuer eine separate
+  Produktphase ausgeklammert.
+- Der lokale unsigned Windows-Build nutzt `CSC_IDENTITY_AUTO_DISCOVERY=false`:
+  Der Beta-Installer bleibt unsigned, aber EXE-Icon und
+  VersionInfo-Ressourcen werden weiter geschrieben. Das Release-Verify prueft
+  ProductName, FileDescription und CompanyName gegen `Bauplan Buddy`.
+- `npm run artifact:hygiene` ist Teil von `quality:beta` und blockiert neue
+  getrackte Build-/Release-/Playwright-/Test-Artefakte. Historisch getrackte
+  `coverage/`-Dateien bleiben als separater Cleanup-Block dokumentiert.
+- Route- und Performance-Preloading akzeptieren die sichtbaren Desktop-Beta-
+  Routen, importieren aber keine alten `src/pages/*`-Chunks mehr. Das
+  reduziert Doppelstruktur-Risiko zwischen aktueller Desktop-Shell und alter
+  Web-Seitenbasis.
 - Das Desktop-Installer-Gate prueft zusaetzlich Desktop-Preflight, unpacked
   App-Smoke, unsigned Installer-Build, Release-Artefaktpruefung,
   Authenticode-`NotSigned`-Status, Default-Installationspfad,
   Silent-Install-Smoke, Start der installierten App, Login, echten
-  App-Neustart, Projektpersistenz, nativen Update-Panel-Check und Cleanup.
+  App-Neustart, Projektpersistenz, nativen Update-Panel-Check, Bereinigung und
+  Release-Doku-Aktualisierung mit anschliessendem Abgleich.
+- Die Desktop-Sicherheitsbasis ist fuer diesen Kandidaten gehaertet:
+  High/Critical-Dependency-Findings und nicht dokumentierte Moderate-Findings
+  werden durch `npm run audit:security` blockiert, Electron-Datei-IPC ist auf
+  erlaubte Benutzer-/App-Pfade begrenzt,
+  Schreibvorgaenge pruefen Dateinamen und Payload-Groesse, externe Links sind
+  auf HTTPS-Allowlist-Hosts reduziert, Datei-Dialogoptionen werden auf
+  `openFile` und optional `multiSelections` begrenzt, neue Renderer-Fenster
+  werden blockiert, Navigation bleibt auf dem App-Origin, und der lokale
+  Renderer-Server setzt Security-Header inklusive CSP. Die alte
+  `window.electron.openTearOffDialog`-Kompatibilitaet wurde aus dem normalen
+  Desktop-Pfad entfernt; Pop-out-Fenster nutzen den typisierten
+  `window.desktop.openTearOff`-Kanal.
+  `npm run audit:security` blockiert High/Critical sowie nicht dokumentierte
+  Moderate-Findings. Die einzige aktuelle Ausnahme ist die dev-only
+  Jest/Istanbul-`js-yaml`-Kette `GHSA-h67p-54hq-rp68` mit Ablaufdatum
+  `2026-07-31`; `npm audit fix --force` wird wegen brechendem
+  `ts-jest`-Downgrade nicht verwendet. Am 18.06.2026 wurden neue
+  Advisory-Meldungen ohne Force-Fix geschlossen: `dompurify` ist per Override
+  auf `3.4.11`, `@electron/get` nutzt `undici@7.28.0`; produktive
+  Dependencies melden mit `npm audit --omit=dev --audit-level=moderate` wieder
+  0 Vulnerabilities. Der GitHub-Haupt-CI-Workflow fuehrt
+  `scope:desktop-beta`, `artifact:hygiene`, `changeset:beta`,
+  `changeset:beta:diff`, `audit:security` und `test:inventory` vor Tests,
+  Build, Bundle-Check und Playwright-Smoke aus; der Desktop-Release-Workflow
+  fuehrt vor Preflight und Electron-Builder das komplette `quality:beta`-Gate
+  aus.
+- Die lokale Web/Desktop-Faehigkeitsschicht ist getestet: Dokumentimport,
+  Dokumentverlinkung, Dokumentoeffnung, Backup-Restore und Desktop-Update-Check
+  haengen an `src/utils/appCapabilities.ts` und werden durch
+  `src/app-capabilities.test.ts` abgesichert.
+- Das Jest-Beta-Gate ist bewusst eng gehalten und wird durch
+  `npm run test:inventory` abgesichert: `npm run test` umfasst
+  `src/app-capabilities.test.ts`, `src/beta-smoke.test.ts` und
+  `src/electron-security.test.ts`; 83 weitere Legacy-/Full-Suite-Tests bleiben
+  als separater Haertungsblock ausserhalb der lokalen Desktop-Beta-Abnahme.
+- Sicherheits-Nachkontrolle vom 06.07.2026: Produktive Dependencies melden mit
+  `npm audit --omit=dev --audit-level=moderate` weiterhin 0 Vulnerabilities.
+  `npm run audit:security` bleibt gruen und erlaubt nur die dokumentierte
+  dev-only Jest/Istanbul-`js-yaml`-Ausnahme bis `2026-07-31`.
+- Sicherheits-Nachkontrolle vom 07.07.2026: Produktive Dependencies melden mit
+  `npm audit --omit=dev --audit-level=moderate` weiterhin 0 Vulnerabilities,
+  und `npm run audit:security` bleibt mit derselben dokumentierten Ausnahme
+  gruen.
 - Das manuelle Abnahmeprotokoll liegt in `docs/DESKTOP_BETA_MANUAL_QA.md`.
 
 ## Artefakte
@@ -45,37 +119,76 @@ Realtime-/AI-Demo-Flaechen.
 - Installer: `release/Bauplan Buddy Setup 0.0.2-beta.17.exe`
 - Blockmap: `release/Bauplan Buddy Setup 0.0.2-beta.17.exe.blockmap`
 - Updater-Metadaten: `release/beta.yml`
-- SHA256: `7AD97E1DF4E677B6E2F387110A54C8033963E8A2579E7119EF67A3968EC825BD`
+- Groesse: `120014740` Bytes
+- SHA256: `1F1FE43DDBAB787A260840FEFC9B4D96529A8EDB19D9B3E9E95496E72DEB80A0`
+- `beta.yml` Release-Date: `2026-07-08T13:29:44.664Z`
 
-## Beta-Konten
+Nachkontrolle vom 15.06.2026: `npm run quality:desktop-beta:installer`
+laeuft nach dem Desktop-/Build-Update und der Umstellung auf lokale unsigned
+Builds ohne Zertifikat-Autodiscovery gruen. Das Installer-Artefakt wurde neu
+gebaut, VersionInfo und unsigned Authenticode-Status wurden geprueft, die
+Doku-Werte wurden aktualisiert und anschliessend abgeglichen.
+
+Nachkontrolle vom 17.06.2026: `npm run quality:desktop-beta:installer`
+laeuft nach der Env-/Auth-Korrektur, Changeset-Sortierung und Installer-Smoke-
+Haertung erneut gruen. Der Browser-Teil des Installer-Smokes nutzt einen
+lokalen Offline-User-Seed fuer Daten-, Projekt- und Backup-Flows; die echte
+Electron-Login-/Updater-Pruefung im installierten App-Fenster bleibt erhalten.
+
+Nachkontrolle vom 18.06.2026: `npm run quality:desktop-beta:installer`
+laeuft nach den `dompurify`-/`undici`-Security-Overrides erneut gruen. Der
+Installer wurde neu gebaut, SHA256 und `beta.yml`-Release-Date wurden auf die
+aktuellen Artefakte aktualisiert und der Installer-Smoke hat Installation,
+Start, Neustart, lokale Projektpersistenz, Backup/Restore und Update-Panel
+geprueft.
+
+## Lokale Konten
 
 - `admin@bauplan.de` / `admin123`
 - `manager@bauplan.de` / `manager123`
 - `user@bauplan.de` / `user123`
 
-Diese Konten sind nur fuer die lokale Desktop-/Demo-Beta vorgesehen.
+Diese Konten sind nur fuer die lokale Desktop-Version vorgesehen.
 
 ## Bekannte Einschraenkungen
 
 - Dokumente koennen lokal importiert oder verlinkt werden. JSON-Backups
   enthalten Metadaten, Dateipfade und verfuegbare lokale Dateiinhalte als
-  Beta-Archivdaten; Kunde/Projekt-Zuordnungen bleiben lokal erhalten; nicht
+  lokale Archivdaten; Kunde/Projekt-Zuordnungen bleiben lokal erhalten; nicht
   lesbare Dateien werden als Warnung protokolliert.
-- Reset und Backup-Import ueberschreiben lokale Beta-Daten nur nach sichtbarer
+- Reset und Backup-Import ueberschreiben lokale Daten nur nach sichtbarer
   Bestaetigung. Der Installer-Smoke akzeptiert diese Bestaetigungen im
   automatisierten Backup/Restore-Pfad.
 - Der Supportbericht enthaelt sichere Summen zu Dokumenten und Drucklayout,
-  aber keine Projekt-, Kunden-, Dokumenttitel oder Dateipfade.
-- Briefkopf, Brieffuss, Papierformat, Ausrichtung und Raender sind lokale
-  Beta-Drucklayout-Einstellungen. Angebote und Rechnungen koennen eine
-  Druckansicht oeffnen; produktive PDF-Nummernkreise, finale Pflichtangaben und
-  GoBD-Pruefung folgen spaeter.
-- Der Update-Endpoint ist fuer lokale Beta-Tests nicht produktiv angebunden.
+  aber keine Projekt-, Kunden-, Dokumenttitel, Dateipfade, Logo-Dateinamen oder
+  Logo-Daten.
+- `npm run audit:security` ist gruen. Die vorherige moderate
+  `exceljs`/`uuid`-Finding-Kette wurde durch Entfernen der ungenutzten direkten
+  `exceljs`-Dependency geschlossen; Excel-Export im bestehenden Code nutzt
+  `@e965/xlsx`. Die verbleibende erlaubte dev-only Jest/Istanbul-`js-yaml`-
+  Ausnahme ist bis `2026-07-31` dokumentiert.
+- Logo, Logogroesse, Logo-Position, Briefkopf, Brieffuss, Papierformat,
+  Ausrichtung und Raender sind lokale Drucklayout-Einstellungen. Das Logo kann
+  als PNG, JPG oder WebP bis 1 MB hinterlegt, in Klein, Normal oder Gross
+  angezeigt und neben oder ueber dem Briefkopf platziert werden. Angebote und
+  Rechnungen koennen eine Druckansicht oeffnen. Unter `Einstellungen >
+  Drucklayout` gibt es eine Drucklayout-Vorschau fuer Logo, Briefkopf,
+  Brieffuss, Papierformat, Raender und native Druckdialog-Pruefung sowie einen
+  bestaetigten Reset auf Standardwerte; produktive PDF-Nummernkreise, finale
+  Pflichtangaben und GoBD-Pruefung werden in einem spaeteren Release ergaenzt.
+- Update-Checks sind in dieser lokalen Desktop-Version derzeit deaktiviert.
 - Der gepackte Desktop-Renderer verwendet einen stabilen lokalen Origin, damit
-  die local-first Beta-Daten App-Neustarts ueberstehen.
-- `npm run build:desktop:win` kann lokal an `winCodeSign`-Symlink-Rechten
-  scheitern. Fuer diese Beta ist `npm run build:desktop:win:unsigned` der
-  reproduzierbare lokale Fallback.
+  die local-first Daten App-Neustarts ueberstehen.
+- `npm run build:desktop:win` ist der normale Windows-Releasepfad und kann je
+  nach Signing-/Windows-Umgebung zusaetzliche Voraussetzungen haben. Fuer die
+  lokale unsigned Beta-Abnahme ist `npm run quality:desktop-beta:installer`
+  der reproduzierbare Pfad; intern nutzt er
+  `CSC_IDENTITY_AUTO_DISCOVERY=false`, prueft VersionInfo,
+  `NotSigned`-Status, Installer-Smoke und Release-Doku-Abgleich.
+- Der GitHub-Actions-No-Publish-Pfad fuer Windows nutzt denselben unsigned
+  Build- und Verify-Pfad (`build:desktop:win:unsigned` und
+  `verify:desktop-release:win:unsigned`), damit manuelle CI-Dry-Runs dieselbe
+  Beta-Abnahme wie lokal pruefen.
 - Der Windows-Beta-Installer nutzt explizit NSIS One-Click fuer die lokale
   per-user Installation.
 - Die Desktop-Paketidentitaet ist `bauplan-buddy`; alte Template-Pfade wie
@@ -88,6 +201,6 @@ Diese Konten sind nur fuer die lokale Desktop-/Demo-Beta vorgesehen.
 ## Relevante Dokumente
 
 - `docs/DESKTOP_BETA_STATUS.md`
-- `docs/RELEASE_v0.0.1_CHECKLIST.md`
+- `docs/RELEASE_v0.0.1_CHECKLIST.md` (historisch benannte lokale Beta-Checkliste)
 - `docs/DESKTOP_BETA_MANUAL_QA.md`
 - `docs/DESKTOP_RELEASE_PIPELINE.md`

@@ -21,11 +21,14 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Check runtime version
+        run: npm run preflight:runtime
 
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
@@ -35,6 +38,24 @@ jobs:
 
       - name: Lint beta surface
         run: npm run lint
+
+      - name: Check desktop beta scope
+        run: npm run scope:desktop-beta
+
+      - name: Check generated artifact hygiene
+        run: npm run artifact:hygiene
+
+      - name: Check beta changeset scope
+        run: npm run changeset:beta
+
+      - name: Check beta changeset diff hygiene
+        run: npm run changeset:beta:diff
+
+      - name: Run blocking security audit
+        run: npm run audit:security
+
+      - name: Check beta test inventory
+        run: npm run test:inventory
 
       - name: Run unit tests with coverage
         run: >
@@ -74,6 +95,9 @@ jobs:
 
       - name: Build frontend
         run: npm run build
+
+      - name: Check beta bundle size
+        run: npm run bundle:beta
 
       - name: Run Playwright beta smoke
         run: npm run test:e2e

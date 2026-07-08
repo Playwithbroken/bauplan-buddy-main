@@ -9,6 +9,23 @@ interface SearchBarProps {
   autoFocus?: boolean;
 }
 
+const BETA_ROUTE_PREFIXES = [
+  '/dashboard',
+  '/projects',
+  '/customers',
+  '/quotes',
+  '/invoices',
+  '/calendar',
+  '/documents',
+  '/settings',
+];
+
+function isBetaRoute(url: string): boolean {
+  return BETA_ROUTE_PREFIXES.some(
+    (route) => url === route || url.startsWith(`${route}?`) || url.startsWith(`${route}/`)
+  );
+}
+
 export const SearchBar: React.FC<SearchBarProps> = ({ 
   className = '',
   placeholder = 'Suchen...',
@@ -32,7 +49,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   // Handle search input changes
   useEffect(() => {
     if (query.trim()) {
-      const searchResults = SearchService.search(query);
+      const searchResults = SearchService.search(query).filter((result) => isBetaRoute(result.url));
       setResults(searchResults.slice(0, 8)); // Limit to 8 results
       setIsOpen(true);
       setSelectedIndex(-1);

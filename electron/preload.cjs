@@ -28,10 +28,3 @@ const desktopApi = {
 };
 
 contextBridge.exposeInMainWorld("desktop", desktopApi);
-
-contextBridge.exposeInMainWorld('electron', {
-  // Legacy alias kept for compatibility with existing UI calls.
-  openTearOffDialog: (path, title, width, height) => {
-    ipcRenderer.send("open-tear-off", { path, title, width, height });
-  },
-});

@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Search, FileText, Users, FolderOpen, Receipt, Calendar, X, Truck, CheckCircle, Building } from "lucide-react"
+import { Search, FileText, Users, FolderOpen, Receipt, Calendar, X } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 
 import { Label } from '@/components/ui/label'
@@ -22,7 +22,7 @@ type SearchResult = {
   title: string
   description: string
   url: string
-  category: 'page' | 'project' | 'invoice' | 'customer' | 'supplier' | 'delivery-note' | 'order-confirmation'
+  category: 'page' | 'project' | 'invoice' | 'customer'
   icon: React.ElementType
   badge?: string
 }
@@ -32,14 +32,9 @@ const searchablePages: SearchResult[] = [
   { id: 'p2', title: 'Projekte', description: 'Bauprojekte verwalten', url: '/projects', category: 'page', icon: FolderOpen },
   { id: 'p3', title: 'Angebote', description: 'Angebote erstellen und verwalten', url: '/quotes', category: 'page', icon: FileText },
   { id: 'p4', title: 'Rechnungen', description: 'Rechnungen verwalten', url: '/invoices', category: 'page', icon: Receipt },
-  { id: 'p5', title: 'Lieferscheine', description: 'Lieferscheine verwalten', url: '/delivery-notes', category: 'page', icon: Truck },
-  { id: 'p6', title: 'Auftragsbestätigungen', description: 'Auftragsbestätigungen verwalten', url: '/order-confirmations', category: 'page', icon: CheckCircle },
   { id: 'p7', title: 'Kunden', description: 'Kundenverwaltung', url: '/customers', category: 'page', icon: Users },
-  { id: 'p8', title: 'Lieferanten', description: 'Lieferantenverwaltung', url: '/suppliers', category: 'page', icon: Building },
-  { id: 'p9', title: 'Team', description: 'Team & Ressourcen Management', url: '/teams', category: 'page', icon: Users },
   { id: 'p10', title: 'Kalender', description: 'Terminplanung', url: '/calendar', category: 'page', icon: Calendar },
   { id: 'p11', title: 'Dokumente', description: 'Dokumentenverwaltung', url: '/documents', category: 'page', icon: FileText },
-  { id: 'p12', title: 'Analytics', description: 'Analysen und Reports', url: '/analytics', category: 'page', icon: FileText },
   { id: 'p13', title: 'Einstellungen', description: 'App-Einstellungen', url: '/settings', category: 'page', icon: FileText },
 ]
 
@@ -49,9 +44,6 @@ const getCategoryBadge = (category: SearchResult['category']): string => {
     'project': 'Projekt',
     'invoice': 'Rechnung',
     'customer': 'Kunde',
-    'supplier': 'Lieferant',
-    'delivery-note': 'Lieferschein',
-    'order-confirmation': 'Auftragsbestätigung',
   }
   return badges[category]
 }
@@ -80,7 +72,7 @@ export function SearchForm({
     const storage = AppStorageService.getInstance()
     const state = storage.getState()
 
-    // Search projects
+    // Projekte suchen
     state.projects?.forEach(project => {
       if (
         project.name?.toLowerCase().includes(lowerQuery) ||
@@ -118,43 +110,6 @@ export function SearchForm({
       }
     })
 
-    // Search delivery notes
-    state.deliveryNotes?.forEach(note => {
-      if (
-        note.deliveryNoteNumber?.toLowerCase().includes(lowerQuery) ||
-        note.customerName?.toLowerCase().includes(lowerQuery) ||
-        note.projectName?.toLowerCase().includes(lowerQuery)
-      ) {
-        results.push({
-          id: `delivery-${note.id}`,
-          title: `Lieferschein ${note.deliveryNoteNumber || ''}`,
-          description: `${note.customerName || ''} - ${note.deliveryDate || ''}`,
-          url: `/delivery-notes?id=${note.id}`,
-          category: 'delivery-note',
-          icon: Truck,
-          badge: note.status || 'Offen'
-        })
-      }
-    })
-
-    // Search order confirmations
-    state.orderConfirmations?.forEach(order => {
-      if (
-        order.orderNumber?.toLowerCase().includes(lowerQuery) ||
-        order.customerName?.toLowerCase().includes(lowerQuery)
-      ) {
-        results.push({
-          id: `order-${order.id}`,
-          title: `Auftragsbestätigung ${order.orderNumber || ''}`,
-          description: `${order.customerName || ''} - ${order.orderDate || ''}`,
-          url: `/order-confirmations?id=${order.id}`,
-          category: 'order-confirmation',
-          icon: CheckCircle,
-          badge: order.status || 'Offen'
-        })
-      }
-    })
-
     // Search customers
     state.customers?.forEach(customer => {
       if (
@@ -171,26 +126,6 @@ export function SearchForm({
           category: 'customer',
           icon: Users,
           badge: customer.type || 'Standard'
-        })
-      }
-    })
-
-    // Search suppliers
-    state.suppliers?.forEach(supplier => {
-      if (
-        supplier.name?.toLowerCase().includes(lowerQuery) ||
-        supplier.supplierNumber?.toLowerCase().includes(lowerQuery) ||
-        supplier.email?.toLowerCase().includes(lowerQuery) ||
-        supplier.phone?.toLowerCase().includes(lowerQuery)
-      ) {
-        results.push({
-          id: `supplier-${supplier.id}`,
-          title: supplier.name || 'Unbenannter Lieferant',
-          description: `Lieferanten-Nr. ${supplier.supplierNumber || ''} - ${supplier.email || supplier.phone || ''}`,
-          url: `/suppliers?id=${supplier.id}`,
-          category: 'supplier',
-          icon: Building,
-          badge: supplier.category || 'Standard'
         })
       }
     })
@@ -344,7 +279,7 @@ export function SearchForm({
               <Search className="size-8 mx-auto mb-2 text-muted-foreground opacity-50" />
               <p className="text-sm font-medium text-foreground">Keine Ergebnisse gefunden</p>
               <p className="text-xs text-muted-foreground mt-1">
-                Versuchen Sie Projekt-, Rechnungs-, Kunden- oder Lieferantennummern
+                Versuchen Sie Projekt-, Rechnungs- oder Kundennummern
               </p>
             </div>
           )}

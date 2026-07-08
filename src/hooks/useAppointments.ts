@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, useEffect } from 'react';
 import { AppointmentService, StoredAppointment } from '../services/appointmentService';
 import { AppointmentAPI, AppointmentFilters } from '../services/appointmentAPI';
-import { AppointmentFormData } from '../components/AppointmentDialog';
+import type { AppointmentFormData } from '@/types/appointment';
 import { offlineSync, SyncStatus } from '../services/offlineSyncService';
 import { ConflictDetectionService } from '../services/conflictDetectionService';
 import { getEnvVar } from '@/utils/env';

@@ -50,7 +50,7 @@ const Switch = React.forwardRef<
           "pointer-events-none rounded-full bg-background shadow-lg ring-0 transition-transform flex items-center justify-center p-0.5 data-[state=unchecked]:translate-x-0",
           thumbClass,
           // Custom bezier for springy effect
-          "transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
+          "transition-transform duration-300 ease-out"
         )}
       >
         {thumbIcon && (

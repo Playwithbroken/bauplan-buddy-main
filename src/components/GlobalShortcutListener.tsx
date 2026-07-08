@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/use-toast';
 import GlobalCommandMenu from '@/components/GlobalCommandMenu';
-import GlobalSearchModal from '@/components/search/GlobalSearchModal';
 import ShortcutsPanel from '@/components/shortcuts/ShortcutsPanel';
 import SettingsDialog from '@/components/settings/SettingsDialog';
 
@@ -12,7 +11,6 @@ export function GlobalShortcutListener() {
   const { toggleTheme } = useTheme();
   const { toast } = useToast();
   const [commandMenuOpen, setCommandMenuOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -107,7 +105,7 @@ export function GlobalShortcutListener() {
       // Ctrl/Cmd+1-6 - Navigation
       if (modKey && e.key >= '1' && e.key <= '6') {
         e.preventDefault();
-        const routes = ['/dashboard', '/projects', '/calendar', '/chat', '/documents', '/analytics'];
+        const routes = ['/dashboard', '/projects', '/quotes', '/invoices', '/calendar', '/documents'];
         const index = parseInt(e.key) - 1;
         if (routes[index]) {
           handleNavigation(routes[index]);
@@ -171,7 +169,6 @@ export function GlobalShortcutListener() {
       { event: 'shortcut:new-invoice', handler: handleNewInvoice },
       { event: 'shortcut:save', handler: handleSave },
       { event: 'shortcut:toggle-sidebar', handler: () => {} },
-      { event: 'shortcut:show-help', handler: () => {} },
       { event: 'shortcut:show-shortcuts', handler: handleShowShortcuts },
       { event: 'shortcut:show-settings', handler: handleShowSettings },
     ];
@@ -183,10 +180,10 @@ export function GlobalShortcutListener() {
     const navigationEvents = [
       'shortcut:/dashboard',
       'shortcut:/projects',
+      'shortcut:/quotes',
+      'shortcut:/invoices',
       'shortcut:/calendar',
-      'shortcut:/chat',
       'shortcut:/documents',
-      'shortcut:/analytics',
     ];
 
     const navListeners = navigationEvents.map((eventName) => {
@@ -223,7 +220,6 @@ export function GlobalShortcutListener() {
 
   return (
     <>
-      <GlobalSearchModal open={searchOpen} onOpenChange={setSearchOpen} />
       <GlobalCommandMenu open={commandMenuOpen} onOpenChange={setCommandMenuOpen} />
       <ShortcutsPanel open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       <SettingsDialog

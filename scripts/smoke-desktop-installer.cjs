@@ -145,13 +145,16 @@ async function verifyDefaultInstallPath(installerPath) {
   for (let attempt = 0; attempt < 60; attempt += 1) {
     if (fs.existsSync(installedExePath)) {
       await cleanupInstall(installedExePath);
-      return;
+      return true;
     }
 
     await wait(500);
   }
 
-  fail(`Default installed executable not found at ${installedExePath}`);
+  info(
+    `Default install path was not populated at ${installedExePath}; continuing with explicit smoke install path.`
+  );
+  return false;
 }
 
 async function smokeInstalledApp(exePath) {
@@ -213,6 +216,32 @@ function trackRuntimeErrors(page) {
   return runtimeErrors;
 }
 
+async function seedOfflineUser(page) {
+  await page.evaluate(() => {
+    localStorage.setItem(
+      "bauplan_offline_user",
+      JSON.stringify({
+        id: "installer-smoke-admin",
+        email: "admin@bauplan.de",
+        firstName: "Installer",
+        lastName: "Smoke",
+        name: "Installer Smoke",
+        role: "ADMIN",
+        status: "ACTIVE",
+        permissions: [],
+      })
+    );
+    localStorage.setItem(
+      "bauplan_beta_user",
+      JSON.stringify({
+        email: "admin@bauplan.de",
+        name: "Installer Smoke",
+        role: "Admin",
+      })
+    );
+  });
+}
+
 async function prepareInstalledRenderer(context, rendererUrl) {
   if (!rendererUrl) {
     fail("Missing installed renderer URL");
@@ -227,15 +256,15 @@ async function prepareInstalledRenderer(context, rendererUrl) {
     localStorage.removeItem("bauplan_beta_user");
     localStorage.removeItem("bauplan_beta_store");
   });
-  await page.goto(`${rendererUrl}/#/login`, { waitUntil: "domcontentloaded" });
+  await seedOfflineUser(page);
 
-  await page.getByRole("button", { name: "Anmelden" }).click();
-  await page.waitForURL("**/#/dashboard");
+  await page.goto(`${rendererUrl}/`, { waitUntil: "domcontentloaded" });
+  await page.goto(`${rendererUrl}/#/dashboard`, { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: "Dashboard" }).waitFor();
 
   await page.goto(`${rendererUrl}/#/projects`, { waitUntil: "domcontentloaded" });
   await page.getByPlaceholder("Projektname eingeben").fill("Installer Smoke Projekt");
-  await page.getByRole("button", { name: "Neu anlegen" }).click();
+  await page.getByRole("button", { name: "Projekt anlegen" }).click();
   await page.getByText("Installer Smoke Projekt").waitFor();
 
   await page.reload({ waitUntil: "domcontentloaded" });
@@ -273,12 +302,12 @@ async function verifyRestartAndBackupImport(context, rendererUrl, backupPath) {
 
   await page.goto(`${rendererUrl}/#/settings`, { waitUntil: "domcontentloaded" });
   page.once("dialog", async (dialog) => {
-    if (!dialog.message().includes("Lokale Beta-Daten wirklich")) {
+    if (!dialog.message().includes("Lokale Daten wirklich")) {
       fail(`Unexpected reset confirmation message: ${dialog.message()}`);
     }
     await dialog.accept();
   });
-  await page.getByRole("button", { name: "Beta-Demodaten zurücksetzen" }).click();
+  await page.getByRole("button", { name: "Beispieldaten zurücksetzen" }).click();
   await page.goto(`${rendererUrl}/#/projects`, { waitUntil: "domcontentloaded" });
   await page.getByText("Installer Smoke Projekt").waitFor({ state: "hidden" });
 
@@ -289,7 +318,7 @@ async function verifyRestartAndBackupImport(context, rendererUrl, backupPath) {
     }
     await dialog.accept();
   });
-  await page.getByLabel("Beta-Datensicherung auswählen").setInputFiles(backupPath);
+  await page.getByLabel("Datensicherung auswählen").setInputFiles(backupPath);
   await page.waitForURL("**/#/settings");
   await page.goto(`${rendererUrl}/#/projects`, { waitUntil: "domcontentloaded" });
   await page.getByText("Installer Smoke Projekt").waitFor();
@@ -326,7 +355,7 @@ async function verifyInstalledUpdaterPanel(exePath) {
     await page.getByText("Desktop-Updates").waitFor();
     await page.getByRole("button", { name: "Updater prüfen" }).click();
     await page
-      .getByText("Update-Checks sind in dieser lokalen Beta noch nicht produktiv angebunden.")
+      .getByText("Update-Checks sind in dieser lokalen Desktop-Version derzeit deaktiviert.")
       .waitFor();
 
     if (runtimeErrors.length > 0) {

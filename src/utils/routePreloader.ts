@@ -12,23 +12,27 @@ const defaultConfig: PreloadConfig = {
   delay: 100
 };
 
-// Route import mapping for dynamic imports
-const routeImports: Record<string, () => Promise<unknown>> = {
-  '/dashboard': () => import('../pages/Dashboard'),
-  '/projects': () => import('../pages/Projects'),
-  '/quotes': () => import('../pages/Quotes'),
-  '/invoices': () => import('../pages/Invoices'),
-  '/order-confirmations': () => import('../pages/OrderConfirmations'),
-  '/customers': () => import('../pages/Customers'),
-  '/suppliers': () => import('../pages/Suppliers'),
-  '/documents': () => import('../pages/Documents'),
-  '/teams': () => import('../pages/Teams'),
-  '/analytics': () => import('../pages/Analytics'),
-  '/field': () => import('../pages/FieldWorker'),
-  '/calendar': () => import('../pages/CalendarSimple'),
-  '/chat': () => import('../pages/Chat'),
-  '/admin': () => import('../pages/Admin')
-};
+export const betaPreloadRoutes = [
+  '/dashboard',
+  '/projects',
+  '/customers',
+  '/quotes',
+  '/invoices',
+  '/calendar',
+  '/documents',
+  '/settings'
+] as const;
+
+// Desktop beta scope: the visible product renders as one local WebApp shell.
+// Route preloading therefore records valid beta routes without importing old
+// src/pages/* chunks that are not the current desktop product UI.
+const routeImports: Record<string, () => Promise<unknown>> =
+  Object.fromEntries(
+    betaPreloadRoutes.map((route) => [
+      route,
+      () => Promise.resolve({ route, shell: 'desktop-beta' }),
+    ]),
+  );
 
 // Track preloaded routes to avoid duplicate requests
 const preloadedRoutes = new Set<string>();

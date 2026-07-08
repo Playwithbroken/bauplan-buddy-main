@@ -16,13 +16,10 @@ import {
   FileText,
   Receipt,
   Calendar,
-  MessageCircle,
   Users,
   FileImage,
-  BarChart3,
   HelpCircle,
   Settings as SettingsIcon,
-  Truck,
   Search,
   Plus,
 } from 'lucide-react';
@@ -61,6 +58,22 @@ const GROUP_LABELS: Record<StaticEntryGroup, string> = {
 };
 
 const MAX_RESULTS = 8;
+const BETA_ROUTE_PREFIXES = [
+  '/dashboard',
+  '/projects',
+  '/customers',
+  '/quotes',
+  '/invoices',
+  '/calendar',
+  '/documents',
+  '/settings',
+];
+
+function isBetaRoute(url: string): boolean {
+  return BETA_ROUTE_PREFIXES.some(
+    (route) => url === route || url.startsWith(`${route}?`) || url.startsWith(`${route}/`),
+  );
+}
 
 const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ open, onOpenChange }) => {
   const navigate = useNavigate();
@@ -87,7 +100,7 @@ const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ open, onOpenChang
       setResults([]);
       return;
     }
-    const searchResults = SearchService.search(query);
+    const searchResults = SearchService.search(query).filter((result) => isBetaRoute(result.url));
     setResults(searchResults.slice(0, MAX_RESULTS));
   }, [open, query]);
 
@@ -95,16 +108,13 @@ const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ open, onOpenChang
     // Navigation
     { id: 'nav-dashboard', label: 'Dashboard', icon: LayoutDashboard, shortcut: 'Ctrl+1', group: 'navigation', action: () => navigate('/dashboard') },
     { id: 'nav-projects', label: 'Projekte', icon: FolderOpen, shortcut: 'Ctrl+2', group: 'navigation', action: () => navigate('/projects') },
-    { id: 'nav-quotes', label: 'Angebote', icon: FileText, group: 'navigation', action: () => navigate('/quotes') },
-    { id: 'nav-invoices', label: 'Rechnungen', icon: Receipt, group: 'navigation', action: () => navigate('/invoices') },
-    { id: 'nav-delivery-notes', label: 'Lieferscheine', icon: Truck, group: 'navigation', action: () => navigate('/delivery-notes') },
-    { id: 'nav-calendar', label: 'Kalender', icon: Calendar, shortcut: 'Ctrl+3', group: 'navigation', action: () => navigate('/calendar') },
-    { id: 'nav-chat', label: 'Chat', icon: MessageCircle, shortcut: 'Ctrl+4', group: 'navigation', action: () => navigate('/chat') },
-    { id: 'nav-documents', label: 'Dokumente', icon: FileImage, shortcut: 'Ctrl+5', group: 'navigation', action: () => navigate('/documents') },
-    { id: 'nav-analytics', label: 'Analytics', icon: BarChart3, shortcut: 'Ctrl+6', group: 'navigation', action: () => navigate('/analytics') },
+    { id: 'nav-quotes', label: 'Angebote', icon: FileText, shortcut: 'Ctrl+3', group: 'navigation', action: () => navigate('/quotes') },
+    { id: 'nav-invoices', label: 'Rechnungen', icon: Receipt, shortcut: 'Ctrl+4', group: 'navigation', action: () => navigate('/invoices') },
+    { id: 'nav-calendar', label: 'Kalender', icon: Calendar, shortcut: 'Ctrl+5', group: 'navigation', action: () => navigate('/calendar') },
+    { id: 'nav-documents', label: 'Dokumente', icon: FileImage, shortcut: 'Ctrl+6', group: 'navigation', action: () => navigate('/documents') },
     { id: 'nav-customers', label: 'Kunden', icon: Users, group: 'navigation', action: () => navigate('/customers') },
 
-    // Quick actions
+    // Schnellaktionen
     {
       id: 'action-new-project',
       label: 'Neues Projekt erstellen',

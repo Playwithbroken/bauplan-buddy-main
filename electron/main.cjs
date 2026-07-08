@@ -3,6 +3,15 @@ const http = require('http');
 const path = require('path');
 const fs = require('fs/promises');
 const fsSync = require('fs');
+const {
+  MAX_DESKTOP_FILE_BYTES,
+  createDesktopSecurityPolicy,
+  isAllowedAppNavigation,
+  sanitizeOpenDialogOptions,
+  sanitizeDesktopText,
+  sanitizeWindowDimension,
+  validateBase64Payload,
+} = require("./security.cjs");
 
 let mainWindow;
 let tray = null;
@@ -20,6 +29,25 @@ const STARTUP_LOG_PATH = path.join(
   process.env.TEMP || process.env.TMP || process.cwd(),
   "bauplan-buddy-desktop.log"
 );
+const APP_DOCUMENT_DIR = path.join(app.getPath("documents"), "Bauplan Buddy");
+const desktopSecurity = createDesktopSecurityPolicy({
+  appPaths: {
+    appDocumentDir: APP_DOCUMENT_DIR,
+    userData: app.getPath("userData"),
+    documents: app.getPath("documents"),
+    desktop: app.getPath("desktop"),
+    downloads: app.getPath("downloads"),
+    pictures: app.getPath("pictures"),
+  },
+  allowedExternalHosts: [
+    "bauplan-buddy.de",
+    "www.bauplan-buddy.de",
+    "bauplanbuddy.com",
+    "www.bauplanbuddy.com",
+    "updates.bauplanbuddy.com",
+    "github.com",
+  ],
+});
 
 function writeStartupLog(message, details) {
   try {
@@ -83,11 +111,20 @@ function getMimeTypeForServer(filePath) {
 }
 
 function resolveRendererFile(requestPath) {
-  const decodedPath = decodeURIComponent(requestPath || "/");
+  let decodedPath = "/";
+  try {
+    decodedPath = decodeURIComponent(requestPath || "/");
+  } catch {
+    return path.join(DIST_DIR, "index.html");
+  }
+
   const sanitizedPath = decodedPath.replace(/^\/+/, "");
   const normalizedPath = path.normalize(sanitizedPath);
-  const candidatePath = path.join(DIST_DIR, normalizedPath);
-  const isInsideDist = candidatePath.startsWith(DIST_DIR);
+  const candidatePath = path.resolve(DIST_DIR, normalizedPath);
+  const relativePath = path.relative(DIST_DIR, candidatePath);
+  const isInsideDist =
+    relativePath === "" ||
+    (relativePath && !relativePath.startsWith("..") && !path.isAbsolute(relativePath));
   const hasFileExtension = path.extname(normalizedPath) !== "";
 
   if (!isInsideDist) {
@@ -124,6 +161,10 @@ function ensureRendererServer() {
         response.writeHead(200, {
           "Content-Type": getMimeTypeForServer(filePath),
           "Cache-Control": "no-store",
+          "Content-Security-Policy":
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' http://127.0.0.1:*; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+          "X-Content-Type-Options": "nosniff",
+          "Referrer-Policy": "no-referrer",
         });
         response.end(fileContents);
       } catch (error) {
@@ -262,6 +303,27 @@ function buildTearOffUrl(routePath) {
   return `${startUrl}${separator}tearoff=true&route=${encodeURIComponent(sanitizedRoute)}`;
 }
 
+function installNavigationGuards(browserWindow, appBaseUrl) {
+  browserWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (desktopSecurity.isAllowedExternalUrl(url)) {
+      void shell.openExternal(url);
+    }
+
+    return { action: "deny" };
+  });
+
+  browserWindow.webContents.on("will-navigate", (event, targetUrl) => {
+    if (isAllowedAppNavigation(targetUrl, appBaseUrl)) {
+      return;
+    }
+
+    event.preventDefault();
+    if (desktopSecurity.isAllowedExternalUrl(targetUrl)) {
+      void shell.openExternal(targetUrl);
+    }
+  });
+}
+
 async function createWindow() {
   writeStartupLog("window:create:start");
   mainWindow = new BrowserWindow({
@@ -302,6 +364,7 @@ async function createWindow() {
 
   // Determine URL to load based on environment
   const startUrl = await getStartUrl();
+  installNavigationGuards(mainWindow, startUrl);
   writeStartupLog("window:create:load-url", startUrl);
   
   await mainWindow.loadURL(startUrl);
@@ -361,9 +424,9 @@ function createTray() {
   tray.setToolTip("Bauplan Buddy");
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: "Open Bauplan Buddy", click: () => focusMainWindow() },
+      { label: "Bauplan Buddy öffnen", click: () => focusMainWindow() },
       { type: "separator" },
-      { label: "Quit", click: () => app.quit() },
+      { label: "Beenden", click: () => app.quit() },
     ])
   );
   tray.on("click", () => focusMainWindow());
@@ -438,9 +501,9 @@ function setupAutoUpdater() {
 
 function createTearOffWindow({ routePath, title, width, height }) {
   const popoutWindow = new BrowserWindow({
-    width: width || 800,
-    height: height || 600,
-    title: title || 'Bauplan Buddy',
+    width: sanitizeWindowDimension(width, 800),
+    height: sanitizeWindowDimension(height, 600),
+    title: sanitizeDesktopText(title, "Bauplan Buddy", 80),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -451,6 +514,7 @@ function createTearOffWindow({ routePath, title, width, height }) {
 
   popoutWindow.setMenuBarVisibility(false);
   const fullUrl = buildTearOffUrl(routePath);
+  installNavigationGuards(popoutWindow, fullUrl);
   tearOffWindows.add(popoutWindow);
   popoutWindow.on("closed", () => tearOffWindows.delete(popoutWindow));
 
@@ -479,15 +543,15 @@ ipcMain.handle(IPC_CHANNELS.NOTIFY, (_event, payload) => {
   }
 
   const notification = new Notification({
-    title: title || "Bauplan Buddy",
-    body: body || "",
+    title: sanitizeDesktopText(title, "Bauplan Buddy", 80),
+    body: sanitizeDesktopText(body, "", 240),
   });
   notification.show();
   return { ok: true };
 });
 
 ipcMain.handle(IPC_CHANNELS.OPEN_EXTERNAL, (_event, targetUrl) => {
-  if (typeof targetUrl !== "string" || !/^https?:\/\//i.test(targetUrl)) {
+  if (!desktopSecurity.isAllowedExternalUrl(targetUrl)) {
     return { ok: false, reason: "invalid_url" };
   }
 
@@ -496,12 +560,13 @@ ipcMain.handle(IPC_CHANNELS.OPEN_EXTERNAL, (_event, targetUrl) => {
 });
 
 ipcMain.handle(IPC_CHANNELS.OPEN_PATH, async (_event, targetPath) => {
-  if (!isValidAbsoluteFilePath(targetPath)) {
-    return { ok: false, reason: "invalid_path" };
+  const access = desktopSecurity.canAccessFile(targetPath);
+  if (!access.ok) {
+    return { ok: false, reason: access.reason };
   }
 
   try {
-    const result = await shell.openPath(targetPath);
+    const result = await shell.openPath(access.path);
     return result
       ? { ok: false, reason: "open_failed", message: result }
       : { ok: true };
@@ -515,35 +580,48 @@ ipcMain.handle(IPC_CHANNELS.OPEN_PATH, async (_event, targetPath) => {
 });
 
 ipcMain.handle(IPC_CHANNELS.OPEN_FILE_DIALOG, async (_event, payload) => {
-  const options = payload || {};
+  const options = sanitizeOpenDialogOptions(payload);
   const result = await dialog.showOpenDialog({
-    properties: Array.isArray(options.properties) && options.properties.length
-      ? options.properties
-      : ["openFile"],
-    filters: Array.isArray(options.filters) ? options.filters : undefined,
-    title: typeof options.title === "string" ? options.title : "Select file",
+    properties: options.properties,
+    filters: options.filters,
+    title: options.title,
   });
 
   return {
     canceled: result.canceled,
-    filePaths: result.filePaths,
+    filePaths: desktopSecurity.registerSelectedPaths(result.filePaths),
   };
 });
 
 ipcMain.handle(IPC_CHANNELS.READ_FILE, async (_event, targetPath) => {
-  if (!isValidAbsoluteFilePath(targetPath)) {
-    return { ok: false, reason: "invalid_path" };
+  const access = desktopSecurity.canAccessFile(targetPath);
+  if (!access.ok) {
+    return { ok: false, reason: access.reason };
   }
 
   try {
-    const data = await fs.readFile(targetPath);
+    const stat = await fs.stat(access.path);
+    if (!stat.isFile()) {
+      return { ok: false, reason: "not_a_file" };
+    }
+    if (stat.size > MAX_DESKTOP_FILE_BYTES) {
+      return { ok: false, reason: "payload_too_large" };
+    }
+
+    const data = await fs.readFile(access.path);
+    const encoded = data.toString("base64");
+    const validation = validateBase64Payload(encoded);
+    if (!validation.ok) {
+      return { ok: false, reason: validation.reason };
+    }
+
     return {
       ok: true,
-      path: targetPath,
-      name: path.basename(targetPath),
-      mimeType: getMimeType(targetPath),
+      path: access.path,
+      name: path.basename(access.path),
+      mimeType: getMimeType(access.path),
       size: data.byteLength,
-      dataBase64: data.toString("base64"),
+      dataBase64: encoded,
     };
   } catch (error) {
     return {
@@ -556,28 +634,24 @@ ipcMain.handle(IPC_CHANNELS.READ_FILE, async (_event, targetPath) => {
 
 ipcMain.handle(IPC_CHANNELS.WRITE_FILE, async (_event, payload) => {
   const { filename, dataBase64, directory } = payload || {};
-  if (typeof filename !== "string" || !filename.trim()) {
-    return { ok: false, reason: "invalid_filename" };
+  const target = desktopSecurity.resolveWritableFile(filename, directory);
+  if (!target.ok) {
+    return { ok: false, reason: target.reason };
   }
-  if (typeof dataBase64 !== "string" || !dataBase64.trim()) {
-    return { ok: false, reason: "invalid_data" };
+  const payloadValidation = validateBase64Payload(dataBase64);
+  if (!payloadValidation.ok) {
+    return { ok: false, reason: payloadValidation.reason };
   }
-
-  const safeName = path.basename(filename);
-  const targetDirectory =
-    typeof directory === "string" && isValidAbsoluteFilePath(directory)
-      ? directory
-      : path.join(app.getPath("documents"), "Bauplan Buddy");
-  const targetPath = path.join(targetDirectory, safeName);
 
   try {
-    await fs.mkdir(targetDirectory, { recursive: true });
-    await fs.writeFile(targetPath, Buffer.from(dataBase64, "base64"));
+    await fs.mkdir(target.directory, { recursive: true });
+    await fs.writeFile(target.path, Buffer.from(payloadValidation.dataBase64, "base64"));
+    desktopSecurity.registerSelectedPaths([target.path]);
     return {
       ok: true,
-      path: targetPath,
-      name: safeName,
-      mimeType: getMimeType(targetPath),
+      path: target.path,
+      name: target.name,
+      mimeType: getMimeType(target.path),
     };
   } catch (error) {
     return {
@@ -589,12 +663,13 @@ ipcMain.handle(IPC_CHANNELS.WRITE_FILE, async (_event, payload) => {
 });
 
 ipcMain.handle(IPC_CHANNELS.FILE_EXISTS, async (_event, targetPath) => {
-  if (!isValidAbsoluteFilePath(targetPath)) {
-    return { ok: false, reason: "invalid_path" };
+  const access = desktopSecurity.canAccessFile(targetPath);
+  if (!access.ok) {
+    return { ok: false, reason: access.reason };
   }
 
   try {
-    await fs.access(targetPath);
+    await fs.access(access.path);
     return { ok: true, exists: true };
   } catch {
     return { ok: true, exists: false };
@@ -676,12 +751,6 @@ ipcMain.handle(IPC_CHANNELS.GET_DIAGNOSTICS, async () => {
     updateReadyToInstall,
     isDev: isDev(),
   };
-});
-
-// Backward-compatible one-way IPC for existing renderer calls.
-ipcMain.on("open-tear-off", (_event, payload) => {
-  const { path: routePath, title, width, height } = payload || {};
-  createTearOffWindow({ routePath, title, width, height });
 });
 
 app.on('ready', () => {

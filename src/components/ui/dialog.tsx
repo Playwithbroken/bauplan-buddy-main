@@ -1,13 +1,17 @@
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
-import { popVariants } from "@/lib/animations";
+import { Maximize2, Minimize2, Minus, X } from "lucide-react";
+import { DraftService } from "@/services/draftService";
 import { useDialogManager } from "@/contexts/DialogManagerContext";
 
 import { cn } from "@/lib/utils";
 
-const Dialog = DialogPrimitive.Root;
+const Dialog = ({
+  modal = false,
+  ...props
+}: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Root> & {
+  modal?: boolean;
+}) => <DialogPrimitive.Root modal={modal} {...props} />;
 
 // Multi-window wrapper that allows multiple dialogs to be open simultaneously
 const MultiWindowDialog = ({
@@ -44,6 +48,131 @@ const MIN_DIALOG_WIDTH = 320;
 const MIN_DIALOG_HEIGHT = 240;
 const DEFAULT_MAX_WIDTH = 1920;
 const DEFAULT_MAX_HEIGHT = 1200;
+let rawDialogCascadeIndex = 0;
+
+type DraftFieldValue =
+  | string
+  | boolean
+  | string[]
+  | { value: string; checked: boolean };
+
+type DraftSnapshot = Record<string, DraftFieldValue>;
+
+const getFieldKey = (element: Element, index: number) => {
+  const htmlElement = element as HTMLElement;
+  return (
+    htmlElement.getAttribute("data-autosave-key") ||
+    (htmlElement as HTMLInputElement).name ||
+    htmlElement.id ||
+    `field-${index}`
+  );
+};
+
+const serializeDraftFields = (container: HTMLElement): DraftSnapshot => {
+  const elements = container.querySelectorAll<
+    HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+  >("input, textarea, select");
+  const snapshot: DraftSnapshot = {};
+
+  elements.forEach((element, index) => {
+    if (element.hasAttribute("data-autosave-ignore") || element.disabled) {
+      return;
+    }
+
+    const key = getFieldKey(element, index);
+
+    if (element instanceof HTMLInputElement) {
+      if (element.type === "checkbox") {
+        snapshot[key] = element.checked;
+        return;
+      }
+
+      if (element.type === "radio") {
+        snapshot[key] = {
+          value: element.value,
+          checked: element.checked,
+        };
+        return;
+      }
+    }
+
+    if (element instanceof HTMLSelectElement && element.multiple) {
+      snapshot[key] = Array.from(element.selectedOptions).map(
+        (option) => option.value,
+      );
+      return;
+    }
+
+    snapshot[key] = element.value;
+  });
+
+  return snapshot;
+};
+
+const applyDraftFields = (container: HTMLElement, snapshot: DraftSnapshot) => {
+  const elements = container.querySelectorAll<
+    HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+  >("input, textarea, select");
+
+  elements.forEach((element, index) => {
+    if (element.hasAttribute("data-autosave-ignore") || element.disabled) {
+      return;
+    }
+
+    const key = getFieldKey(element, index);
+    const value = snapshot[key];
+
+    if (value === undefined) {
+      return;
+    }
+
+    if (element instanceof HTMLInputElement) {
+      if (element.type === "checkbox" && typeof value === "boolean") {
+        element.checked = value;
+        element.dispatchEvent(new Event("change", { bubbles: true }));
+        return;
+      }
+
+      if (
+        element.type === "radio" &&
+        typeof value === "object" &&
+        value !== null &&
+        "value" in value &&
+        "checked" in value
+      ) {
+        if (element.value === value.value) {
+          element.checked = Boolean(value.checked);
+          element.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        return;
+      }
+    }
+
+    if (
+      element instanceof HTMLSelectElement &&
+      element.multiple &&
+      Array.isArray(value)
+    ) {
+      Array.from(element.options).forEach((option) => {
+        option.selected = value.includes(option.value);
+      });
+      element.dispatchEvent(new Event("change", { bubbles: true }));
+      return;
+    }
+
+    if (typeof value === "string") {
+      element.value = value;
+      element.dispatchEvent(new Event("input", { bubbles: true }));
+      element.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  });
+};
+
+const getCascadePosition = (): DialogContentPosition => {
+  rawDialogCascadeIndex = (rawDialogCascadeIndex + 1) % 8;
+  const offset = rawDialogCascadeIndex * 28;
+  return { x: offset - 84, y: offset - 48 };
+};
 
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
@@ -55,6 +184,8 @@ const DialogContent = React.forwardRef<
     initialPosition?: DialogContentPosition;
     disableMotionTransform?: boolean;
     modal?: boolean;
+    autosave?: boolean;
+    autosaveKey?: string;
   }
 >(
   (
@@ -70,6 +201,8 @@ const DialogContent = React.forwardRef<
       onMouseDown,
       style,
       modal,
+      autosave = true,
+      autosaveKey,
       ...props
     },
     ref
@@ -91,14 +224,18 @@ const DialogContent = React.forwardRef<
     }, [dialogId, registerDialog, unregisterDialog]);
 
     const zIndex = getZIndex(dialogId);
+    const draftStorageKey = autosaveKey || `dialog-draft-${dialogId}`;
 
     const [position, setPosition] = React.useState<DialogContentPosition>(
-      initialPosition ?? { x: 0, y: 0 }
+      initialPosition ?? getCascadePosition()
     );
     const [dimensions, setDimensions] = React.useState<{
       width?: number;
       height?: number;
     }>({});
+    const [windowState, setWindowState] = React.useState<
+      "normal" | "minimized" | "maximized"
+    >("normal");
     const [interactionMode, setInteractionMode] = React.useState<
       "drag" | "resize" | null
     >(null);
@@ -113,6 +250,18 @@ const DialogContent = React.forwardRef<
       direction: "se",
     });
     const contentRef = React.useRef<HTMLDivElement | null>(null);
+    const draftSaveTimeoutRef = React.useRef<number | null>(null);
+    const previousWindowRef = React.useRef<{
+      width?: number;
+      height?: number;
+      x: number;
+      y: number;
+    }>({
+      width: undefined,
+      height: undefined,
+      x: 0,
+      y: 0,
+    });
 
     const setRefs = React.useCallback(
       (node: HTMLDivElement | null) => {
@@ -130,7 +279,59 @@ const DialogContent = React.forwardRef<
       if (initialPosition) {
         setPosition(initialPosition);
       }
-    }, [initialPosition?.x, initialPosition?.y]);
+    }, [initialPosition]);
+
+    React.useEffect(() => {
+      if (!autosave || !contentRef.current) return;
+
+      let cancelled = false;
+      const timeoutId = window.setTimeout(async () => {
+        const savedDraft = await DraftService.load<DraftSnapshot>(draftStorageKey);
+        if (!savedDraft || cancelled || !contentRef.current) {
+          return;
+        }
+
+        applyDraftFields(contentRef.current, savedDraft);
+      }, 80);
+
+      return () => {
+        cancelled = true;
+        window.clearTimeout(timeoutId);
+      };
+    }, [autosave, draftStorageKey]);
+
+    React.useEffect(() => {
+      if (!autosave || !contentRef.current) return;
+
+      const saveDraft = () => {
+        if (!contentRef.current) return;
+        const snapshot = serializeDraftFields(contentRef.current);
+        void DraftService.save(draftStorageKey, snapshot);
+      };
+
+      const scheduleSave = () => {
+        if (draftSaveTimeoutRef.current) {
+          window.clearTimeout(draftSaveTimeoutRef.current);
+        }
+
+        draftSaveTimeoutRef.current = window.setTimeout(saveDraft, 300);
+      };
+
+      const element = contentRef.current;
+      element.addEventListener("input", scheduleSave, true);
+      element.addEventListener("change", scheduleSave, true);
+      window.addEventListener("beforeunload", saveDraft);
+
+      return () => {
+        if (draftSaveTimeoutRef.current) {
+          window.clearTimeout(draftSaveTimeoutRef.current);
+        }
+        saveDraft();
+        element.removeEventListener("input", scheduleSave, true);
+        element.removeEventListener("change", scheduleSave, true);
+        window.removeEventListener("beforeunload", saveDraft);
+      };
+    }, [autosave, draftStorageKey]);
 
     const startDrag = React.useCallback(
       (event: React.MouseEvent) => {
@@ -283,6 +484,8 @@ const DialogContent = React.forwardRef<
       disableMotionTransform || draggable || resizable;
 
     const isDefaultPosition = position.x === 0 && position.y === 0;
+    const isMaximized = windowState === "maximized";
+    const isMinimized = windowState === "minimized";
 
     const transformValue = isDefaultPosition
       ? "translate(-50%, -50%)"
@@ -290,9 +493,23 @@ const DialogContent = React.forwardRef<
 
     const combinedStyle: React.CSSProperties = {
       ...(style ?? {}),
-      ...((draggable || resizable) && !disableMotionTransform
+      ...((draggable || resizable || isMaximized) && !disableMotionTransform
         ? {
-            transform: transformValue,
+            transform: isMaximized ? "translate(-50%, -50%)" : transformValue,
+          }
+        : {}),
+      ...(isMaximized
+        ? {
+            width: "100vw",
+            height: "100dvh",
+            maxWidth: "100vw",
+            maxHeight: "100dvh",
+          }
+        : {}),
+      ...(isMinimized
+        ? {
+            height: "72px",
+            maxHeight: "72px",
           }
         : {}),
       ...(resizable && typeof dimensions.width === "number"
@@ -301,6 +518,35 @@ const DialogContent = React.forwardRef<
       ...(resizable && typeof dimensions.height === "number"
         ? { height: `${dimensions.height}px` }
         : {}),
+    };
+
+    const toggleMaximize = () => {
+      if (isMaximized) {
+        setWindowState("normal");
+        setPosition({
+          x: previousWindowRef.current.x,
+          y: previousWindowRef.current.y,
+        });
+        setDimensions({
+          width: previousWindowRef.current.width,
+          height: previousWindowRef.current.height,
+        });
+        return;
+      }
+
+      previousWindowRef.current = {
+        width: dimensions.width,
+        height: dimensions.height,
+        x: position.x,
+        y: position.y,
+      };
+      setWindowState("maximized");
+    };
+
+    const toggleMinimize = () => {
+      setWindowState((current) =>
+        current === "minimized" ? "normal" : "minimized",
+      );
     };
 
     return (
@@ -313,11 +559,13 @@ const DialogContent = React.forwardRef<
             isActive
               ? "border-primary/50 ring-1 ring-primary/20 shadow-primary/10"
               : "opacity-90 grayscale-[0.2]",
-            shouldDisableTransformAnimation ? "top-1/2" : "top-[40%]",
+            shouldDisableTransformAnimation || isMaximized ? "top-1/2" : "top-[40%]",
             shouldDisableTransformAnimation
               ? "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0"
               : "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=open]:slide-in-from-top-[38%] data-[state=closed]:slide-out-to-top-[38%]",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background motion-reduce:transition-none sm:max-w-xl sm:rounded-[calc(var(--radius)*1.5)]",
+            isMaximized && "w-screen max-w-none max-h-none rounded-none",
+            isMinimized && "max-h-[72px]",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background motion-reduce:transition-none sm:rounded-[calc(var(--radius)*1.5)]",
             interactionMode && "transition-none",
             className
           )}
@@ -336,14 +584,38 @@ const DialogContent = React.forwardRef<
         >
           {children}
           {!hideDefaultClose && (
-            <DialogPrimitive.Close
-              aria-label="Dialog schliessen"
-              className="absolute right-4 top-4 rounded-[var(--radius)] border border-transparent p-1.5 text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-1 focus:ring-offset-background disabled:pointer-events-none"
+            <div
+              className="absolute right-3 top-3 z-20 flex items-center gap-1"
               data-dialog-drag-ignore
             >
-              <X className="h-4 w-4" aria-hidden="true" />
-              <span className="sr-only">Schliessen</span>
-            </DialogPrimitive.Close>
+              <button
+                type="button"
+                aria-label={isMinimized ? "Fenster wiederherstellen" : "Fenster minimieren"}
+                className="rounded-[var(--radius)] border border-transparent p-1.5 text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground"
+                onClick={toggleMinimize}
+              >
+                <Minus className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-label={isMaximized ? "Fenster wiederherstellen" : "Fenster maximieren"}
+                className="rounded-[var(--radius)] border border-transparent p-1.5 text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground"
+                onClick={toggleMaximize}
+              >
+                {isMaximized ? (
+                  <Minimize2 className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+              <DialogPrimitive.Close
+                aria-label="Dialog schliessen"
+                className="rounded-[var(--radius)] border border-transparent p-1.5 text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-1 focus:ring-offset-background disabled:pointer-events-none"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+                <span className="sr-only">Schliessen</span>
+              </DialogPrimitive.Close>
+            </div>
           )}
 
           {resizable && (
@@ -435,7 +707,7 @@ const DialogHeader = ({
 }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn(
-      "flex flex-col space-y-1.5 text-center sm:text-left cursor-move",
+      "flex flex-col space-y-1.5 border-b border-border/50 bg-background/50 px-4 pb-3 pt-4 pr-24 text-center sm:px-6 sm:text-left cursor-move",
       className
     )}
     data-dialog-drag-handle
@@ -450,7 +722,7 @@ const DialogFooter = ({
 }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn(
-      "flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2",
+      "flex flex-col-reverse border-t border-border/50 bg-muted/20 px-4 pb-4 pt-4 sm:flex-row sm:justify-end sm:space-x-2 sm:px-6",
       className
     )}
     {...props}

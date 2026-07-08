@@ -269,21 +269,23 @@ class PerformanceOptimizationService {
 
   // Code Splitting Helpers
   public preloadRoute(routePath: string): void {
-    // Preload route chunks when user hovers over navigation
-    const routeMap: Record<string, () => Promise<unknown>> = {
-      '/projects': () => import('../pages/ProjectsWithSidebar'),
-      '/invoices': () => import('../pages/InvoicesWithSidebar'),
-      '/documents': () => import('../pages/DocumentsWithSidebar'),
-      '/analytics': () => import('../pages/AnalyticsWithSidebar'),
-      '/calendar': () => import('../pages/CalendarWithSidebar')
-    };
+    const betaRoutes = new Set([
+      '/dashboard',
+      '/projects',
+      '/customers',
+      '/quotes',
+      '/invoices',
+      '/calendar',
+      '/documents',
+      '/settings',
+    ]);
 
-    const preloader = routeMap[routePath];
-    if (preloader) {
-      preloader().catch(() => {
-        // Silently fail preloading
-      });
+    if (!betaRoutes.has(routePath)) {
+      return;
     }
+
+    // The desktop beta is a single local shell. Keep this hook as a no-op so
+    // legacy src/pages/* chunks are not imported through performance helpers.
   }
 
   // Memory Management

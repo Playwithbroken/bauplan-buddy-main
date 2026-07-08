@@ -68,38 +68,13 @@ import {
 import RecurrenceOptions from "@/components/RecurrenceOptions";
 import { emailService } from "@/services/emailService";
 import { EmailRecipient, EmailValidationResult } from "@/types/email";
+import type { AppointmentFormData } from "@/types/appointment";
 import { DraftService } from "@/services/draftService";
 import { getEnvVar } from "@/utils/env";
 
 const USE_API_CONFLICTS = getEnvVar("VITE_USE_API", "false") === "true";
 
-export interface AppointmentFormData {
-  title: string;
-  description: string;
-  type: string;
-  date: string;
-  startTime: string;
-  endTime: string;
-  location: string;
-  projectId: string;
-  attendees: string[];
-  teamMembers: string[];
-  equipment: string[];
-  priority: string;
-  customerNotification: boolean;
-  reminderTime: string;
-  // Recurrence support
-  recurrencePattern?: RecurrencePattern;
-  isRecurring?: boolean;
-  // Email notification settings
-  emailNotifications: {
-    enabled: boolean;
-    sendInvitations: boolean;
-    sendReminders: boolean;
-    recipients: EmailRecipient[];
-    customMessage?: string;
-  };
-}
+export type { AppointmentFormData } from "@/types/appointment";
 
 interface Project {
   id: string;
@@ -831,6 +806,7 @@ const AppointmentDialog = ({
         }
         width="max-w-4xl"
         modal={false}
+        autosave={false}
         onClose={onClose}
         footer={
           <div className="flex justify-end gap-2">

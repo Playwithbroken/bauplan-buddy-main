@@ -10,13 +10,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogFooter,
-  DialogHeader,
-  DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { DialogFrame } from '@/components/ui/dialog-frame';
 import {
   Command,
   CommandEmpty,
@@ -80,7 +78,7 @@ export function KeyboardShortcutsPanel({
     const data = exportShortcuts();
     navigator.clipboard.writeText(data);
     toast({
-      title: "Shortcuts exportiert",
+      title: "Tastaturkürzel exportiert",
       description: "Tastaturkürzel wurden in die Zwischenablage kopiert.",
     });
   };
@@ -89,7 +87,7 @@ export function KeyboardShortcutsPanel({
       const text = await navigator.clipboard.readText();
       if (importShortcuts(text)) {
         toast({
-          title: "Shortcuts importiert",
+          title: "Tastaturkürzel importiert",
           description: "Tastaturkürzel wurden erfolgreich importiert.",
         });
       } else {
@@ -125,22 +123,30 @@ export function KeyboardShortcutsPanel({
           {trigger}
         </DialogTrigger>
       ) : null}
-      <DialogContent className="max-w-4xl max-h-[80vh] p-0">
-        <DialogHeader className="p-6 pb-0">
-          <DialogTitle className="flex items-center gap-2">
+      <DialogFrame
+        title={
+          <span className="flex items-center gap-2">
             <Keyboard className="h-5 w-5" />
             Tastaturkürzel
-          </DialogTitle>
+          </span>
+        }
+        description={
           <DialogDescription>
             Alle verfügbaren Tastaturkürzel für eine effiziente Bedienung
           </DialogDescription>
-        </DialogHeader>
+        }
+        width="max-w-4xl"
+        minWidth={920}
+        minHeight={760}
+        bodyClassName="overflow-hidden p-0"
+        onClose={() => onOpenChange?.(false)}
+      >
         <div className="px-6">
           <Tabs defaultValue="shortcuts" className="w-full">
             <TabsList className="grid w-full grid-cols-3">
               <TabsTrigger value="shortcuts">Übersicht</TabsTrigger>
               <TabsTrigger value="settings">Einstellungen</TabsTrigger>
-              <TabsTrigger value="power">Power User</TabsTrigger>
+              <TabsTrigger value="power">Expertenmodus</TabsTrigger>
             </TabsList>
             <TabsContent value="shortcuts" className="space-y-4">
               {/* Search and Filter */}
@@ -148,7 +154,7 @@ export function KeyboardShortcutsPanel({
                 <div className="flex-1">
                   <Command>
                     <CommandInput
-                      placeholder="Shortcuts durchsuchen..."
+                      placeholder="Tastaturkürzel durchsuchen..."
                       value={searchQuery}
                       onValueChange={setSearchQuery}
                     />
@@ -242,7 +248,7 @@ export function KeyboardShortcutsPanel({
                 </div>
                 <Separator />
                 <div className="space-y-4">
-                  <Label className="text-base">Import/Export</Label>
+                  <Label className="text-base">Import und Export</Label>
                   <div className="flex gap-2">
                     <Button
                       variant="outline"
@@ -274,7 +280,7 @@ export function KeyboardShortcutsPanel({
                         <div className="text-2xl font-bold">
                           {shortcutGroups.reduce((sum, group) => sum + group.shortcuts.length, 0)}
                         </div>
-                        <p className="text-xs text-muted-foreground">Gesamt Shortcuts</p>
+                        <p className="text-xs text-muted-foreground">Tastaturkürzel gesamt</p>
                       </CardContent>
                     </Card>
                     <Card>
@@ -300,7 +306,7 @@ export function KeyboardShortcutsPanel({
             Schließen
           </Button>
         </DialogFooter>
-      </DialogContent>
+      </DialogFrame>
     </Dialog>
   );
 }
@@ -310,9 +316,9 @@ function PowerUserPanel() {
     return (
       <div className="text-center py-8">
         <Zap className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
-        <p className="text-lg font-medium">Power User Modus</p>
+        <p className="text-lg font-medium">Expertenmodus</p>
         <p className="text-sm text-muted-foreground">
-          Aktivieren Sie Tastaturkürzel um Power User Features zu nutzen
+          Aktivieren Sie Tastaturkürzel, um Expertenfunktionen zu nutzen
         </p>
       </div>
     );
@@ -323,7 +329,7 @@ function PowerUserPanel() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Eye className="h-5 w-5" />
-            Live Tastatureingabe
+            Live-Tastatureingabe
           </CardTitle>
           <CardDescription>
             Zeigt die aktuell gedrückten Tasten in Echtzeit
@@ -371,7 +377,7 @@ function PowerUserPanel() {
               Verfügbare Aktionen
             </CardTitle>
             <CardDescription>
-              Shortcuts die mit der aktuellen Eingabe beginnen
+              Tastaturkürzel, die mit der aktuellen Eingabe beginnen
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -389,7 +395,7 @@ function PowerUserPanel() {
               ))}
               {suggestions.length > 5 && (
                 <p className="text-xs text-muted-foreground text-center">
-                  +{suggestions.length - 5} weitere Shortcuts verfügbar
+                  +{suggestions.length - 5} weitere Tastaturkürzel verfügbar
                 </p>
               )}
             </div>
@@ -398,9 +404,9 @@ function PowerUserPanel() {
       )}
       <Card>
         <CardHeader>
-          <CardTitle>Modifier Keys</CardTitle>
+          <CardTitle>Sondertasten</CardTitle>
           <CardDescription>
-            Status der Modifier-Tasten
+            Status der Sondertasten
           </CardDescription>
         </CardHeader>
         <CardContent>

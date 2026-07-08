@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Search,
@@ -10,12 +10,11 @@ import {
   ArrowRight,
   X,
 } from "lucide-react";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
+import { DialogFrame } from "@/components/ui/dialog-frame";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { searchService, SearchResultItem } from "@/services/searchService";
-import { useTheme } from "@/hooks/useTheme";
-
 export const GlobalSearch: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -23,7 +22,6 @@ export const GlobalSearch: React.FC = () => {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
-  const { isDarkMode } = useTheme();
 
   // Toggle with Cmd+K
   useEffect(() => {
@@ -48,10 +46,19 @@ export const GlobalSearch: React.FC = () => {
     }
   }, [query]);
 
+  const handleSelect = useCallback((item: SearchResultItem) => {
+    setOpen(false);
+    setQuery("");
+    if (item.url) {
+      navigate(item.url);
+    }
+  }, [navigate]);
+
   // Keyboard navigation
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!open) return;
+      if (!results.length) return;
 
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -69,15 +76,7 @@ export const GlobalSearch: React.FC = () => {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, results, selectedIndex]);
-
-  const handleSelect = (item: SearchResultItem) => {
-    setOpen(false);
-    setQuery("");
-    if (item.url) {
-      navigate(item.url);
-    }
-  };
+  }, [handleSelect, open, results, selectedIndex]);
 
   const getIcon = (type: string) => {
     switch (type) {
@@ -102,15 +101,25 @@ export const GlobalSearch: React.FC = () => {
       >
         <Search className="absolute left-3 w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors" />
         <div className="h-10 w-full rounded-full border border-input bg-background px-10 py-2 text-sm text-muted-foreground shadow-sm group-hover:border-primary/50 transition-all flex items-center justify-between">
-          <span>Search...</span>
+          <span>Suchen...</span>
           <kbd className="pointer-events-none inline-flex h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground opacity-100">
-            <span className="text-xs">⌘</span>K
+            <span className="text-xs">Ctrl</span>K
           </kbd>
         </div>
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="p-0 gap-0 max-w-2xl overflow-hidden bg-card/95 backdrop-blur-xl border-none shadow-2xl">
+        <DialogFrame
+          title="Suche"
+          width="max-w-2xl"
+          minWidth={760}
+          minHeight={520}
+          bodyClassName="overflow-hidden p-0"
+          windowClassName="bg-card/95 border-none shadow-2xl backdrop-blur-xl"
+          onClose={() => setOpen(false)}
+          showMinimizeToggle={false}
+          showFullscreenToggle={false}
+        >
           <div
             className="flex items-center border-b px-4 py-3 cursor-move"
             data-dialog-drag-handle
@@ -120,7 +129,7 @@ export const GlobalSearch: React.FC = () => {
               ref={inputRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search projects, invoices, contacts..."
+              placeholder="Projekte, Rechnungen und Kunden suchen..."
               className="border-none shadow-none focus-visible:ring-0 text-lg bg-transparent h-auto p-0 placeholder:text-muted-foreground/50"
               autoFocus
             />
@@ -131,38 +140,50 @@ export const GlobalSearch: React.FC = () => {
             )}
           </div>
 
-          <div className="max-h-[60vh] overflow-y-auto p-2">
+          <div className="min-h-[420px] max-h-[60vh] overflow-y-auto p-2">
             {results.length === 0 && query && (
               <div className="py-12 text-center text-muted-foreground">
-                <p>No results found for "{query}"</p>
+                <p>Keine Ergebnisse für "{query}" gefunden.</p>
               </div>
             )}
 
             {results.length === 0 && !query && (
               <div className="py-8 px-4">
                 <p className="text-xs font-semibold text-muted-foreground mb-3 uppercase tracking-wider">
-                  Suggested
+                  Vorschläge
                 </p>
                 <div className="grid grid-cols-2 gap-2">
-                  <button className="flex items-center gap-3 p-3 rounded-lg hover:bg-accent/50 transition-colors text-left border border-transparent hover:border-border/50">
+                  <button
+                    className="flex items-center gap-3 p-3 rounded-lg hover:bg-accent/50 transition-colors text-left border border-transparent hover:border-border/50"
+                    onClick={() => {
+                      setOpen(false);
+                      navigate("/invoices");
+                    }}
+                  >
                     <div className="p-2 rounded-md bg-blue-100 dark:bg-blue-900/30 text-blue-600">
                       <Zap className="w-4 h-4" />
                     </div>
                     <div>
-                      <p className="font-medium text-sm">Create Invoice</p>
+                      <p className="font-medium text-sm">Rechnung erstellen</p>
                       <p className="text-xs text-muted-foreground">
-                        Quick action
+                        Schnellaktion
                       </p>
                     </div>
                   </button>
-                  <button className="flex items-center gap-3 p-3 rounded-lg hover:bg-accent/50 transition-colors text-left border border-transparent hover:border-border/50">
+                  <button
+                    className="flex items-center gap-3 p-3 rounded-lg hover:bg-accent/50 transition-colors text-left border border-transparent hover:border-border/50"
+                    onClick={() => {
+                      setOpen(false);
+                      navigate("/projects");
+                    }}
+                  >
                     <div className="p-2 rounded-md bg-purple-100 dark:bg-purple-900/30 text-purple-600">
                       <Briefcase className="w-4 h-4" />
                     </div>
                     <div>
-                      <p className="font-medium text-sm">New Project</p>
+                      <p className="font-medium text-sm">Projekt anlegen</p>
                       <p className="text-xs text-muted-foreground">
-                        Quick action
+                        Schnellaktion
                       </p>
                     </div>
                   </button>
@@ -216,7 +237,7 @@ export const GlobalSearch: React.FC = () => {
                               variant="secondary"
                               className="text-[10px] h-5"
                             >
-                              Action
+                              Aktion
                             </Badge>
                           )}
                         </div>
@@ -238,18 +259,18 @@ export const GlobalSearch: React.FC = () => {
           <div className="border-t px-4 py-2 bg-muted/30 flex items-center justify-between text-xs text-muted-foreground">
             <div className="flex gap-3">
               <span className="flex items-center gap-1">
-                <kbd className="bg-background border rounded px-1">↓</kbd>{" "}
-                <kbd className="bg-background border rounded px-1">↑</kbd> to
-                navigate
+                <kbd className="bg-background border rounded px-1">Runter</kbd>{" "}
+                <kbd className="bg-background border rounded px-1">Hoch</kbd>{" "}
+                navigieren
               </span>
               <span className="flex items-center gap-1">
-                <kbd className="bg-background border rounded px-1">↵</kbd> to
-                select
+                <kbd className="bg-background border rounded px-1">Enter</kbd>{" "}
+                auswählen
               </span>
             </div>
-            <span>Intelligent Search</span>
+            <span>Intelligente Suche</span>
           </div>
-        </DialogContent>
+        </DialogFrame>
       </Dialog>
     </>
   );

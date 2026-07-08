@@ -16,13 +16,10 @@ import {
   FileText,
   Receipt,
   Calendar,
-  MessageCircle,
   Users,
   FileImage,
-  BarChart3,
   HelpCircle,
   Settings,
-  Truck,
   Search
 } from 'lucide-react';
 import SearchService from '@/services/searchService';
@@ -52,6 +49,23 @@ type SearchResult = {
   score: number;
 };
 
+const BETA_ROUTE_PREFIXES = [
+  '/dashboard',
+  '/projects',
+  '/customers',
+  '/quotes',
+  '/invoices',
+  '/calendar',
+  '/documents',
+  '/settings',
+];
+
+function isBetaRoute(url: string): boolean {
+  return BETA_ROUTE_PREFIXES.some(
+    (route) => url === route || url.startsWith(`${route}?`) || url.startsWith(`${route}/`)
+  );
+}
+
 export default function GlobalCommandMenu({ open, onOpenChange }: GlobalCommandMenuProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
@@ -73,6 +87,9 @@ export default function GlobalCommandMenu({ open, onOpenChange }: GlobalCommandM
 
   // Memoize navigation handler
   const handleNavigate = useCallback((url: string) => {
+    if (!isBetaRoute(url)) {
+      return;
+    }
     navigate(url);
     handleClose();
   }, [navigate, handleClose]);
@@ -104,7 +121,9 @@ export default function GlobalCommandMenu({ open, onOpenChange }: GlobalCommandM
     }
 
     const timer = setTimeout(() => {
-      const results = SearchService.search(searchQuery);
+      const results = SearchService.search(searchQuery).filter((result) =>
+        isBetaRoute(result.url)
+      );
       setSearchResults(results.slice(0, 8));
     }, 150); // 150ms debounce
 
@@ -117,13 +136,10 @@ export default function GlobalCommandMenu({ open, onOpenChange }: GlobalCommandM
       // Navigation - mark current page
       { id: 'nav-dashboard', label: 'Dashboard', icon: LayoutDashboard, shortcut: 'Ctrl+1', action: () => handleNavigate('/dashboard'), group: 'Navigation' },
       { id: 'nav-projects', label: 'Projekte', icon: FolderOpen, shortcut: 'Ctrl+2', action: () => handleNavigate('/projects'), group: 'Navigation' },
-      { id: 'nav-quotes', label: 'Angebote', icon: FileText, action: () => handleNavigate('/quotes'), group: 'Navigation' },
-      { id: 'nav-invoices', label: 'Rechnungen', icon: Receipt, action: () => handleNavigate('/invoices'), group: 'Navigation' },
-      { id: 'nav-delivery-notes', label: 'Lieferscheine', icon: Truck, action: () => handleNavigate('/delivery-notes'), group: 'Navigation' },
-      { id: 'nav-calendar', label: 'Kalender', icon: Calendar, shortcut: 'Ctrl+3', action: () => handleNavigate('/calendar'), group: 'Navigation' },
-      { id: 'nav-chat', label: 'Chat', icon: MessageCircle, shortcut: 'Ctrl+4', action: () => handleNavigate('/chat'), group: 'Navigation' },
-      { id: 'nav-documents', label: 'Dokumente', icon: FileImage, shortcut: 'Ctrl+5', action: () => handleNavigate('/documents'), group: 'Navigation' },
-      { id: 'nav-analytics', label: 'Analytics', icon: BarChart3, shortcut: 'Ctrl+6', action: () => handleNavigate('/analytics'), group: 'Navigation' },
+      { id: 'nav-quotes', label: 'Angebote', icon: FileText, shortcut: 'Ctrl+3', action: () => handleNavigate('/quotes'), group: 'Navigation' },
+      { id: 'nav-invoices', label: 'Rechnungen', icon: Receipt, shortcut: 'Ctrl+4', action: () => handleNavigate('/invoices'), group: 'Navigation' },
+      { id: 'nav-calendar', label: 'Kalender', icon: Calendar, shortcut: 'Ctrl+5', action: () => handleNavigate('/calendar'), group: 'Navigation' },
+      { id: 'nav-documents', label: 'Dokumente', icon: FileImage, shortcut: 'Ctrl+6', action: () => handleNavigate('/documents'), group: 'Navigation' },
       { id: 'nav-customers', label: 'Kunden', icon: Users, action: () => handleNavigate('/customers'), group: 'Navigation' },
       { id: 'nav-settings', label: 'Einstellungen', icon: Settings, action: () => handleNavigate('/settings'), group: 'Navigation' },
 
@@ -133,9 +149,8 @@ export default function GlobalCommandMenu({ open, onOpenChange }: GlobalCommandM
       { id: 'action-new-invoice', label: 'Neue Rechnung erstellen', action: () => { window.dispatchEvent(new CustomEvent('shortcut:new-invoice')); handleClose(); }, group: 'Aktionen' },
 
       // Hilfe/System
-      { id: 'system-help', label: 'Hilfe anzeigen', icon: HelpCircle, shortcut: 'F1', action: () => { window.dispatchEvent(new CustomEvent('shortcut:show-help')); handleClose(); }, group: 'Hilfe' },
-      { id: 'system-shortcuts', label: 'Tastaturkürzel anzeigen', icon: HelpCircle, shortcut: '?', action: () => { window.dispatchEvent(new CustomEvent('shortcut:show-shortcuts')); handleClose(); }, group: 'Hilfe' },
-      { id: 'system-settings', label: 'Einstellungen', icon: Settings, shortcut: ',', action: () => { handleNavigate('/settings'); }, group: 'Hilfe' },
+      { id: 'system-shortcuts', label: 'Tastaturkürzel anzeigen', icon: HelpCircle, shortcut: 'F1 / ?', action: () => { window.dispatchEvent(new CustomEvent('shortcut:show-shortcuts')); handleClose(); }, group: 'Hilfe' },
+      { id: 'system-settings', label: 'Einstellungen', icon: Settings, shortcut: 'Ctrl+,', action: () => { handleNavigate('/settings'); }, group: 'Hilfe' },
     ];
   }, [location.pathname, handleNavigate, handleClose]);
 

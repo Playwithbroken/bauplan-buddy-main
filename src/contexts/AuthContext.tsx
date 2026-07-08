@@ -6,7 +6,7 @@ import React, {
   useEffect,
   ReactNode,
 } from "react";
-import { getEnvVar } from "@/utils/env";
+import { getEnvVar, isProduction } from "@/utils/env";
 import { apiClient } from "@/services/apiClient";
 import SupabaseAuthService, {
   type SupabaseAuthUser,
@@ -47,6 +47,19 @@ export interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const defaultAuthContext: AuthContextType = {
+  user: null,
+  accessToken: null,
+  isLoading: false,
+  isAuthenticated: false,
+  login: async () => undefined,
+  register: async () => undefined,
+  logout: async () => undefined,
+  refreshToken: async () => false,
+  hasPermission: () => false,
+  hasRole: () => false,
+};
+
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({
   children,
 }) => {
@@ -59,12 +72,23 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
   const refreshIntervalRef = React.useRef<NodeJS.Timer | null>(null);
   const configuredApiUrl = getEnvVar("VITE_API_URL")?.trim() || "";
   const isDesktopFileRuntime = isDesktopRuntime();
+  const configuredAuthMode = getEnvVar("VITE_AUTH_MODE")?.trim().toLowerCase();
+  const isLocalDevHost =
+    typeof window !== "undefined" &&
+    ["localhost", "127.0.0.1", ""].includes(window.location.hostname);
+  const preferOfflineAuth =
+    configuredAuthMode === "offline" ||
+    isDesktopFileRuntime ||
+    (!configuredAuthMode && !isProduction() && isLocalDevHost);
   const apiUrl = configuredApiUrl;
   const supabaseAuth = SupabaseAuthService.getInstance();
 
   // Determine auth mode on mount
   useEffect(() => {
-    if (isSupabaseConfigured) {
+    if (preferOfflineAuth) {
+      setAuthMode("offline");
+      console.log("Auth Mode: Offline (local desktop beta)");
+    } else if (isSupabaseConfigured) {
       setAuthMode("supabase");
       console.log("🔐 Auth Mode: Supabase");
     } else if (apiUrl && !isDesktopFileRuntime) {
@@ -74,7 +98,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
       setAuthMode("offline");
       console.log("🔐 Auth Mode: Offline (localStorage only)");
     }
-  }, [apiUrl, isDesktopFileRuntime]);
+  }, [apiUrl, isDesktopFileRuntime, preferOfflineAuth]);
 
   // Check if user is authenticated on mount
   useEffect(() => {
@@ -354,8 +378,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
 
         // ⚠️ OFFLINE MODE — Development Only
         // In production, Supabase or API must be configured. If neither is, we block login.
-        const isProduction = import.meta.env.PROD;
-        if (isProduction && !isDesktopFileRuntime) {
+        if (isProduction() && !isDesktopFileRuntime) {
           throw new Error(
             'Authentifizierung nicht konfiguriert. Bitte wenden Sie sich an den Administrator.'
           );
@@ -567,12 +590,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
-export const useAuth = (): AuthContextType => {
-  const context = useContext(AuthContext);
-  if (context === undefined) {
-    throw new Error("useAuth must be used within an AuthProvider");
-  }
-  return context;
-};
+export const useAuth = (): AuthContextType =>
+  useContext(AuthContext) ?? defaultAuthContext;
 
 export default AuthContext;

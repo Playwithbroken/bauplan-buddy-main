@@ -64,6 +64,67 @@ function verifyUnsignedWindowsInstaller(releaseDir, installerName) {
   );
 }
 
+function readWindowsVersionInfo(filePath) {
+  if (process.platform !== "win32") {
+    return null;
+  }
+
+  const powershellPath = filePath.replace(/'/g, "''");
+  const powershellCommand = [
+    `$versionInfo = (Get-Item -LiteralPath '${powershellPath}').VersionInfo`,
+    ";",
+    "[PSCustomObject]@{",
+    "ProductName = $versionInfo.ProductName;",
+    "FileDescription = $versionInfo.FileDescription;",
+    "CompanyName = $versionInfo.CompanyName;",
+    "FileVersion = $versionInfo.FileVersion",
+    "} | ConvertTo-Json -Compress",
+  ].join(" ");
+
+  try {
+    return JSON.parse(
+      execFileSync(
+        "powershell.exe",
+        ["-NoProfile", "-NonInteractive", "-Command", powershellCommand],
+        { encoding: "utf8" }
+      ).trim()
+    );
+  } catch (error) {
+    fail(`Unable to inspect Windows version info for ${path.basename(filePath)}: ${error.message}`);
+  }
+}
+
+function verifyWindowsVersionInfo(filePath) {
+  const versionInfo = readWindowsVersionInfo(filePath);
+  if (!versionInfo) {
+    process.stdout.write(
+      "[verify-desktop-release] WARN: skipping Windows version info check outside Windows.\n"
+    );
+    return;
+  }
+
+  const expected = "Bauplan Buddy";
+  for (const field of ["ProductName", "CompanyName"]) {
+    if (versionInfo[field] !== expected) {
+      fail(
+        `Expected ${field}="${expected}" for ${path.basename(filePath)}, got "${versionInfo[field] || ""}".`
+      );
+    }
+  }
+  if (
+    typeof versionInfo.FileDescription !== "string" ||
+    !versionInfo.FileDescription.includes(expected)
+  ) {
+    fail(
+      `Expected FileDescription to mention "${expected}" for ${path.basename(filePath)}, got "${versionInfo.FileDescription || ""}".`
+    );
+  }
+
+  process.stdout.write(
+    `[verify-desktop-release] VersionInfo OK: ${path.basename(filePath)} ${versionInfo.FileVersion || ""}\n`
+  );
+}
+
 function sha256File(filePath) {
   return crypto
     .createHash("sha256")
@@ -109,7 +170,9 @@ function main() {
   }
 
   if (platform === "win") {
-    if (allowUnpacked && fs.existsSync(path.join(releaseDir, "win-unpacked", "Bauplan Buddy.exe"))) {
+    const unpackedExePath = path.join(releaseDir, "win-unpacked", "Bauplan Buddy.exe");
+    if (allowUnpacked && fs.existsSync(unpackedExePath)) {
+      verifyWindowsVersionInfo(unpackedExePath);
       process.stdout.write(
         `[verify-desktop-release] OK (${platform}, unpacked) in ${releaseDir}\nFiles: ${files.length}\n`
       );
@@ -130,6 +193,7 @@ function main() {
     if (expectUnsigned) {
       verifyUnsignedWindowsInstaller(releaseDir, installers[0]);
     }
+    verifyWindowsVersionInfo(installerPath);
 
     process.stdout.write(
       `[verify-desktop-release] SHA256 ${installers[0]} ${sha256File(installerPath)}\n`

@@ -214,7 +214,6 @@ const quarantinedOldCorePages = [
   "Index.tsx",
   "Invoices.tsx",
   "LandingPage.tsx",
-  "legal/PrivacyPolicyPage.tsx",
   "Login.tsx",
   "NotFound.tsx",
   "OrderConfirmations.tsx",
@@ -238,6 +237,8 @@ const removedLayoutWrapperImportBans = [
   "src/components/PageWithSidebar.tsx",
   "src/components/layout/Breadcrumbs.tsx",
 ];
+
+const removedPageImportBans = ["legal/PrivacyPolicyPage.tsx"];
 
 const quarantinedUiSharedComponents = ["src/components/ui/page-patterns.tsx"];
 
@@ -649,6 +650,25 @@ for (const pageName of quarantinedOldCorePages) {
     const source = fs.readFileSync(filePath, "utf8");
     if (containsPageReference(source, normalizedImportStem)) {
       fail(`quarantined old core page ${pageName} is referenced by ${relativePath}`);
+    }
+  }
+}
+
+for (const pageName of removedPageImportBans) {
+  const importStem = pageName.replace(/\.tsx$/, "");
+  const normalizedImportStem = importStem.replace(/\\/g, "/");
+  for (const filePath of searchableFiles) {
+    const relativePath = toPosixRelative(filePath);
+    if (isAllowedReference(relativePath)) {
+      continue;
+    }
+    if (isQuarantinedSource(relativePath)) {
+      continue;
+    }
+
+    const source = fs.readFileSync(filePath, "utf8");
+    if (containsPageReference(source, normalizedImportStem)) {
+      fail(`removed page ${pageName} is referenced by ${relativePath}`);
     }
   }
 }

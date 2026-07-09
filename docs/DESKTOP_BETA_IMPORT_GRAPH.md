@@ -373,7 +373,6 @@ Desktop-Pfad nutzt weiter die reduzierte lokale `WebApp.tsx`-Shell; nur
 - `src/pages/Index.tsx`
 - `src/pages/Invoices.tsx`
 - `src/pages/LandingPage.tsx`
-- `src/pages/legal/PrivacyPolicyPage.tsx`
 - `src/pages/Login.tsx`
 - `src/pages/NotFound.tsx`
 - `src/pages/OrderConfirmations.tsx`
@@ -403,6 +402,12 @@ Auth-/Statusseiten kommen nur aus Quarantaene-Re-Exports (`*WithSidebar`,
 Der normale Produktpfad importiert weiterhin nur `src/pages/LoginPage.tsx`;
 Dashboard, Projekte, Kunden, Angebote, Rechnungen, Kalender, Dokumente und
 Einstellungen laufen im sichtbaren Desktop-Pfad ueber `WebApp.tsx`.
+
+Am 09.07.2026 wurde `src/pages/legal/PrivacyPolicyPage.tsx` entfernt. Die
+Datei war nicht aus dem normalen Desktop-Beta-Pfad erreichbar, enthielt einen
+alten englischen Cloud-/Web-Rechtstext und ist kein gueltiger Desktop-Beta-
+Rechtstext. Der Importpfad bleibt im Scope-Gate als Blockliste erhalten, damit
+keine Navigation diese Altseite wieder als Produktseite einhaengt.
 
 Nachkontrolle vom 07.07.2026: Der normale Desktop-Router bleibt in
 `WebApp.tsx` lokal definiert und laedt keine alten Kernseiten-Chunks. Damit

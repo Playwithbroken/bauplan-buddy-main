@@ -492,6 +492,11 @@ Lokaler Gate-Stand:
   alten Quarantaene-Seiten, alten Tests, Scope-Skripten oder Doku referenziert.
   Der normale Desktop-Beta-Produktpfad importiert weiter nur
   `src/pages/LoginPage.tsx`; die Kernmodule laufen in `WebApp.tsx`.
+- `src/pages/legal/PrivacyPolicyPage.tsx` wurde am 09.07.2026 entfernt. Die
+  Datei war nicht erreichbar, englisch formuliert und als alter Cloud-/Web-
+  Rechtstext kein gueltiger Desktop-Beta-Rechtstext. Der Importpfad bleibt im
+  Scope-Gate blockiert; echte Datenschutz-/Impressums-Texte muessen spaeter
+  als eigene produktnahe Rechtsdokumente erstellt und geprueft werden.
 - Der `service-backend`-Fremdblock wurde am 18.06.2026 erneut geprueft. API-,
   Supabase-, WebSocket-, Reporting-, Dokument- und Exportservices haengen
   weiterhin an Legacy-/Cloud-/Hook-/Testpfaden, aber nicht direkt am normalen

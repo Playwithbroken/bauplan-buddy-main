@@ -119,12 +119,7 @@ async function removeDirectoryIfSafe(targetDir, options = {}) {
   }
 }
 
-async function waitForInstalledExe() {
-  const candidates = [
-    path.join(requestedInstallDir, `${productName}.exe`),
-    path.join(defaultInstallDir, `${productName}.exe`),
-  ];
-
+async function waitForInstalledExe(candidates) {
   for (let attempt = 0; attempt < 60; attempt += 1) {
     const found = candidates.find((candidate) => fs.existsSync(candidate));
     if (found) {
@@ -393,19 +388,22 @@ async function main() {
     return;
   }
 
-  if (fs.existsSync(defaultInstallDir)) {
-    fail(
-      `Existing local installation found at ${defaultInstallDir}. Remove it manually or run the unpacked smoke instead.`
-    );
-  }
-
   await removeDirectoryIfSafe(requestedInstallDir);
   const installerPath = findInstaller();
   info(`Installing ${path.relative(rootDir, installerPath)}`);
 
-  await verifyDefaultInstallPath(installerPath);
+  if (fs.existsSync(defaultInstallDir)) {
+    info(
+      `Existing local installation found at ${defaultInstallDir}; leaving it untouched and using the temporary smoke install path.`
+    );
+  } else {
+    await verifyDefaultInstallPath(installerPath);
+  }
+
   await runProcess(installerPath, ["/S", `/D=${requestedInstallDir}`]);
-  const installedExePath = await waitForInstalledExe();
+  const installedExePath = await waitForInstalledExe([
+    path.join(requestedInstallDir, `${productName}.exe`),
+  ]);
   let rendererContext = null;
   let appProcess = null;
 

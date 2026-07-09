@@ -128,9 +128,9 @@ Realtime-/AI-Demo-Flaechen.
 - Installer: `release/Bauplan Buddy Setup 0.0.2-beta.17.exe`
 - Blockmap: `release/Bauplan Buddy Setup 0.0.2-beta.17.exe.blockmap`
 - Updater-Metadaten: `release/beta.yml`
-- Groesse: `120014740` Bytes
-- SHA256: `1F1FE43DDBAB787A260840FEFC9B4D96529A8EDB19D9B3E9E95496E72DEB80A0`
-- `beta.yml` Release-Date: `2026-07-08T13:29:44.664Z`
+- Groesse: `120014645` Bytes
+- SHA256: `94FD70F54B5F393A9431BAB3E765F81D8372A449DEC8ED498B00C59C2EA1E360`
+- `beta.yml` Release-Date: `2026-07-09T14:44:26.599Z`
 
 Nachkontrolle vom 15.06.2026: `npm run quality:desktop-beta:installer`
 laeuft nach dem Desktop-/Build-Update und der Umstellung auf lokale unsigned
@@ -143,6 +143,11 @@ laeuft nach der Env-/Auth-Korrektur, Changeset-Sortierung und Installer-Smoke-
 Haertung erneut gruen. Der Browser-Teil des Installer-Smokes nutzt einen
 lokalen Offline-User-Seed fuer Daten-, Projekt- und Backup-Flows; die echte
 Electron-Login-/Updater-Pruefung im installierten App-Fenster bleibt erhalten.
+Nachkontrolle vom 09.07.2026: Der Installer-Smoke wurde gegen bereits
+vorhandene lokale Nutzerinstallationen gehaertet. Findet er
+`%LOCALAPPDATA%\Programs\bauplan-buddy`, laesst er diese Installation
+unangetastet und fuehrt den automatisierten Smoke ausschliesslich im
+temporaeren Installationsverzeichnis aus.
 
 Nachkontrolle vom 18.06.2026: `npm run quality:desktop-beta:installer`
 laeuft nach den `dompurify`-/`undici`-Security-Overrides erneut gruen. Der

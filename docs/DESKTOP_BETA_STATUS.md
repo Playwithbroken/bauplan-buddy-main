@@ -761,9 +761,9 @@ Lokaler Gate-Stand:
   in den Default- und temporaeren Pfad, pruefte Start, Neustart, lokale
   Projektpersistenz, Backup-Export/-Import und das Desktop-Update-Panel.
   Die aktuelle Artefakt-Nachkontrolle nach dem Installer-Gate schreibt
-  Groesse `120014740` Bytes,
-  SHA256 `1F1FE43DDBAB787A260840FEFC9B4D96529A8EDB19D9B3E9E95496E72DEB80A0`
-  und `beta.yml` Release-Date `2026-07-08T13:29:44.664Z` in die
+  Groesse `120014645` Bytes,
+  SHA256 `94FD70F54B5F393A9431BAB3E765F81D8372A449DEC8ED498B00C59C2EA1E360`
+  und `beta.yml` Release-Date `2026-07-09T14:44:26.599Z` in die
   Release-Dokumente.
 - Am 18.06.2026 lief `npm run quality:beta` nach der Erweiterung des
   dokumentierten Beta-Changesets auf 67 Dateien erneut gruen. Abgedeckt waren
@@ -1255,9 +1255,9 @@ bleiben.
 - Installer: `release/Bauplan Buddy Setup 0.0.2-beta.17.exe`
 - Blockmap: `release/Bauplan Buddy Setup 0.0.2-beta.17.exe.blockmap`
 - Updater-Metadaten: `release/beta.yml`
-- Groesse: `120014740` Bytes
-- SHA256: `1F1FE43DDBAB787A260840FEFC9B4D96529A8EDB19D9B3E9E95496E72DEB80A0`
-- `beta.yml` Release-Date: `2026-07-08T13:29:44.664Z`
+- Groesse: `120014645` Bytes
+- SHA256: `94FD70F54B5F393A9431BAB3E765F81D8372A449DEC8ED498B00C59C2EA1E360`
+- `beta.yml` Release-Date: `2026-07-09T14:44:26.599Z`
 
 Automatisiert geprueft sind Default-Installationspfad, Installer-Installation,
 Start, lokal authentifizierter Browser-Kontext fuer Projekt-/Backup-Flows,
@@ -1282,11 +1282,14 @@ unpacked Desktop-Gate, der unsigned Installer-Build, die Installer-
 Verifikation, der Installer-Smoke und der Release-Doku-Abgleich laufen nach
 der Installer-Gate-Erweiterung gruen.
 
-Nachkontrolle vom 08.07.2026: Das komplette lokale Installer-Gate
-`npm run quality:desktop-beta:installer` lief erneut gruen und aktualisierte
-das lokale Installer-Artefakt auf Groesse `120014740` Bytes, SHA256
-`1F1FE43DDBAB787A260840FEFC9B4D96529A8EDB19D9B3E9E95496E72DEB80A0` und
-`beta.yml` Release-Date `2026-07-08T13:29:44.664Z`. Release-Doku-Abgleich,
+Nachkontrolle vom 09.07.2026: Das lokale Installer-Gate wurde nach bestehender
+Nutzerinstallation erneut geprueft. Build, Verify und unpacked Smoke liefen
+gruen; der Installer-Smoke laesst vorhandene lokale Installationen unter
+`%LOCALAPPDATA%\Programs\bauplan-buddy` jetzt unangetastet und nutzt fuer die
+automatisierte Installation nur noch das temporaere Smoke-Verzeichnis. Das
+lokale Installer-Artefakt hat Groesse `120014645` Bytes, SHA256
+`94FD70F54B5F393A9431BAB3E765F81D8372A449DEC8ED498B00C59C2EA1E360` und
+`beta.yml` Release-Date `2026-07-09T14:44:26.599Z`. Release-Doku-Abgleich,
 Artefakt-Hygiene und der dokumentierte Beta-Changeset bleiben gruen; offen
 bleibt nur die interaktive Windows-QA aus Explorer.
 

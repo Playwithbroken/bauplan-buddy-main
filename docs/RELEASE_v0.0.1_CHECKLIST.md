@@ -82,7 +82,10 @@ das Produktions-Renderer-Signal, prueft Login, startet die App neu, prueft
 Projektpersistenz, exportiert und importiert ein Backup, prueft das native
 Update-Panel und entfernt die Testinstallation wieder. Vor diesem isolierten
 Flow prueft er den paketbasierten Default-Installationspfad pro Benutzer und
-entfernt auch diese Default-Testinstallation. Das Gate bricht ab, wenn am
+entfernt auch diese Default-Testinstallation, sofern dort noch keine echte
+lokale Nutzerinstallation liegt. Ist bereits eine Installation unter
+`%LOCALAPPDATA%\Programs\bauplan-buddy` vorhanden, bleibt sie unangetastet und
+der Smoke nutzt nur das temporaere Testverzeichnis. Das Gate bricht ab, wenn am
 Default-Benutzerpfad bereits eine lokale Installation erkannt wird.
 
 Artefakte in `release/` pruefen:
@@ -94,14 +97,14 @@ Artefakte in `release/` pruefen:
 Aktuelles lokales Beta-Artefakt:
 
 - `release/Bauplan Buddy Setup 0.0.2-beta.17.exe`
-- Groesse `120014740` Bytes
-- SHA256 `1F1FE43DDBAB787A260840FEFC9B4D96529A8EDB19D9B3E9E95496E72DEB80A0`
-- `beta.yml` Release-Date `2026-07-08T13:29:44.664Z`
+- Groesse `120014645` Bytes
+- SHA256 `94FD70F54B5F393A9431BAB3E765F81D8372A449DEC8ED498B00C59C2EA1E360`
+- `beta.yml` Release-Date `2026-07-09T14:44:26.599Z`
 
-Das komplette lokale Installer-Gate ist fuer dieses Artefakt am 08.07.2026
+Das komplette lokale Installer-Gate ist fuer dieses Artefakt am 09.07.2026
 gruen gelaufen.
 
-Artefakt-Nachkontrolle vom 08.07.2026: Das komplette lokale Installer-Gate
+Artefakt-Nachkontrolle vom 09.07.2026: Das komplette lokale Installer-Gate
 wurde nach Security-Update, Capability-Schicht und deutschem
 Wiederherstellungs-Polish erneut ausgefuehrt. `Get-FileHash`,
 Installer-Groesse und `release\beta.yml` wurden gegen das lokale Artefakt

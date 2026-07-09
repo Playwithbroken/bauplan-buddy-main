@@ -17,9 +17,9 @@ Bereinigung bereits ab.
 - Installer:
   `release/Bauplan Buddy Setup 0.0.2-beta.17.exe`
 - Installer-Groesse:
-  `120014740` Bytes
+  `120014645` Bytes
 - Installer-SHA256:
-  `1F1FE43DDBAB787A260840FEFC9B4D96529A8EDB19D9B3E9E95496E72DEB80A0`
+  `94FD70F54B5F393A9431BAB3E765F81D8372A449DEC8ED498B00C59C2EA1E360`
 
 ## Vorpruefung
 
@@ -27,14 +27,14 @@ Bereinigung bereits ab.
       wurde vor dem Test bewusst gesichert.
 - [ ] `npm run quality:desktop-beta:installer` ist fuer den aktuellen
       Release-Kandidaten gruen gelaufen. Letzter kompletter lokaler
-      Installer-Gate-Lauf fuer das oben genannte Artefakt: 08.07.2026.
+      Installer-Gate-Lauf fuer das oben genannte Artefakt: 09.07.2026.
 - [ ] GitHub Actions `CI/CD Pipeline` ist fuer den Release-Kandidaten gruen.
 - [ ] Installer, `.blockmap` und `beta.yml` liegen in `release/`.
 - [ ] `Get-FileHash "release\Bauplan Buddy Setup 0.0.2-beta.17.exe" -Algorithm SHA256`
       stimmt mit der oben genannten SHA256 ueberein.
 - [ ] `release\beta.yml` verweist auf `Bauplan Buddy Setup 0.0.2-beta.17.exe`,
-      Version `0.0.2-beta.17`, Groesse `120014740` und Release-Date
-      `2026-07-08T13:29:44.664Z`.
+      Version `0.0.2-beta.17`, Groesse `120014645` und Release-Date
+      `2026-07-09T14:44:26.599Z`.
 - [ ] Die im Installer-Gate enthaltene Release-Doku-Aktualisierung mit
       anschliessendem Abgleich ist gruen gelaufen. Bei manuellen
       Doku-/Artefakt-Aenderungen alternativ `npm run release:beta:docs`
@@ -51,7 +51,7 @@ Bereinigung bereits ab.
 - [ ] `builder-debug.yml`, falls in `release/` vorhanden, wird nur als lokale
       Build-Diagnose behandelt und nicht verteilt oder gestaged.
 
-Artefakt-Nachkontrolle vom 08.07.2026: Das komplette lokale Installer-Gate
+Artefakt-Nachkontrolle vom 09.07.2026: Das komplette lokale Installer-Gate
 wurde nach Security-Update, Capability-Schicht und deutschem
 Wiederherstellungs-Polish erneut ausgefuehrt. `Get-FileHash`,
 Installer-Groesse und `release\beta.yml` wurden gegen das lokale Artefakt

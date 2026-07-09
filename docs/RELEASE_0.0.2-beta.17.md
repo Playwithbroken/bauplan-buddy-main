@@ -112,6 +112,10 @@ Realtime-/AI-Demo-Flaechen.
   `npm audit --omit=dev --audit-level=moderate` weiterhin 0 Vulnerabilities,
   und `npm run audit:security` bleibt mit derselben dokumentierten Ausnahme
   gruen.
+- Sicherheits-Nachkontrolle vom 09.07.2026: `npm audit --audit-level=high`
+  meldet keine High- oder Critical-Findings. `npm run audit:security` bleibt
+  gruen und erlaubt nur die dokumentierte dev-only Jest/Istanbul-`js-yaml`-
+  Ausnahme bis `2026-07-31`.
 - Das manuelle Abnahmeprotokoll liegt in `docs/DESKTOP_BETA_MANUAL_QA.md`.
 
 ## Artefakte

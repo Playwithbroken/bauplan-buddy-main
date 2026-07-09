@@ -738,14 +738,12 @@ Lokaler Gate-Stand:
   `npm audit --omit=dev --audit-level=moderate` findet weiterhin 0 produktive
   Vulnerabilities, und `npm run audit:security` bleibt mit derselben
   dokumentierten dev-only Ausnahme gruen.
-- Am 18.06.2026 wurde der Dependency-Stand erneut direkt geprueft:
-  `npm audit --audit-level=high --omit=dev` meldet 0 produktive
-  Vulnerabilities, `npm audit --audit-level=high` meldet keine High- oder
-  Critical-Findings und nur die bekannte dev-only Jest/Istanbul-`js-yaml`-
-  Kette. `npm outdated --long` zeigt viele optionale Minor-/Major-Updates
-  wie React 19, React Router 7, Vite 8 und Electron 42; diese werden fuer die
-  Desktop-Beta nicht blind gemischt, sondern bleiben ein eigener
-  Migrationsblock nach dem stabilen Beta-Commit.
+- Am 09.07.2026 wurde der Dependency-Stand erneut direkt geprueft:
+  `npm audit --audit-level=high` meldet keine High- oder Critical-Findings und
+  nur die bekannte dev-only Jest/Istanbul-`js-yaml`-Kette. `npm run
+  audit:security` bleibt gruen und erlaubt diese moderate Ausnahme nur bis
+  `2026-07-31`; produktive Dependencies bleiben dadurch von High-/Critical-
+  Findings frei.
 - Am 18.06.2026 wurde die unpacked Desktop-Abnahme erneut einzeln geprueft,
   nachdem der kombinierte `quality:desktop-beta`-Lauf am Tool-Timeout hing.
   Ein halb geschriebener `release/win-unpacked`-Ordner wurde gezielt geloescht

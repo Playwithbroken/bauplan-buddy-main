@@ -54,6 +54,9 @@ jobs:
       - name: Run blocking security audit
         run: npm run audit:security
 
+      - name: Run production dependency audit
+        run: npm run audit:prod
+
       - name: Check beta test inventory
         run: npm run test:inventory
 

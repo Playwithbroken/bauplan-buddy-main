@@ -28,6 +28,7 @@
     "quality:desktop-beta": "npm run quality:beta && npm run preflight:desktop-release:win && npm run build:desktop:win:unpacked && npm run verify:desktop-release:win:unpacked && npm run smoke:desktop:win:unpacked",
     "quality:desktop-beta:installer": "npm run quality:desktop-beta && npm run build:desktop:win:unsigned && npm run verify:desktop-release:win:unsigned && npm run smoke:desktop:win:installer && npm run release:beta:docs:update",
     "audit:security": "node scripts/check-security-audit.cjs",
+    "audit:prod": "npm audit --omit=dev --audit-level=moderate",
     "artifact:hygiene": "node scripts/check-artifact-hygiene.cjs",
     "changeset:beta": "node scripts/check-beta-changeset.cjs",
     "changeset:beta:worktree": "node scripts/check-beta-changeset.cjs --worktree",

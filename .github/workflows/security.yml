@@ -67,12 +67,18 @@ jobs:
     - name: Run blocking npm audit
       run: npm run audit:security
 
+    - name: Run production dependency audit
+      run: npm run audit:prod
+
     - name: Write full npm audit report
       if: always()
       run: |
         echo "## Security Audit Report" > security-report.md
         echo "### Blocking beta audit" >> security-report.md
         npm run audit:security >> security-report.md || true
+        echo "" >> security-report.md
+        echo "### Production dependency audit" >> security-report.md
+        npm run audit:prod >> security-report.md || true
         echo "" >> security-report.md
         echo "### Raw npm audit detail" >> security-report.md
         npm audit --audit-level=moderate >> security-report.md || true

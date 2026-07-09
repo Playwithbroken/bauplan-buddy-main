@@ -303,6 +303,10 @@ Lokaler Gate-Stand:
   `GHSA-h67p-54hq-rp68`, die nur bis `2026-07-31` erlaubt ist, weil upstream
   `@istanbuljs/load-nyc-config@1.1.0` noch auf `js-yaml@^3.13.1` haengt und
   `npm audit fix --force` einen brechenden `ts-jest`-Downgrade vorschlaegt.
+- `npm run audit:prod` kapselt zusaetzlich
+  `npm audit --omit=dev --audit-level=moderate` und blockiert produktive
+  Vulnerabilities ab Moderate. Das Script laeuft lokal, im CI-Beta-Gate und im
+  woechentlichen Security-Workflow.
 - Der lokale und CI-Laufzeitrahmen ist in `package.json` dokumentiert:
   Node `>=22 <23`, npm `>=11 <12`. Die Beta-relevanten GitHub Actions nutzen
   Node 22.
@@ -742,8 +746,8 @@ Lokaler Gate-Stand:
   `npm audit --audit-level=high` meldet keine High- oder Critical-Findings und
   nur die bekannte dev-only Jest/Istanbul-`js-yaml`-Kette. `npm run
   audit:security` bleibt gruen und erlaubt diese moderate Ausnahme nur bis
-  `2026-07-31`; produktive Dependencies bleiben dadurch von High-/Critical-
-  Findings frei.
+  `2026-07-31`; `npm run audit:prod` meldet 0 produktive Vulnerabilities und
+  ist jetzt als eigenes CI-Gate verdrahtet.
 - Am 18.06.2026 wurde die unpacked Desktop-Abnahme erneut einzeln geprueft,
   nachdem der kombinierte `quality:desktop-beta`-Lauf am Tool-Timeout hing.
   Ein halb geschriebener `release/win-unpacked`-Ordner wurde gezielt geloescht

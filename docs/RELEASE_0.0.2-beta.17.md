@@ -88,7 +88,7 @@ Realtime-/AI-Demo-Flaechen.
   `ts-jest`-Downgrade nicht verwendet. Am 18.06.2026 wurden neue
   Advisory-Meldungen ohne Force-Fix geschlossen: `dompurify` ist per Override
   auf `3.4.11`, `@electron/get` nutzt `undici@7.28.0`; produktive
-  Dependencies melden mit `npm audit --omit=dev --audit-level=moderate` wieder
+  Dependencies melden mit `npm run audit:prod` wieder
   0 Vulnerabilities. Der GitHub-Haupt-CI-Workflow fuehrt
   `scope:desktop-beta`, `artifact:hygiene`, `changeset:beta`,
   `changeset:beta:diff`, `audit:security` und `test:inventory` vor Tests,

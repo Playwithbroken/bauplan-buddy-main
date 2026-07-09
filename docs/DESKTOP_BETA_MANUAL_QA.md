@@ -39,10 +39,10 @@ Bereinigung bereits ab.
       anschliessendem Abgleich ist gruen gelaufen. Bei manuellen
       Doku-/Artefakt-Aenderungen alternativ `npm run release:beta:docs`
       erneut einzeln ausfuehren.
-- [ ] `npm audit --omit=dev --audit-level=moderate` meldet 0 produktive
-      Vulnerabilities, und `npm run audit:security` ist gruen. Die einzige
-      erlaubte Ausnahme ist die dokumentierte dev-only Jest/Istanbul-
-      `js-yaml`-Kette bis `2026-07-31`.
+- [ ] `npm run audit:prod` meldet 0 produktive Vulnerabilities, und
+      `npm run audit:security` ist gruen. Die einzige erlaubte Ausnahme ist
+      die dokumentierte dev-only Jest/Istanbul-`js-yaml`-Kette bis
+      `2026-07-31`.
 - [ ] `npm run verify:desktop-release:win:unsigned` ist gruen und bestaetigt
       `NotSigned` sowie VersionInfo fuer den Installer.
 - [ ] Windows-Dateieigenschaften des Installers zeigen Bauplan-Buddy-

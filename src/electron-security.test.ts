@@ -44,7 +44,7 @@ const {
   validateBase64Payload: (
     dataBase64: string,
     maxBytes?: number
-  ) => { ok: boolean; reason?: string; bytes?: number };
+  ) => { ok: boolean; reason?: string; bytes?: number; dataBase64?: string };
 };
 
 describe("Electron desktop security policy", () => {
@@ -111,6 +111,11 @@ describe("Electron desktop security policy", () => {
       bytes: 0,
     });
     expect(validateBase64Payload(Buffer.from("ok").toString("base64"), 4).ok).toBe(true);
+    expect(validateBase64Payload(" b2s= \n", 4)).toEqual({
+      ok: true,
+      dataBase64: "b2s=",
+      bytes: 2,
+    });
     expect(validateBase64Payload("not base64!", 100)).toEqual({
       ok: false,
       reason: "invalid_data",

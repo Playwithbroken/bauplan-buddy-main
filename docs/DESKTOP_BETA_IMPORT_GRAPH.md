@@ -231,10 +231,10 @@ der Wrapper nicht wieder in Produktseiten oder den normalen Desktop-Beta-
 Einstieg gelangt. `LayoutWithSidebar` selbst haengt noch an vielen alten
 Legacy-Seiten und wird deshalb erst in einem spaeteren Legacy-Cleanup geloescht
 oder ersetzt.
-`src/components/layout/Breadcrumbs.tsx` ist ebenfalls ein alter Layout-Helfer
-mit Legacy-Routenlabels. Er gehoert nicht zur normalen Desktop-Beta-UI; das
-Scope-Gate blockiert echte Importpfade auf diesen Helper ausserhalb von
-Quarantaene, Tests, Scripts und Doku.
+`src/components/layout/Breadcrumbs.tsx` war ebenfalls ein alter Layout-Helfer
+mit Legacy-Routenlabels und wurde am 09.07.2026 entfernt. Das Scope-Gate
+behaelt den Pfad als Import-Ban, damit kein neuer Produktpfad diesen alten
+Breadcrumb-Helfer wieder einfuehrt.
 
 Am 18.06.2026 wurde der `legacy-sidebar`-Block erneut geprueft. Die
 `*WithSidebar`-Dateien sind nicht im normalen Desktop-Beta-Einstieg
@@ -245,15 +245,18 @@ Quarantaene-Seiten genutzt, nicht vom sichtbaren `WebApp.tsx`-Produktpfad.
 diese Re-Export-Dubletten und den alten Layout-Wrapper als eigenen Block
 behandeln.
 Am 19.06.2026 wurde die Layout-Quarantaene auf `Breadcrumbs.tsx` erweitert.
-Die Pruefung bleibt auf echte Importpfade begrenzt, damit alte Variablennamen
-wie `breadcrumbItems` nicht als produktive Referenz fehlklassifiziert werden.
+Am 09.07.2026 wurde die Datei geloescht und die Pruefung auf eine Import-Ban-
+Liste umgestellt. Die Pruefung bleibt auf echte Importpfade begrenzt, damit
+alte Variablennamen wie `breadcrumbItems` nicht als produktive Referenz
+fehlklassifiziert werden.
 
 Nachkontrolle vom 09.07.2026: `rg` auf `LayoutWithSidebar`,
 `PageWithSidebar` und alle `*WithSidebar`-Dateinamen zeigt weiterhin keine
 Referenz aus `src/main.tsx`, `src/App.tsx`, `src/WebApp.tsx` oder den
 Desktop-Preloadern. Die 16 `src/pages/*WithSidebar.tsx`-Re-Exports und
-`src/components/PageWithSidebar.tsx` samt Legacy-Test wurden entfernt;
-verbleibende `*WithSidebar`- und `PageWithSidebar`-Treffer sind Import-Bans in
+`src/components/PageWithSidebar.tsx` samt Legacy-Test sowie
+`src/components/layout/Breadcrumbs.tsx` wurden entfernt; verbleibende
+`*WithSidebar`-, `PageWithSidebar`- und Breadcrumb-Treffer sind Import-Bans in
 `scripts/check-desktop-beta-scope.cjs`, `src/beta-smoke.test.ts` und Doku.
 `LayoutWithSidebar` haengt weiter an alten `src/pages/*`-Quarantaeneseiten und
 bleibt deshalb ausserhalb dieses Cleanup-Blocks.

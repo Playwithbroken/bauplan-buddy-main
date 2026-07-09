@@ -434,12 +434,11 @@ Lokaler Gate-Stand:
   unter `src/bootstrap/*` bleiben damit Recovery-/Cleanup-Thema und koennen
   nicht versehentlich als Produkt-UI in `main.tsx`, `App.tsx`, `WebApp.tsx`,
   `routePreloader.ts` oder `performanceOptimizationService.ts` auftauchen.
-- Am 19.06.2026 wurde die Layout-Quarantaene erweitert:
-  `src/components/layout/Breadcrumbs.tsx` ist nicht Teil der normalen
-  Desktop-Beta-UI und echte Importpfade auf diesen alten Breadcrumb-Helfer
-  werden vom Scope-Gate blockiert. Die Pruefung wertet bewusst nur Importpfade
-  aus, damit alte Variablennamen wie `breadcrumbItems` nicht faelschlich als
-  produktive Referenz gelten.
+- Am 19.06.2026 wurde die Layout-Quarantaene erweitert; am 09.07.2026 wurde
+  `src/components/layout/Breadcrumbs.tsx` geloescht. Echte Importpfade auf
+  diesen alten Breadcrumb-Helfer werden vom Scope-Gate weiter blockiert. Die
+  Pruefung wertet bewusst nur Importpfade aus, damit alte Variablennamen wie
+  `breadcrumbItems` nicht faelschlich als produktive Referenz gelten.
 - Die vier geloeschten `temp-backup`-Dateien
   `src/App.tsx.backup`,
   `src/components/dialogs/IntegrationSettingsDialog-DESKTOP-GCVHI5O.tsx`,
@@ -456,9 +455,10 @@ Lokaler Gate-Stand:
   scope:desktop-beta` lief danach gruen.
 - Der `legacy-sidebar`-Fremdblock wurde am 18.06.2026 erneut geprueft und am
   09.07.2026 teilweise bereinigt. Die 16 `src/pages/*WithSidebar.tsx`-
-  Re-Exports sowie `src/components/PageWithSidebar.tsx` mit eigenem Legacy-Test
-  wurden geloescht; ihre Namen bleiben nur noch als Import-Bans in
-  Scope-Skript, Beta-Smoke und Doku erhalten. `LayoutWithSidebar` bleibt an
+  Re-Exports, `src/components/PageWithSidebar.tsx` mit eigenem Legacy-Test und
+  `src/components/layout/Breadcrumbs.tsx` wurden geloescht; ihre Namen bleiben
+  nur noch als Import-Bans in Scope-Skript, Beta-Smoke und Doku erhalten.
+  `LayoutWithSidebar` bleibt an
   alten Page-Pfaden haengen, nicht am sichtbaren `WebApp.tsx`-Produktpfad.
   `npm run scope:desktop-beta` lief danach gruen.
 - Der `legacy-component`-Fremdblock wurde am 18.06.2026 erneut geprueft.

@@ -232,9 +232,12 @@ const quarantinedOldCorePages = [
   "Unauthorized.tsx",
 ];
 
-const quarantinedLayoutWrappers = ["src/components/layout/Breadcrumbs.tsx"];
+const quarantinedLayoutWrappers = [];
 
-const removedLayoutWrapperImportBans = ["src/components/PageWithSidebar.tsx"];
+const removedLayoutWrapperImportBans = [
+  "src/components/PageWithSidebar.tsx",
+  "src/components/layout/Breadcrumbs.tsx",
+];
 
 const quarantinedUiSharedComponents = ["src/components/ui/page-patterns.tsx"];
 

@@ -34,6 +34,7 @@ Realtime-/AI-Demo-Flaechen.
   Release-Doku-Abgleich ab.
 - Automatisiert geprueft sind TypeScript, Lint, `scope:desktop-beta`,
   `artifact:hygiene`, `changeset:beta`, `changeset:beta:diff`, `audit:security`,
+  `audit:prod`,
   `test:inventory`, Jest,
   Playwright-Beta-Smoke, Vite-Build, `bundle:beta`, Kernmodul-Persistenz, Drucklayout-Persistenz,
   lokale Kunde/Projekt/Angebot-Beziehungen,
@@ -52,6 +53,10 @@ Realtime-/AI-Demo-Flaechen.
   aktualisiert: Vite `7.3.5`, Electron `40.10.3`, Electron-Builder `26.15.3`
   und Electron-Updater `6.8.9`. Major-Upgrades bleiben fuer eine separate
   Produktphase ausgeklammert.
+- Nachkontrolle vom 09.07.2026: `npm run quality:beta` lief nach den
+  Cleanup-, Security- und CI-Gate-Commits erneut vollstaendig gruen, inklusive
+  Jest (3 Suites, 21 Tests), Playwright-Beta-Smoke (20/20), Vite-Build und
+  Bundle-Budget (`index-Bi04NI1T.js`, 439624 Bytes).
 - Der lokale unsigned Windows-Build nutzt `CSC_IDENTITY_AUTO_DISCOVERY=false`:
   Der Beta-Installer bleibt unsigned, aber EXE-Icon und
   VersionInfo-Ressourcen werden weiter geschrieben. Das Release-Verify prueft

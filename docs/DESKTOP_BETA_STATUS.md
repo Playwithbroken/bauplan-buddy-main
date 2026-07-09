@@ -814,6 +814,13 @@ Lokaler Gate-Stand:
   Playwright-Beta-Smoke (20/20), Vite-Build und Bundle-Budget. Der groesste
   JavaScript-Chunk ist aktuell `index-2olZBzll.js` mit 439624 Bytes und bleibt
   unter dem lokalen Limit von 512000 Bytes.
+- Am 09.07.2026 lief `npm run quality:beta` nach den Cleanup-, Security- und
+  CI-Gate-Commits erneut vollstaendig gruen: Runtime-Preflight, TypeScript,
+  Lint, Desktop-Beta-Scope, Artefakt-Hygiene, Changeset-Guards,
+  Security-Audit, Test-Inventar, Jest (3 Suites, 21 Tests),
+  Playwright-Beta-Smoke (20/20), Vite-Build und Bundle-Budget. Der groesste
+  JavaScript-Chunk ist aktuell `index-Bi04NI1T.js` mit 439624 Bytes und bleibt
+  unter dem lokalen Limit von 512000 Bytes.
 - Am 07.07.2026 lief anschliessend auch `npm run quality:desktop-beta` gruen:
   Das Gate wiederholte `quality:beta`, pruefte den Windows-Preflight, baute die
   unpacked Desktop-App, verifizierte `Bauplan Buddy.exe 0.0.2-beta.17` und

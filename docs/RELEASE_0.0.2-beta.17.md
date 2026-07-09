@@ -62,8 +62,9 @@ Realtime-/AI-Demo-Flaechen.
   VersionInfo-Ressourcen werden weiter geschrieben. Das Release-Verify prueft
   ProductName, FileDescription und CompanyName gegen `Bauplan Buddy`.
 - `npm run artifact:hygiene` ist Teil von `quality:beta` und blockiert neue
-  getrackte Build-/Release-/Playwright-/Test-Artefakte. Historisch getrackte
-  `coverage/`-Dateien bleiben als separater Cleanup-Block dokumentiert.
+  getrackte Build-/Release-/Playwright-/Test- und Coverage-Artefakte. Die 724
+  historisch getrackten `coverage/`-Dateien wurden am 09.07.2026 in einem
+  eigenen Cleanup-Block entfernt.
 - Route- und Performance-Preloading akzeptieren die sichtbaren Desktop-Beta-
   Routen, importieren aber keine alten `src/pages/*`-Chunks mehr. Das
   reduziert Doppelstruktur-Risiko zwischen aktueller Desktop-Shell und alter

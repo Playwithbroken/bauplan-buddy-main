@@ -66,12 +66,10 @@ if (trackedArtifactFiles.length > 0) {
   );
 }
 
-const trackedCoverageFiles = git(["ls-files", "coverage"]);
-
 if (process.exitCode) {
   process.exit(process.exitCode);
 }
 
 process.stdout.write(
-  `[artifact-hygiene] OK: generated artifact paths are ignored and untracked; ${trackedCoverageFiles.length} historical coverage file(s) remain tracked for a separate cleanup\n`,
+  "[artifact-hygiene] OK: generated artifact paths are ignored and untracked\n",
 );

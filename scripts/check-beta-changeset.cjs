@@ -223,6 +223,17 @@ function getStagedFiles() {
     .filter(Boolean);
 }
 
+function getStagedEntries() {
+  return git(["diff", "--cached", "--name-status", "--diff-filter=ACMRTD"])
+    .split(/\r?\n/)
+    .map((line) => {
+      const [status, ...filePathParts] = line.split(/\t/);
+      const filePath = normalizePath(filePathParts.at(-1) || "");
+      return filePath ? { filePath, status } : null;
+    })
+    .filter(Boolean);
+}
+
 function getWorktreeFiles() {
   return getWorktreeEntries().map((entry) => entry.filePath);
 }
@@ -382,8 +393,16 @@ function reportForeignWorktree(entries) {
 function validateFiles(files, noun) {
   let allowedCount = 0;
 
-  for (const filePath of files) {
+  for (const entry of files) {
+    const filePath = typeof entry === "string" ? entry : entry.filePath;
+    const status = typeof entry === "string" ? "" : entry.status;
+
     if (isBlockedPath(filePath)) {
+      if (status === "D") {
+        allowedCount += 1;
+        continue;
+      }
+
       fail(`generated or local artifact is ${noun}: ${filePath}`);
       continue;
     }
@@ -430,7 +449,7 @@ if (shouldCheckAllowedDiff) {
 const filesToCheck =
   shouldCheckWorktree || shouldListAllowedWorktree || shouldReportForeignWorktree
     ? getWorktreeFiles()
-    : getStagedFiles();
+    : getStagedEntries();
 const noun = shouldCheckWorktree || shouldListAllowedWorktree ? "dirty" : "staged";
 
 if (shouldReportForeignWorktree) {

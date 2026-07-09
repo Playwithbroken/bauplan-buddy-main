@@ -1008,12 +1008,10 @@ und gleicht sie direkt ab.
 Repo-Hygiene: `dist/`, `release/`, `playwright-report/`,
 `playwright-beta-report/`, `.playwright-mcp/`, `test-results/` und
 `test-results-beta/` sind fuer neue Ausgaben ignoriert und aktuell nicht
-getrackt. Alte `coverage/`-Dateien sind dagegen noch historisch im Git-Index
-vorhanden; `git ls-files coverage` zaehlt am 18.06.2026 insgesamt 724 Dateien.
-Sie sollten in einem eigenen Bereinigungsschritt aus dem Index entfernt
-werden, sobald Staging/Commit freigegeben ist.
-Die getrackten `coverage/`-Dateien gehoeren weiterhin nicht zum aktuellen
-75-Dateien-Beta-Changeset.
+getrackt. Am 09.07.2026 wurden die 724 historisch getrackten `coverage/`-
+Artefakte in einem eigenen Cleanup-Block aus Git entfernt. `npm run
+artifact:hygiene` blockiert damit wieder alle getrackten Build-/Release-/
+Playwright-/Test- und Coverage-Ausgaben.
 
 Worktree-Hinweis vom 05.06.2026: Der offene Beta-Patch ist weiterhin auf die
 Beta-relevanten Dateien begrenzt. Der Repository-Status enthaelt zusaetzlich

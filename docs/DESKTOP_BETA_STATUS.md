@@ -456,7 +456,8 @@ Lokaler Gate-Stand:
   scope:desktop-beta` lief danach gruen.
 - Der `legacy-sidebar`-Fremdblock wurde am 18.06.2026 erneut geprueft und am
   09.07.2026 teilweise bereinigt. Die 16 `src/pages/*WithSidebar.tsx`-
-  Re-Exports wurden geloescht; ihre Namen bleiben nur noch als Import-Bans in
+  Re-Exports sowie `src/components/PageWithSidebar.tsx` mit eigenem Legacy-Test
+  wurden geloescht; ihre Namen bleiben nur noch als Import-Bans in
   Scope-Skript, Beta-Smoke und Doku erhalten. `LayoutWithSidebar` bleibt an
   alten Page-Pfaden haengen, nicht am sichtbaren `WebApp.tsx`-Produktpfad.
   `npm run scope:desktop-beta` lief danach gruen.

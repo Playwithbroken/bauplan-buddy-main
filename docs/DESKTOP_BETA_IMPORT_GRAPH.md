@@ -224,12 +224,13 @@ Sie sind nicht Teil des normalen Produktpfads. Ihre Namen bleiben in
 Import-Ban erhalten, damit keine Route, Produktseite oder neue Navigation diese
 alten Varianten wieder einfuehrt.
 
-`src/components/PageWithSidebar.tsx` ist ebenfalls nur noch ein alter Wrapper
-um `LayoutWithSidebar`. Er wird aktuell nur noch von seinem eigenen Test
-referenziert; das Scope-Gate bricht ab, wenn er wieder in Produktseiten oder
-den normalen Desktop-Beta-Einstieg importiert wird. `LayoutWithSidebar` selbst
-haengt noch an vielen alten Legacy-Seiten und wird deshalb erst in einem
-spaeteren Legacy-Cleanup geloescht oder ersetzt.
+`src/components/PageWithSidebar.tsx` war ebenfalls nur noch ein alter Wrapper
+um `LayoutWithSidebar` und wurde am 09.07.2026 zusammen mit seinem eigenen
+Legacy-Test entfernt. Das Scope-Gate behaelt diesen Pfad als Import-Ban, damit
+der Wrapper nicht wieder in Produktseiten oder den normalen Desktop-Beta-
+Einstieg gelangt. `LayoutWithSidebar` selbst haengt noch an vielen alten
+Legacy-Seiten und wird deshalb erst in einem spaeteren Legacy-Cleanup geloescht
+oder ersetzt.
 `src/components/layout/Breadcrumbs.tsx` ist ebenfalls ein alter Layout-Helfer
 mit Legacy-Routenlabels. Er gehoert nicht zur normalen Desktop-Beta-UI; das
 Scope-Gate blockiert echte Importpfade auf diesen Helper ausserhalb von
@@ -250,20 +251,18 @@ wie `breadcrumbItems` nicht als produktive Referenz fehlklassifiziert werden.
 Nachkontrolle vom 09.07.2026: `rg` auf `LayoutWithSidebar`,
 `PageWithSidebar` und alle `*WithSidebar`-Dateinamen zeigt weiterhin keine
 Referenz aus `src/main.tsx`, `src/App.tsx`, `src/WebApp.tsx` oder den
-Desktop-Preloadern. Die 16 `src/pages/*WithSidebar.tsx`-Re-Exports wurden
-entfernt; verbleibende `*WithSidebar`-Treffer sind Import-Bans in
+Desktop-Preloadern. Die 16 `src/pages/*WithSidebar.tsx`-Re-Exports und
+`src/components/PageWithSidebar.tsx` samt Legacy-Test wurden entfernt;
+verbleibende `*WithSidebar`- und `PageWithSidebar`-Treffer sind Import-Bans in
 `scripts/check-desktop-beta-scope.cjs`, `src/beta-smoke.test.ts` und Doku.
 `LayoutWithSidebar` haengt weiter an alten `src/pages/*`-Quarantaeneseiten und
-bleibt deshalb ausserhalb dieses Cleanup-Blocks. `PageWithSidebar` wird weiter
-nur von `src/components/__tests__/PageWithSidebar.test.tsx` referenziert.
+bleibt deshalb ausserhalb dieses Cleanup-Blocks.
 
 Sichere weitere Reihenfolge fuer diesen Cleanup-Block:
 
-1. `PageWithSidebar` und den zugehoerigen Legacy-Test entfernen oder in einen
-   expliziten Legacy-Test verschieben.
-2. `LayoutWithSidebar` erst loeschen, wenn die alten `src/pages/*`-Seiten
+1. `LayoutWithSidebar` erst loeschen, wenn die alten `src/pages/*`-Seiten
    geloescht oder auf die gemeinsame Produkt-Shell migriert wurden.
-3. Danach `npm run scope:desktop-beta`, `npm run test:inventory` und
+2. Danach `npm run scope:desktop-beta`, `npm run test:inventory` und
    `npm run quality:beta` ausfuehren.
 
 ### Legacy-/Demo-Seiten ohne `WithSidebar`

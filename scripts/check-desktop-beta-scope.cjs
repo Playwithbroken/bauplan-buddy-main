@@ -232,10 +232,9 @@ const quarantinedOldCorePages = [
   "Unauthorized.tsx",
 ];
 
-const quarantinedLayoutWrappers = [
-  "src/components/PageWithSidebar.tsx",
-  "src/components/layout/Breadcrumbs.tsx",
-];
+const quarantinedLayoutWrappers = ["src/components/layout/Breadcrumbs.tsx"];
+
+const removedLayoutWrapperImportBans = ["src/components/PageWithSidebar.tsx"];
 
 const quarantinedUiSharedComponents = ["src/components/ui/page-patterns.tsx"];
 
@@ -400,6 +399,10 @@ function isQuarantinedSource(relativePath) {
   }
 
   if (quarantinedLayoutWrappers.includes(relativePath)) {
+    return true;
+  }
+
+  if (removedLayoutWrapperImportBans.includes(relativePath)) {
     return true;
   }
 
@@ -673,6 +676,30 @@ for (const wrapperPath of quarantinedLayoutWrappers) {
       source.includes(`./${localName}`)
     ) {
       fail(`quarantined layout wrapper ${wrapperPath} is referenced by ${relativePath}`);
+    }
+  }
+}
+
+for (const wrapperPath of removedLayoutWrapperImportBans) {
+  for (const filePath of searchableFiles) {
+    const relativePath = toPosixRelative(filePath);
+    if (isAllowedReference(relativePath)) {
+      continue;
+    }
+
+    const source = fs.readFileSync(filePath, "utf8");
+    const importStem = wrapperPath
+      .replace(/^src\//, "")
+      .replace(/\.(ts|tsx)$/, "");
+    const localName = path.basename(importStem);
+
+    if (
+      source.includes(`@/${importStem}`) ||
+      source.includes(`../${importStem}`) ||
+      source.includes(`../../${importStem}`) ||
+      source.includes(`./${localName}`)
+    ) {
+      fail(`removed layout wrapper ${wrapperPath} is referenced by ${relativePath}`);
     }
   }
 }

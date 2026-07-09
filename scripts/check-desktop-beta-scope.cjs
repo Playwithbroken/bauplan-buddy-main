@@ -561,17 +561,6 @@ for (const [relativePath, source] of [
 }
 
 const pagesDir = path.join(rootDir, "src", "pages");
-const actualWithSidebarPages = fs
-  .readdirSync(pagesDir)
-  .filter((fileName) => fileName.endsWith("WithSidebar.tsx"))
-  .sort();
-
-const expectedWithSidebarPages = [...quarantinedWithSidebarPages].sort();
-if (actualWithSidebarPages.join("\n") !== expectedWithSidebarPages.join("\n")) {
-  fail(
-    `WithSidebar quarantine manifest is stale. Expected ${expectedWithSidebarPages.length}, found ${actualWithSidebarPages.length}.`
-  );
-}
 
 for (const pageName of quarantinedLegacyPages) {
   const absolutePath = path.join(pagesDir, pageName);

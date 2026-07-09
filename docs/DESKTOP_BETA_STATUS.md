@@ -444,22 +444,22 @@ Lokaler Gate-Stand:
   `src/App.tsx.backup`,
   `src/components/dialogs/IntegrationSettingsDialog-DESKTOP-GCVHI5O.tsx`,
   `src/components/dialogs/TemplateUploadDialog-DESKTOP-GCVHI5O.tsx` und
-  `src/pages/Projects.clean.tsx` sind weiterhin nicht Teil des
-  Desktop-Beta-Changesets. Am 18.06.2026 wurden keine Referenzen auf diese
-  Dateinamen im Repository gefunden; ihre Entfernung bleibt ein eigener
-  Cleanup-Commit, damit der Beta-Stabilisierungspatch keine Altartefakt-
-  Bereinigung vermischt.
+  `src/pages/Projects.clean.tsx` wurden am 09.07.2026 in einem eigenen
+  Cleanup-Commit entfernt. Am 18.06.2026 wurden keine Referenzen auf diese
+  Dateinamen im Repository gefunden; ihre Entfernung blieb getrennt vom
+  Beta-Stabilisierungspatch, damit Release- und Altartefakt-Bereinigung nicht
+  vermischt werden.
 - Der `component-alt`-Fremdblock wurde am 18.06.2026 erneut geprueft.
   `FilterPresetManager`, `RecurrenceEditDialog`, Lieferschein-, Landing-,
   Realtime- und Onboarding-Altpfade haengen nur an Quarantaene-Dateien; der
   sichtbare `WebApp.tsx`-Desktoppfad zieht sie nicht. `npm run
   scope:desktop-beta` lief danach gruen.
-- Der `legacy-sidebar`-Fremdblock wurde am 18.06.2026 ebenfalls erneut
-  geprueft. Die `*WithSidebar`-Dateien sind im normalen Desktop-Beta-Einstieg
-  nicht referenziert und bestehen groesstenteils nur noch als Re-Exports auf
-  alte `src/pages/*`-Quarantaene-Seiten. `LayoutWithSidebar` bleibt an alten
-  Page-Pfaden haengen, nicht am sichtbaren `WebApp.tsx`-Produktpfad. `npm run
-  scope:desktop-beta` lief danach gruen.
+- Der `legacy-sidebar`-Fremdblock wurde am 18.06.2026 erneut geprueft und am
+  09.07.2026 teilweise bereinigt. Die 16 `src/pages/*WithSidebar.tsx`-
+  Re-Exports wurden geloescht; ihre Namen bleiben nur noch als Import-Bans in
+  Scope-Skript, Beta-Smoke und Doku erhalten. `LayoutWithSidebar` bleibt an
+  alten Page-Pfaden haengen, nicht am sichtbaren `WebApp.tsx`-Produktpfad.
+  `npm run scope:desktop-beta` lief danach gruen.
 - Der `legacy-component`-Fremdblock wurde am 18.06.2026 erneut geprueft.
   Admin-, AI-, Analytics-, Billing-, Chat-, Cloud-, Database-, Diagnostics-,
   Documentation-, Field-, Finance-, Supplier- und Team-State-Dateien werden
@@ -488,7 +488,7 @@ Lokaler Gate-Stand:
 - Der `old-core-page`-Fremdblock wurde am 18.06.2026 erneut geprueft. Alte
   Kernseiten wie Dashboard, Projekte, Kunden, Angebote, Rechnungen, Kalender,
   Dokumente, Einstellungen sowie alte Auth-/Statusseiten werden nur aus
-  Quarantaene-Re-Exports, alten Tests, Scope-Skripten oder Doku referenziert.
+  alten Quarantaene-Seiten, alten Tests, Scope-Skripten oder Doku referenziert.
   Der normale Desktop-Beta-Produktpfad importiert weiter nur
   `src/pages/LoginPage.tsx`; die Kernmodule laufen in `WebApp.tsx`.
 - Der `service-backend`-Fremdblock wurde am 18.06.2026 erneut geprueft. API-,
@@ -501,7 +501,7 @@ Lokaler Gate-Stand:
 - Der `legacy-page`-Fremdblock wurde am 18.06.2026 erneut geprueft. Admin-,
   AI-, Analytics-, Billing-, Chat-, Database-, Documentation-, FieldWorker-,
   Realtime-, Resources-, Suppliers- und Team-Seiten werden nur aus
-  Scope-Skripten, dem Beta-Smoke oder `*WithSidebar`-Quarantaene-Re-Exports
+  Scope-Skripten, dem Beta-Smoke, Doku oder alten Quarantaene-Seiten
   referenziert. Der normale Desktop-Beta-Einstieg importiert sie nicht.
 - Der `ui-shared`-Block wurde am 18.06.2026 neu sortiert. `command.tsx`,
   `dialog.tsx`, `DraggableDialog.tsx`, `switch.tsx` und
@@ -517,11 +517,10 @@ Lokaler Gate-Stand:
   `src/services/api/projectApiService.ts` darauf zeigt. Das Scope-Gate blockiert
   neue sichtbare Desktop-Beta-Referenzen auf diesen Shared-Type und erlaubt nur
   die dokumentierte API-Service-Referenz.
-- Die `*WithSidebar`-Dubletten sind im Scope-Gate als Quarantaene-Dateien
-  erfasst. Das Gate prueft die Manifestliste und blockt Referenzen ausserhalb
-  der erlaubten Tests, Scripts und Doku. Geloescht werden sie erst in einem
-  separaten Cleanup-Changeset, damit vorhandene Dirty-Worktree-Aenderungen
-  nicht versehentlich verworfen werden.
+- Die `*WithSidebar`-Dubletten wurden am 09.07.2026 als separater
+  Cleanup-Changeset entfernt. Das Scope-Gate und der Beta-Smoke behalten die
+  alten Importpfade als Blockliste, damit diese doppelte Seitenstruktur nicht
+  wieder in den sichtbaren Desktop-Beta-Pfad gelangt.
 - Legacy-/Demo-Seiten ohne `WithSidebar` sind seit 12.06.2026 ebenfalls im
   Scope-Gate manifestiert. Ein alter Dynamic-Import auf `../pages/Analytics`
   wurde aus `performanceOptimizationService.ts` entfernt; dadurch koennen

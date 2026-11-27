@@ -62,6 +62,7 @@ module.exports = {
     "<rootDir>/src/domain/letterheadImport.test.ts",
     "<rootDir>/src/services/api/documentTemplates.api.test.ts",
     "<rootDir>/src/services/api/organizationProfile.api.test.ts",
+    "<rootDir>/src/services/api/companyStorage.api.test.ts",
     "<rootDir>/src/components/modules/CentralWorkspacePage.test.tsx",
     "<rootDir>/src/components/dashboard/PersonalAgenda.test.tsx",
     "<rootDir>/src/services/api/personalAgenda.api.test.ts",

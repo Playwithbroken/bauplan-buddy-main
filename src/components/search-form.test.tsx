@@ -30,6 +30,22 @@ describe('SearchForm (unified sidebar search)', () => {
     jest.clearAllMocks();
   });
 
+  it('offers document search hints only after the central search returns no matches', async () => {
+    const user = userEvent.setup();
+    mockedSearch.mockResolvedValue({
+      items: [],
+      failedCategories: [],
+      restrictedCategories: [],
+    });
+
+    renderSearch();
+    await user.type(screen.getByRole('combobox'), 'zzzzzz');
+
+    expect(await screen.findByText(/Keine passenden Treffer gefunden/)).toHaveTextContent('Belegnummer');
+    expect(screen.queryByText(/Keine passende Seite gefunden/)).not.toBeInTheDocument();
+    expect(mockedSearch).toHaveBeenCalled();
+  });
+
   it('displays unified suggestions across invoices, projects, quotes and shows partial failure notice', async () => {
     const user = userEvent.setup();
     mockedSearch.mockResolvedValue({

@@ -4,7 +4,7 @@ import type { Quote } from '@/services/api/quotes.api';
 import { archiveTenderFilename, buildArchivedCalculationWorkbook, calculationArchiveLocation, calculationProjectSections,
   isProjectArchiveFileName, projectArchiveFileExtensions, projectNameFromEmailSubject } from './quoteCalculationArchive';
 import desktopArchive from '../../electron/calculation-archive.cjs';
-import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -32,10 +32,13 @@ it('organizes an archive by the offer year in Germany and by the project name', 
 it('writes only to the selected archive and preserves existing versions using the same grant after restart', async () => {
   const lab = await mkdtemp(join(tmpdir(), 'bauplan-archive-test-'));
   try {
-    const root = join(lab, 'Firma');
-    await mkdir(root);
+    const selectedRoot = join(lab, 'Firma');
+    await mkdir(selectedRoot);
+    // The archive resolves folder grants to their canonical path; Windows can
+    // report a different casing for a parent of the selected temporary folder.
+    const root = await realpath(selectedRoot);
     const grants = join(lab, 'grants.json');
-    const grant = await desktopArchive.createCalculationArchive(grants).remember(root);
+    const grant = await desktopArchive.createCalculationArchive(grants).remember(selectedRoot);
     const archive = desktopArchive.createCalculationArchive(grants);
     const location = calculationArchiveLocation(quote, new Date('2027-02-01T01:02:03.456Z'), '12345678');
     const tenderName = archiveTenderFilename('LV Beispiel.x83', 'd'.repeat(64))!;

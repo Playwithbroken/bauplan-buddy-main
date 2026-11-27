@@ -119,8 +119,12 @@ test('section handlers preserve project scope, replay creation and require fresh
   const f = fixture();
   const router = createProjectTasksRouter(f.db as unknown as PrismaClient);
   async function invoke(method: string, path: string, params: Record<string, string>, body?: unknown, self = false) {
-    const route = router.stack.find(layer => layer.route?.path === path && layer.route.methods[method])?.route;
-    const handler = route?.stack.findLast((layer: { method: string }) => layer.method === method)?.handle;
+    const route = router.stack.find(layer => {
+      const r = layer.route as unknown as { path?: string; methods?: Record<string, boolean> } | undefined;
+      return r?.path === path && Boolean(r.methods?.[method]);
+    })?.route;
+    const stack = (route?.stack ?? []) as Array<{ method?: string; handle: (...args: any[]) => unknown }>;
+    const handler = [...stack].reverse().find(layer => layer.method === method)?.handle;
     assert(handler);
     let status = 200;
     let result: any;
@@ -156,7 +160,7 @@ test('surface import creates only confirmed LV steps and shows changed and remov
   const section = { id: 'section-a', organizationId: 'org-a', projectId: 'p1', name: 'Halle A', position: 1, version: 1, startDate: new Date(input.startDate), endDate: new Date(input.endDate) };
   await f.tx.projectSection.create({ data: section });
   const route = router.stack.find(layer => layer.route?.path === '/:id/surface-work/:action')!.route;
-  const handler = route.stack.at(-1).handle;
+  const handler = (route!.stack[route!.stack.length - 1] as { handle: (...args: any[]) => unknown }).handle;
   async function call(action: 'preview' | 'import', body: object) {
     let status = 200;
     let result: any;

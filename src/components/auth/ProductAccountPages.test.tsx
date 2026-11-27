@@ -135,3 +135,35 @@ it('preserves invitation password setup, clears flow flags and signs out after s
   act(() => jest.advanceTimersByTime(3000)); expect(mockNavigate).toHaveBeenCalledWith('/login');
   result.unmount(); expect(mockUnsubscribe).toHaveBeenCalled();
 });
+
+it('opens clickable AGB and Datenschutzhinweise previews on onboarding when external URLs are not configured', async () => {
+  view(<CompanyRegistrationPage />);
+  fireEvent.click(screen.getByRole('button', { name: 'AGB' }));
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+  expect(screen.getByText('Allgemeine Geschäftsbedingungen (AGB)')).toBeInTheDocument();
+  fireEvent.click(screen.getAllByRole('button', { name: 'Schließen' })[0]);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Datenschutzhinweise' }));
+  expect(screen.getByText('Datenschutzhinweise (DSGVO)')).toBeInTheDocument();
+});
+
+it('auto-hides revealed passwords after the 5 second timer', () => {
+  jest.useFakeTimers();
+  view(<CompanyRegistrationPage />);
+  const passwordInput = screen.getByLabelText('Passwort', { exact: true });
+  const toggleButtons = screen.getAllByRole('button', { name: 'Passwort anzeigen' });
+
+  expect(passwordInput).toHaveAttribute('type', 'password');
+  fireEvent.click(toggleButtons[0]);
+  expect(passwordInput).toHaveAttribute('type', 'text');
+  expect(screen.getByText('5s')).toBeInTheDocument();
+
+  act(() => { jest.advanceTimersByTime(2000); });
+  expect(screen.getByText('3s')).toBeInTheDocument();
+  expect(passwordInput).toHaveAttribute('type', 'text');
+
+  act(() => { jest.advanceTimersByTime(3000); });
+  expect(passwordInput).toHaveAttribute('type', 'password');
+  expect(screen.queryByText('1s')).not.toBeInTheDocument();
+});

@@ -5,7 +5,7 @@ export default defineConfig({
   outputDir: 'test-results/workspace-isolation',
   use: { browserName: 'chromium', headless: true, baseURL: 'http://127.0.0.1:4196', serviceWorkers: 'block' },
   webServer: {
-    command: 'npm run dev -- --host 127.0.0.1 --port 4196 --strictPort', url: 'http://127.0.0.1:4196', reuseExistingServer: false,
+    command: 'npm run dev -- --host 127.0.0.1 --port 4196 --strictPort', url: 'http://127.0.0.1:4196/src/contexts/AccountWorkspace.tsx', reuseExistingServer: false, timeout: 120_000,
     env: { VITE_USE_API: 'true', VITE_AUTH_MODE: 'api', VITE_API_URL: '/api', VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '' },
   },
 });

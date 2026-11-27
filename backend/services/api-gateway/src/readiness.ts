@@ -6,7 +6,7 @@ export type DatabaseMigrationReadiness = { ready: boolean; expected: string; app
 export type MessagingReadiness = { ready: boolean; configured: boolean };
 export type AuthenticationReadiness = { ready: boolean; configured: boolean };
 
-export const EXPECTED_DATABASE_MIGRATION = '20260922010000_document_einvoice_validation';
+export const EXPECTED_DATABASE_MIGRATION = '20261127120000_company_storage_confirmation';
 
 type MigrationDatabase = {
   $queryRawUnsafe<T>(query: string, ...values: unknown[]): Promise<T>;

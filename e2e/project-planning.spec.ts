@@ -9,6 +9,9 @@ test.describe("Local project phase planning", () => {
       localStorage.removeItem("bauplan_offline_user");
       localStorage.removeItem("bauplan_beta_user");
       localStorage.removeItem("bauplan_beta_store");
+      // Planning starts with an already configured local company; onboarding
+      // has its own tests and must not cover the planning controls here.
+      localStorage.setItem("bauplan_first_setup:offline-admin@bauplan.de", "complete");
     });
     await page.goto("/#/login", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("button", { name: "Anmelden" })).toBeVisible();

@@ -670,7 +670,14 @@ async function createWindow() {
   installNavigationGuards(mainWindow, startUrl);
   writeStartupLog("window:create:load-url", startUrl);
   
-  await mainWindow.loadURL(startUrl);
+  try {
+    await mainWindow.loadURL(startUrl);
+  } catch (error) {
+    if (error?.code !== 'ERR_ABORTED' && error?.errno !== -3) {
+      throw error;
+    }
+    writeStartupLog("window:create:load-url-aborted", startUrl);
+  }
   writeStartupLog("window:create:load-url-complete", startUrl);
 
   mainWindow.once('ready-to-show', () => {

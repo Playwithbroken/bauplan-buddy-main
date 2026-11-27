@@ -7,6 +7,8 @@ test.describe("Local workforce capacity", () => {
       localStorage.removeItem("bauplan_offline_user");
       localStorage.removeItem("bauplan_beta_user");
       localStorage.removeItem("bauplan_beta_store");
+      // This fixture represents an existing company, not first-time setup.
+      localStorage.setItem("bauplan_first_setup:offline-admin@bauplan.de", "complete");
     });
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Anmelden" }).click();

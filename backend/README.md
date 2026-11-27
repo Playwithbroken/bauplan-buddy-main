@@ -1,5 +1,35 @@
 ﻿# Bauplan Backend
 
+## Company storage selection — 27.11.2026
+
+Apply `20261127120000_company_storage_confirmation` before deploying the new
+gateway; readiness now requires that migration. Existing companies retain
+their data and are not automatically assigned a storage destination. Newly
+registered companies must confirm storage before accessing business APIs.
+
+Set the six `DATA_STORAGE_*` values documented in `.env.example` to public,
+accurate descriptions of this installation: stable installation ID, `cloud`
+or `self-hosted` mode, operator, database region, document storage and location
+of authentication/account data. Do not enter credentials, database URLs or
+private filesystem paths. These are operator disclosures, not independent
+verification of a provider's physical data location.
+
+`GET /api/auth/storage` reads company-scoped metadata and the stored binding.
+`POST /api/auth/storage/confirm` requires an active company administrator and
+the exact reviewed installation snapshot. Confirmation is serialized on the
+company row, retained on retry and audited in the same transaction. The
+immutable company JSON survives deletion of an audit actor. Changed metadata
+blocks bound gateway sessions; changing an existing destination requires a
+separate reviewed migration. This endpoint does not move data or accept a
+customer database URL. A local project folder remains a separate file grant.
+
+`pnpm test:company-storage:isolated` uses a new native Windows PostgreSQL
+cluster on an owned temporary path/port, applies only the additive storage
+migration to a minimal synthetic company table, verifies persistence,
+isolation and immutability, then stops and removes that cluster. It never
+uses `DATABASE_URL`. This is not a full company upgrade, real JWT/gateway
+acceptance, second-workstation test or deployment.
+
 Backend workspace for Bauplan Buddy with implemented services and shared
 packages (`@bauplan/common`, `@bauplan/database`, `@bauplan/messaging`).
 Available source code and rehearsal commands do not establish that services

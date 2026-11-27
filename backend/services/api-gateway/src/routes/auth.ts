@@ -6,6 +6,7 @@ import { parseOrganizationRegistration, provisionOrganizationRegistration } from
 import { authMiddleware } from '../middleware/auth';
 import { gatewayReadinessConfig } from '../readiness';
 import { parseTeamInvitation, parseTeamRoleChange, parseTeamStatusChange, splitPersonName } from '../domain/teamInvitation';
+import { confirmCompanyStorage, parseStorageConfirmation, sameStorageInstallation, storageInstallation, StorageSelectionError } from '../domain/companyStorage';
 
 const router: Router = Router();
 const db = getPrismaClient();
@@ -17,6 +18,55 @@ const registrationLimiter = rateLimit({
   message: { error: { message: 'Zu viele Registrierungsversuche. Bitte versuchen Sie es später erneut.' } },
 });
 const invitationLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false });
+
+const storageAuditWhere = (organizationId: string) => ({ organizationId, action: 'organization.storage.confirm', resource: 'organization', resourceId: organizationId });
+
+router.get('/storage', authMiddleware, async (req, res) => {
+  const identity = req.user;
+  if (!identity || !['ADMIN', 'MANAGER', 'USER'].includes(identity.role)) return res.status(403).json({ error: { message: 'Keine Berechtigung für die Speicherangaben.' } });
+  res.setHeader('Cache-Control', 'private, no-store');
+  try {
+    const installation = storageInstallation(process.env);
+    const company = await db.organization.findUnique({ where: { id: identity.tenantId }, select: { storageConfirmation: true } });
+    if (!company) return res.status(404).json({ error: { message: 'Die Firma wurde nicht gefunden.' } });
+    const saved = company.storageConfirmation;
+    const confirmation = saved ? parseStorageConfirmation(saved) : null;
+    const migrationRequired = Boolean(saved && (!installation || !confirmation || !sameStorageInstallation(confirmation.installation, installation)));
+    return res.json({ data: { configured: Boolean(installation), installation, confirmation: migrationRequired ? null : confirmation, migrationRequired } });
+  } catch {
+    return res.status(503).json({ error: { message: 'Die Speicherangaben konnten nicht geladen werden. Bitte erneut versuchen.' } });
+  }
+});
+
+router.post('/storage/confirm', authMiddleware, async (req, res) => {
+  const identity = req.user;
+  if (!identity || identity.role !== 'ADMIN') return res.status(403).json({ error: { message: 'Nur die Firmenadministration darf den Speicherort bestätigen.' } });
+  res.setHeader('Cache-Control', 'private, no-store');
+  try {
+    const installation = storageInstallation(process.env);
+    const confirmation = await db.$transaction(async tx => {
+      // Serialize confirmations for this company. A retry cannot create a
+      // second binding or silently replace an existing installation.
+      await tx.$queryRawUnsafe('SELECT "id" FROM "Organization" WHERE "id" = $1 FOR UPDATE', identity.tenantId);
+      const actor = await tx.user.findFirst({ where: { supabaseId: identity.id, organizationId: identity.tenantId, status: 'ACTIVE', role: 'ADMIN' }, select: { id: true } });
+      if (!actor) throw new StorageSelectionError(403, 'storage_admin_required', 'Das Administratorkonto ist nicht aktiv.');
+      const company = await tx.organization.findUnique({ where: { id: identity.tenantId }, select: { storageConfirmation: true } });
+      if (!company) throw new StorageSelectionError(404, 'storage_company_missing', 'Die Firma wurde nicht gefunden.');
+      const saved = company.storageConfirmation;
+      const result = confirmCompanyStorage(req.body, installation, saved, identity.role);
+      if (!saved) {
+        const snapshot = { version: result.version, installation: { ...result.installation }, confirmedAt: result.confirmedAt };
+        await tx.organization.update({ where: { id: identity.tenantId }, data: { storageConfirmation: snapshot } });
+        await tx.auditLog.create({ data: { ...storageAuditWhere(identity.tenantId), userId: actor.id, changes: snapshot } });
+      }
+      return result;
+    });
+    return res.json({ data: { configured: true, installation, confirmation, migrationRequired: false } });
+  } catch (error) {
+    if (error instanceof StorageSelectionError) return res.status(error.status).json({ error: { code: error.code, message: error.message } });
+    return res.status(503).json({ error: { message: 'Der Speicherort konnte nicht bestätigt werden. Bitte den aktuellen Stand erneut laden.' } });
+  }
+});
 
 router.get('/registration-status', (_req, res) => {
   const registration = gatewayReadinessConfig().registration;
@@ -63,7 +113,7 @@ router.post('/register', registrationLimiter, async (req, res) => {
       },
       createTenant: async (registration) => {
         await db.$transaction(async (tx) => {
-          await tx.organization.create({ data: { id: registration.organizationId, name: registration.companyName, legalName: registration.companyName, slug: registration.slug, email: registration.email } });
+          await tx.organization.create({ data: { id: registration.organizationId, name: registration.companyName, legalName: registration.companyName, slug: registration.slug, email: registration.email, storageSelectionRequired: true } });
           const user = await tx.user.create({ data: { email: registration.email, passwordHash: null, authProvider: 'supabase', firstName: registration.firstName || null, lastName: registration.lastName || null, role: 'ADMIN', status: 'ACTIVE', emailVerified: false, organizationId: registration.organizationId, supabaseId: registration.authUserId } });
           const adminRole = await tx.role.create({ data: { name: 'Admin', description: 'Vollzugriff auf Firma, Benutzer, Rechte und Zahlen', isSystemRole: true, organizationId: registration.organizationId } });
           await tx.role.createMany({ data: [

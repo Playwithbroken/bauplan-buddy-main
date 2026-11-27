@@ -8,6 +8,8 @@
     "services/*"
   ],
   "scripts": {
+    "test:company-storage:isolated": "tsx scripts/test-company-storage-isolated.ts",
+    "test:company-storage:http-jwt": "tsx scripts/test-company-storage-http-jwt.ts",
     "test:invoice-creation": "pnpm --filter @bauplan/database build && pnpm --filter @bauplan/common build && pnpm --filter invoice-service build && tsx scripts/rehearse-invoice-creation.ts",
     "test:workspace-ui-browser": "pnpm --filter @bauplan/database build && tsx scripts/test-local-auth-gateway.ts --calculation --personal-project-labor --browser --workspace-ui",
     "test:workspace-ui-desktop": "pnpm --filter @bauplan/database build && tsx scripts/test-local-auth-gateway.ts --calculation --personal-project-labor --desktop --isolated-desktop --workspace-ui",
@@ -172,7 +174,12 @@
   },
   "pnpm": {
     "overrides": {
-      "qs": "6.16.0"
+      "body-parser": ">=1.20.9",
+      "follow-redirects": ">=1.16.2",
+      "ip-address": ">=10.7.4",
+      "nodemailer": ">=10.1.4",
+      "proxy-addr": ">=2.0.8",
+      "qs": ">=6.16.1"
     }
   }
 }

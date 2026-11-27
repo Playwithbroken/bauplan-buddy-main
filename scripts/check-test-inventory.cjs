@@ -66,6 +66,7 @@ const expectedBetaTests = [
   "src/domain/letterheadImport.test.ts",
   "src/services/api/documentTemplates.api.test.ts",
   "src/services/api/organizationProfile.api.test.ts",
+  "src/services/api/companyStorage.api.test.ts",
   "src/components/modules/CentralWorkspacePage.test.tsx",
   "src/components/dashboard/PersonalAgenda.test.tsx",
   "src/components/dashboard/PersonalDashboardPanel.test.tsx",

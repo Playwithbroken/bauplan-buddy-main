@@ -9,6 +9,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useFormChanges } from '@/hooks/useFormChanges';
 import { applyOrganizationProfile, organizationProfileApi, type OrganizationProfile } from '@/services/api/organizationProfile.api';
 import { getEnvVar } from '@/utils/env';
+import { companyStorageApi, type CompanyStorageMode, type CompanyStorageStatus } from '@/services/api/companyStorage.api';
 
 type Form = {
   name: string; street: string; postalCode: string; city: string; countryCode: string; email: string; phone: string; website: string;
@@ -67,13 +68,14 @@ export function FirstLoginSetup() {
 
 function SetupLoader({ central, storageKey, scope }: { central: boolean; storageKey: string; scope: string }) {
   const [profile, setProfile] = useState<Partial<OrganizationProfile> | null>(null);
+  const [storage, setStorage] = useState<CompanyStorageStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   const [showFailure, setShowFailure] = useState(true);
   const profileKey = storageKey + ':profile';
   useEffect(() => {
-    let active = true; setLoading(true); setFailed(false); setProfile(null); setShowFailure(true);
+    let active = true; setLoading(true); setFailed(false); setProfile(null); setStorage(null); setShowFailure(true);
     if (!central) {
       const local = readProfile(profileKey);
       if (localStorage.getItem(storageKey) === 'complete' && local.name) applyOrganizationProfile(toForm(local) as OrganizationProfile, scope);
@@ -81,7 +83,15 @@ function SetupLoader({ central, storageKey, scope }: { central: boolean; storage
       setLoading(false);
       return;
     }
-    void organizationProfileApi.get().then(next => { if (active) setProfile(next); })
+    void organizationProfileApi.get().then(async next => {
+      if (!active) return;
+      if (!next.onboardingCompletedAt) {
+        const nextStorage = await companyStorageApi.get();
+        if (!active) return;
+        setStorage(nextStorage);
+      }
+      setProfile(next);
+    })
       .catch(() => { if (active) setFailed(true); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -93,17 +103,18 @@ function SetupLoader({ central, storageKey, scope }: { central: boolean; storage
     dirty={false} cancelLabel="Später versuchen" onOpenChange={setShowFailure}
     footer={<Button onClick={() => setRetry(value => value + 1)}>Firmendaten erneut laden</Button>}><p role="alert" className="text-sm">Die Verbindung zum Firmenprofil ist momentan nicht verfügbar.</p></DocumentDialog>;
   if (!profile || profile.onboardingCompletedAt) return null;
-  return <CompanySetup central={central} storageKey={storageKey} scope={scope} initial={toForm(profile)} />;
+  return <CompanySetup central={central} storageKey={storageKey} scope={scope} initial={toForm(profile)} storage={storage} />;
 }
 
-function CompanySetup({ central, storageKey, scope, initial }: { central: boolean; storageKey: string; scope: string; initial: Form }) {
+function CompanySetup({ central, storageKey, scope, initial, storage }: { central: boolean; storageKey: string; scope: string; initial: Form; storage: CompanyStorageStatus | null }) {
   const [open, setOpen] = useState(true); const [finished, setFinished] = useState(false);
   const [step, setStep] = useState(0); const [form, setForm] = useState(initial); const [reviewed, setReviewed] = useState(false);
   const [startWith, setStartWith] = useState<keyof typeof starterOptions>('later');
+  const [storageMode, setStorageMode] = useState<CompanyStorageMode | null>(storage?.confirmation?.installation.mode ?? null);
   const [saving, setSaving] = useState(false); const [logoLoading, setLogoLoading] = useState(false);
   const [error, setError] = useState<{ message: string } | null>(null);
   const mounted = useRef(true); const inFlight = useRef(false); const errorRef = useRef<HTMLParagraphElement>(null);
-  const changes = useFormChanges({ form, reviewed });
+  const changes = useFormChanges({ form, reviewed, storageMode });
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
   const busy = saving || logoLoading;
@@ -111,7 +122,8 @@ function CompanySetup({ central, storageKey, scope, initial }: { central: boolea
   const companyValid = Boolean(form.name.trim() && form.street.trim() && form.postalCode.trim() && form.city.trim() && /^[A-Z]{2}$/.test(form.countryCode) && /^\S+@\S+\.\S+$/.test(form.email.trim()));
   const financeValid = Number.isFinite(form.defaultTaxRate) && form.defaultTaxRate >= 0 && form.defaultTaxRate <= 100 && Number.isInteger(form.defaultPaymentTermsDays) && form.defaultPaymentTermsDays >= 0 && form.defaultPaymentTermsDays <= 365;
   const colorsValid = [form.primaryColor, form.secondaryColor, form.accentColor].every(color => /^#[0-9A-F]{6}$/i.test(color)) && form.documentFooter.trim().length <= 1000;
-  const valid = step === 0 ? companyValid : step === 1 ? financeValid : step === 2 ? colorsValid : reviewed && companyValid && financeValid && colorsValid;
+  const storageValid = central ? Boolean(storage?.configured && !storage.migrationRequired && storage.installation?.mode === storageMode) : storageMode === 'local';
+  const valid = step === 0 ? companyValid && storageValid : step === 1 ? financeValid : step === 2 ? colorsValid : reviewed && companyValid && financeValid && colorsValid && storageValid;
   const uploadLogo = async (file?: File) => {
     if (!file || inFlight.current || logoLoading) return;
     setReviewed(false);
@@ -123,10 +135,16 @@ function CompanySetup({ central, storageKey, scope, initial }: { central: boolea
   };
   const complete = async () => {
     if (inFlight.current || logoLoading) return;
-    if (!companyValid || !financeValid || !colorsValid || !reviewed) { setError({ message: 'Bitte alle Firmendaten und das Logo prüfen und die Angaben bestätigen.' }); return; }
+    if (!companyValid || !financeValid || !colorsValid || !reviewed || !storageValid) { setError({ message: 'Bitte Firmendaten, Logo und Speicherort prüfen und bestätigen.' }); return; }
     inFlight.current = true; setSaving(true); setError(null);
     const profilePatch: Partial<OrganizationProfile> = { ...form, name: form.name.trim(), legalName: form.name.trim(), onboardingCompletedAt: new Date().toISOString() };
     try {
+      if (central) {
+        await companyStorageApi.confirm(storage!.installation!);
+        if (!mounted.current) return;
+      } else {
+        localStorage.setItem(storageKey + ':storage', JSON.stringify({ version: 1, mode: 'local', confirmedAt: new Date().toISOString() }));
+      }
       const profile = central ? await organizationProfileApi.update(profilePatch) : profilePatch as OrganizationProfile;
       if (!mounted.current) return;
       applyOrganizationProfile(profile, scope);
@@ -148,6 +166,7 @@ function CompanySetup({ central, storageKey, scope, initial }: { central: boolea
       <Progress aria-label="Fortschritt der Firmeneinrichtung" value={(step + 1) * 25} />
       <ol aria-label="Einrichtungsschritte" className="grid min-w-0 grid-cols-4 gap-2 text-center text-xs">{steps.map((item, index) => { const Icon = item.icon; return <li key={item.label} aria-current={step === index ? 'step' : undefined} className={index === step ? 'font-semibold text-primary' : 'text-muted-foreground'}><Icon aria-hidden className="mx-auto mb-1 h-5 w-5" />{item.label}</li>; })}</ol>
       {error ? <p role="alert" ref={errorRef} tabIndex={-1} className="rounded-lg border border-destructive/50 bg-destructive/5 p-3">{error.message}</p> : null}
+      {step === 0 || step === 3 ? <StorageLocationSummary central={central} storage={storage} selected={storageMode} disabled={busy} onSelect={mode => { if (!inFlight.current && !logoLoading) { setStorageMode(mode); setReviewed(false); } }} /> : null}
       <fieldset disabled={busy} className="min-w-0 space-y-4"><legend className="sr-only">{steps[step].label}</legend>
         {step === 0 ? <><div className="grid min-w-0 gap-4 dialog-sm:grid-cols-2">
           <Field label="Firmenname einschließlich Rechtsform *"><Input maxLength={254} value={form.name} onChange={event => update('name', event.target.value)} placeholder="Metallbau Muster GmbH" /></Field>
@@ -189,6 +208,30 @@ function CompanySetup({ central, storageKey, scope, initial }: { central: boolea
       </fieldset>
     </div>
   </DocumentDialog>;
+}
+
+function StorageLocationSummary({ central, storage, selected, disabled, onSelect }: {
+  central: boolean; storage: CompanyStorageStatus | null; selected: CompanyStorageMode | null;
+  disabled: boolean; onSelect: (mode: CompanyStorageMode) => void;
+}) {
+  const options: Array<[CompanyStorageMode, string]> = [['cloud', 'Bauplan-Buddy-Cloud'], ['self-hosted', 'Eigener Firmenserver'], ['local', 'Nur auf diesem Gerät']];
+  const activeMode = central ? storage?.configured && !storage.migrationRequired ? storage.installation?.mode : null : 'local';
+  return <section aria-label="Speicherort für Ihre Firma" className="min-w-0 space-y-2 rounded-lg border bg-muted/20 p-4">
+    <h3 className="text-base font-semibold">Speicherort auswählen</h3>
+    <fieldset disabled={disabled} className="space-y-2"><legend className="sr-only">Betriebsart für die Firma</legend>{options.map(([mode, title]) =>
+      <label key={mode} className="flex items-start gap-2 rounded border p-2"><input type="radio" name="company-storage-mode" value={mode} checked={selected === mode} disabled={disabled || mode !== activeMode} onChange={() => onSelect(mode)} className="mt-1" /><span>{title}{mode !== activeMode ? <span className="block text-xs text-muted-foreground">Für diese Installation nicht verfügbar.</span> : null}</span></label>
+    )}</fieldset>
+    {central && storage?.migrationRequired ? <p role="alert">Der bestätigte Speicherort passt nicht zur Installation. Bitte eine geprüfte Datenübernahme veranlassen; vorhandene Daten werden nicht automatisch verschoben.</p> : null}
+    {central && !storage?.configured ? <p role="alert">Die Speicheranbindung ist noch nicht vollständig eingerichtet. Die Firmeneinrichtung kann erst nach Bestätigung der Speicherangaben abgeschlossen werden.</p> : null}
+    {central && storage?.installation ? <dl className="space-y-1"><div><dt className="font-medium">Betreiber</dt><dd>{storage.installation.operator}</dd></div><div><dt className="font-medium">Datenbankstandort</dt><dd>{storage.installation.region}</dd></div><div><dt className="font-medium">Dokumentenablage</dt><dd>{storage.installation.documents}</dd></div><div><dt className="font-medium">Anmeldung und Kontodaten</dt><dd>{storage.installation.authentication}</dd></div></dl> : null}
+    <p>{central
+      ? 'Die Speicherangaben werden vom eingerichteten Firmendienst übermittelt. Ihre Auswahl gilt für die gesamte Firma und wird vor dem Abschluss dort bestätigt.'
+      : 'Projekte, Angebote und Rechnungen dieser lokalen Version werden im Speicher dieses Browserprofils beziehungsweise der Desktop-App geführt. Eine automatische gemeinsame Bearbeitung auf mehreren Geräten ist damit nicht eingerichtet.'}</p>
+    <p>{central
+      ? 'Ein zusätzlich verbundener Projektordner ändert den Speicherort der zentralen Datenbank nicht.'
+      : 'Ein Dokumentenordner wird separat verbunden. Der lokale Programmspeicher ist kein unabhängig gesichertes Dateiarchiv; planen Sie regelmäßige Sicherungen und Exporte ein.'}</p>
+    <p className="text-xs leading-relaxed text-muted-foreground">Ein anderer Speicherort wird erst nach geprüfter Einrichtung und Datenübernahme aktiviert. Vorhandene Daten werden durch diese Firmeneinrichtung nicht verschoben.</p>
+  </section>;
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) { return <label className="block min-w-0 space-y-1.5"><span className="text-sm font-medium">{label}</span>{children}</label>; }

@@ -2988,6 +2988,8 @@ model Organization {
   defaultPaymentTermsDays                 Int                                      @default(14)
   defaultDocumentOrientation              String                                   @default("portrait")
   onboardingCompletedAt                   DateTime?
+  storageConfirmation                     Json?
+  storageSelectionRequired                Boolean                                  @default(false)
   createdAt                               DateTime                                 @default(now())
   updatedAt                               DateTime                                 @updatedAt
   subscription                            Subscription?

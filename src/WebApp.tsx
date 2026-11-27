@@ -3296,7 +3296,7 @@ class BetaErrorBoundary extends Component<
               Support mit einer kurzen Beschreibung des letzten Schritts.
             </p>
           </CardHeader>
-          <CardContent className="flex flex-col gap-3 sm:flex-row">
+          <CardContent className="flex flex-wrap gap-3">
             <Button onClick={() => window.location.reload()}>Neu laden</Button>
             <Button variant="outline" onClick={() => void downloadBetaBackup()}>
               Daten sichern

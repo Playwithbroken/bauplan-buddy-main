@@ -36,11 +36,11 @@ test('validates exact grouped files and selected evidence, without inventing app
   assert.deepEqual(validateProductScope(options), { files: ['src/Feature.ts'], tests: ['src/Feature.test.ts'] });
 });
 
-test('current inventory owns exactly 182 sources, references 126 suites and includes every beta suite in the candidate', () => {
+test('current inventory owns exactly 211 sources, references 139 suites and includes every beta suite in the candidate', () => {
   const result = validateProductScope({ rootDir: workspace, baseFiles: readSet('allowedFiles'), backendFiles: readSet('backendSecurityFiles'), testFiles: inventory });
-  assert.equal(productGroups.length, 11);
-  assert.equal(result.files.length, 182);
-  assert.equal(result.tests.length, 126);
+  assert.equal(productGroups.length, 15);
+  assert.equal(result.files.length, 211);
+  assert.equal(result.tests.length, 139);
   assert.equal(new Set(result.files).size, result.files.length);
   const candidate = new Set([...readSet('allowedFiles'), ...result.files, ...result.tests]);
   assert.deepEqual(inventory.filter(file => !candidate.has(file)), []);

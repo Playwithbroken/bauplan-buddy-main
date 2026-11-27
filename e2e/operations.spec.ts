@@ -8,6 +8,7 @@ test.describe("Integrated procurement and delivery workflow", () => {
       localStorage.removeItem("bauplan_offline_user");
       localStorage.removeItem("bauplan_beta_user");
       localStorage.removeItem("bauplan_beta_store");
+      localStorage.setItem("bauplan_first_setup:offline-admin@bauplan.de", "complete");
     });
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Anmelden" }).click();

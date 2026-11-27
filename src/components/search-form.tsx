@@ -151,7 +151,7 @@ export function SearchForm({
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [searchKey, trimmed, allowedUrls]);
+  }, [searchKey, trimmed, allowedUrls, centralIdentity]);
 
   const results = React.useMemo(() => {
     const search = normalize(trimmed);
@@ -436,7 +436,9 @@ export function SearchForm({
                   ) : null}
                   {!results.length && !isLoadingCentral && failedCategories.length === 0 ? (
                     <p className="px-3 py-4 text-sm" role="status">
-                      Keine passenden Treffer gefunden. Versuchen Sie z. B. eine Belegnummer, ein Bauvorhaben oder „Einkauf“.
+                      {centralIdentity
+                        ? 'Keine passenden Treffer gefunden. Versuchen Sie z. B. eine Belegnummer, ein Bauvorhaben oder „Einkauf“.'
+                        : 'Keine passende Seite gefunden. Versuchen Sie z. B. „Projekte“ oder „Einkauf“.'}
                     </p>
                   ) : null}
                   {results.length ? (

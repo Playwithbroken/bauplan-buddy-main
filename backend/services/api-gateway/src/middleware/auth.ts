@@ -1,6 +1,7 @@
 import { createClient, type User } from '@supabase/supabase-js';
 import type { NextFunction, Request, Response } from 'express';
 import { getPrismaClient } from '@bauplan/database';
+import { storageBindingMatches, storageInstallation, storageSetupRequestAllowed } from '../domain/companyStorage';
 
 export type GatewayRole = 'ADMIN' | 'MANAGER' | 'USER' | 'GUEST';
 
@@ -82,12 +83,19 @@ export const authMiddleware = async (
     if (!identity.emailVerified) {
       return res.status(403).json({ error: { message: 'Bitte bestätigen Sie zuerst Ihre E-Mail-Adresse.' } });
     }
-    const mirroredIdentity = await db.user.findFirst({ where: { supabaseId: identity.id, organizationId: identity.tenantId }, select: { status: true, role: true } });
+    const mirroredIdentity = await db.user.findFirst({ where: { supabaseId: identity.id, organizationId: identity.tenantId }, select: { status: true, role: true, organization: { select: { storageConfirmation: true, storageSelectionRequired: true } } } });
     if (!mirroredIdentity || mirroredIdentity.status !== 'ACTIVE') {
       return res.status(403).json({ error: { message: 'Dieses Firmenkonto ist nicht aktiv.' } });
     }
     if (mirroredIdentity.role !== identity.role) {
       return res.status(403).json({ error: { message: 'Die Berechtigungen wurden geändert. Bitte melden Sie sich erneut an.' } });
+    }
+    if (!storageBindingMatches(mirroredIdentity.organization?.storageConfirmation ?? null, storageInstallation(process.env))) {
+      return res.status(409).json({ error: { code: 'storage_migration_required', message: 'Der bestätigte Speicherort passt nicht zur Installation. Eine geprüfte Datenübernahme ist erforderlich.' } });
+    }
+    if (mirroredIdentity.organization?.storageSelectionRequired && !mirroredIdentity.organization.storageConfirmation &&
+      !storageSetupRequestAllowed(req.method, req.originalUrl.split('?')[0])) {
+      return res.status(409).json({ error: { code: 'storage_selection_required', message: 'Bitte zuerst den Speicherort in der Firmeneinrichtung bestätigen.' } });
     }
     req.user = identity;
     return next();

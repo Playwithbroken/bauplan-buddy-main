@@ -4,6 +4,215 @@
 > Aeltere Zahlen und Erfolgsmeldungen gelten fuer ihren damaligen Stand.
 > Weitere Einordnung: [Dokumentation](README.md).
 
+## Abschlussprüfung vom 27.11.2026
+
+Bezug: [verbindlicher Abschlussplan](MARKTREIFE_MASTERPLAN.md#verbindlicher-abschlussplan-ab-27112026).
+Dieser Nachlauf arbeitet auf dem aktuellen Arbeitsverzeichnis einschließlich
+bereits vorhandener, noch nicht eingecheckter Änderungen. Er ist keine
+Produktions-, Firmen- oder Installerfreigabe.
+
+Bereits ausgeführt und bestanden:
+
+- Vollständiger Frontendlauf mit
+  `node scripts/run-beta-tests.cjs --maxWorkers=2 --silent`: **222 Testsuiten,
+  3.352 Tests bestanden**, keine ausgelassenen Tests; Laufzeit 243,781 Sekunden,
+  Exitcode 0. Die Inventarprüfung bestätigt zusätzlich 80 außerhalb dieses
+  Beta-Befehls geführte Legacy-/Gesamtsuiten. Diese 80 Suiten wurden nicht als
+  Teil dieses Nachweises ausgeführt.
+- Der aktuelle vollständige Lauf enthält die Speicherwahl und den neuen
+  API-Client. Separat bestanden 41 UI-/Clienttests: Pflichtauswahl, nur
+  angebundene Modi, Betreiber-/Standort-/Dokumenten-/Anmeldeangaben,
+  Speicherung, fehlende Konfiguration, Migrationserfordernis, Antwortverlust,
+  Bestätigung vor Firmenprofil-Speicherung und Verwerfen alter Firmensitzungen.
+  Der Client sendet nur den öffentlichen überprüften Installationsstand;
+  Datenbankadressen oder Zugangsdaten werden nicht angenommen.
+- Der neue `npm run test:e2e:planning` verwendet einen eigenen Vite-Build und
+  Preview-Server im Testprozess. `defineConfig(base, overrides)` hätte den
+  alten Shell-Testserver zusätzlich übernommen; stattdessen wird eine einzelne
+  Konfiguration aufgebaut und der Vite-Server über `close()` geschlossen.
+  Der aktuelle Lauf bestand mit **11 Browserfällen**, ohne Auslassungen,
+  unerwartete Fehler oder Flaky-Ergebnisse, in 34,921 Sekunden und mit
+  **Exitcode 0**. Zusätzlich zur Planung wird die lokale Speicherwahl im
+  echten Einrichtungsdialog gespeichert und nach Neuladen wiedergefunden;
+  es entstehen keine zentralen Speicher-Anfragen.
+  Der JSON-Bericht liegt unter `playwright-report/planning/results.json`.
+- Die explizite Produktzuordnung wurde um bestehende Archiv-/Kosten-/Zeichnungs-,
+  Angebotsübergabe-, Dashboard-/Such- und Entwurfsfunktionen sowie die bereits
+  vorhandene Passwortanzeige ergänzt. Zwölf bisher nicht zugeordnete Tests
+  gehören jetzt zu konkreten Quellen mit dokumentierten Grenzen. Die Prüfung
+  `--check-import-closure` bestand für 518 erreichbare Quellen, ebenso die
+  dokumentierte Changeset-Differenzprüfung. Keine automatischen Pauschalfreigaben.
+- `npm run typecheck:beta` und `npm run lint`; zusätzlich ESLint für die
+  geänderte Seitensuche und ihre Regressionstests ohne Warnungen.
+- `npm run scope:desktop-beta` einschließlich der fünf Prüfungen der zentralen
+  Arbeitsbereichsgrenze und der konfigurierten Lintlisten.
+- `npm run build` und `npm run bundle:beta`: 117 JavaScript-Dateien, größte
+  Datei 499.549 Bytes bei einem Grenzwert von 512.000 Bytes. Der Build meldet
+  Hinweise zu Kommentaranmerkungen einer Abhängigkeit und gemischten
+  statischen/dynamischen Imports; diese verhindern den Build nicht.
+- Im Projekt-Dienst: `node --import tsx --test test/projectDrawing.test.ts
+  test/dashboardPreferences.test.ts test/sectionResponsibilityAndChain.test.ts`
+  (11 Tests). Geprüft sind Eingabevalidierung, Rollen-/Freigaberegeln,
+  Dashboardrechte, Abschnittszuständigkeit, Teilrücklauf und mehrstufige
+  Terminabhängigkeiten. Keine Prüfung der produktiven HTTP-/Datenbankwege.
+- Gateway: 14 Domänen-/Readiness-Tests bestanden; Typprüfung des Gateway und
+  erneute Prisma-Client-Erzeugung bestanden. Die bestätigte Installation muss
+  exakt dem zuvor gelesenen Stand entsprechen. Admin-Rolle, Wiederholung,
+  unvollständige Angaben, verbotene Zielwechsel und vorgeschaltete
+  Einrichtungs-API-Ausnahmen sind geprüft. Aktive gebundene Sitzungen werden
+  im Code bei abweichender Installation blockiert. Neue registrierte Firmen
+  erhalten `storageSelectionRequired=true`; bestehende Firmen werden weder
+  umgestellt noch rückwirkend ohne Prüfung gebunden.
+- `backend/scripts/test-company-storage-isolated.ts` bestand mit eigener
+  nativer PostgreSQL-18-Instanz: additive Migration, vorhandene Firmen und
+  ungebundener Altbestand erhalten, Speichern und Lesen, getrennte Firmen,
+  unveränderte Wiederholung, Ablehnung von Leeren/Zieländerung und ungültiger
+  Erstbelegung. Temporäre Datenbank wurde gestoppt und entfernt. Dies war ein
+  minimaler synthetischer SQL-Bestand, kein vollständiges Firmenschema-Upgrade.
+- Erweiterte Abschlussprüfung am 27.11.2026 (Host-Umgebung mit Docker Desktop,
+  lokalem Supabase Auth, Python `pdfplumber 0.11.6` und nativer Windows-Ausführung):
+  - Produktzuordnung & Freigabewerkzeuge: `npm run test:beta-product-scope`
+    (**14/14 bestanden**, einschließlich der zuvor wegen `EPERM` blockierten
+    beiden Verzeichnisverknüpfungs-/Junction-Selbsttests), `npm run test:inventory`
+    (**12/12**), `npm run changeset:beta:imports` (518 Quellen),
+    `npm run artifact:hygiene`, `npm run audit:prod` (Frontend: **0** offene
+    moderate/high/critical Schwachstellen), `npm run test:desktop-api-proxy`
+    (**7/7**), `npm run test:local-desktop-build-guards` (**5/5**),
+    `node --test infra/cloudflare-gate/worker.test.mjs` (**4/4**).
+  - Backend-Dienste & Sicherungen: `test:pilot-preflight` (13/13),
+    `test:migration-preflight` (6/6), `test:messaging-readiness` (2/2),
+    `test:pilot-copy-guards` (8/8), alle sechs Backup-Testsuiten (43/43),
+    `quality:delivery-service` (12/12), `quality:project-service` (**150/150**
+    Tests + Typprüfung bestanden nach Korrektur dreier Express-Testtypen in
+    `backend/services/project-service/test/projectTasks.test.ts`),
+    `quality:quote-service` (124/124), `quality:procurement-service` (260/260),
+    `api-gateway test` (55/55), `invoice-service test` (235/235).
+  - Neuer HTTP-/JWT-Integrationsnachweis zur Speicherwahl:
+    `pnpm --dir backend test:company-storage:http-jwt` bestanden gegen lokales
+    Supabase Auth + frisch migriertes PostgreSQL + Express `api-gateway`:
+    Vorab-Sperre (`409 storage_selection_required`), Einrichtungs-Ausnahmen,
+    Rollenabgrenzung (`ADMIN` vs. `MANAGER`/`USER`), idempotente Bestätigung +
+    genau ein AuditLog-Eintrag, Laden durch zweites angemeldetes Firmenkonto
+    (`MANAGER`), strikte Firmentrennung und Installationswechsel-Sperre
+    (`409 storage_migration_required`).
+  - Lokale Auth- & Browser-E2E-Läufe: `npm run test:local-auth`,
+    `pnpm --dir backend test:local-auth-gateway`,
+    `pnpm --dir backend test:invoice-xml-artifact-browser --invoice-release-email-evidence`
+    (Angebot → AB → Rechnung → KoSIT/Mustang-XML → Loopback-SMTP-Versand mit
+    bytegleichen PDF-/XML-Anhängen), `pnpm --dir backend test:local-beta-core`
+    (Einkauf/PDF/AB-Abweichung/Teilwareneingang/Projektkosten/Arbeitsstunden/Agenda),
+    `pnpm --dir backend test:project-task-presence-browser` (Mehrbenutzer-Präsenz
+    und Versionskonflikt), `npm run test:e2e:planning` (11/11),
+    `npm run test:e2e:session-cache` (6/6) und `npm run test:e2e:release` (2/2).
+  - Sicherung, Upgrade & Windows-Desktop: `test:central-backup` (125 Tabellen
+    zweifach unabhängig wiederhergestellt, verschlüsselt v1/v2),
+    `test:central-upgrade` (36 → 133 Migrationen inkl.
+    `20261127120000_company_storage_confirmation`), `test:pilot-upgrade-copy`,
+    `preflight:desktop-release:win`, `verify:desktop-release:win:unpacked`,
+    `smoke:desktop:win:unpacked` (`Bauplan Buddy.exe` gestartet,
+    Audit-Anchor/IPC/HTTP/Permission/CSP geprüft) und
+    `verify:desktop-release:win:unsigned` (`Bauplan Buddy Setup 0.0.2-beta.17.exe`,
+    SHA256 `2B5BB9F12A48D9C320BE42E1CCA45040FC071451EED43763600FE94ECF64C959`).
+  - Live-Hosting-Bestandsaufnahme (lesend): Cloudflare-Zone `bauplanbuddy.com`
+    aktiv (Free Plan, 0 DNS-Einträge, 0 Workers, 0 Pages); Supabase 1 pausiertes
+    Projekt (`INACTIVE`); Railway 3 andere Projekte ohne Bauplan-Buddy-Anbindung.
+  - Verbleibende offene Befunde / Grenzen (Nachlauf 27.11.2026 aktualisiert):
+    - **Behoben & bestanden:** `npm run audit:security` (**0** Schwachstellen),
+      `npm run audit:prod` (**0** Schwachstellen), `backend` `pnpm audit:prod`
+      (**0** Schwachstellen); `test:e2e:workspace-isolation` (**6/6** nach
+      Vite-Warmup-URL); alle 7 Fach-E2E-Suiten aus `test:e2e` (**20/20** nach
+      Offline-Env-Schutz + Browser-Warmup in `playwright.config.ts` /
+      `scripts/beta-e2e-warmup.mjs` und lokalem Setup-Fixture in den vier
+      Fach-Specs); Windows-Desktop mit Electron `45.5.0` neu gebaut und per
+      `verify:desktop-release:win:unpacked` + `smoke:desktop:win:unpacked`
+      bestanden (inkl. `ERR_ABORTED`-Schutz in `electron/main.cjs`).
+    - **Weiterhin offen:** Vollständiger 299-Fälle-Lauf von
+      `e2e/beta-smoke.spec.ts` (Kernfälle Login/Tastaturfokus bestanden);
+      `smoke:desktop:win:installer` verweigert absichtlich die Überschreibung
+      einer vorhandenen lokalen Windows-Installation (benötigt sauberen
+      Benutzer oder VM); produktive Hosting-Entscheidung, Code-Signing und
+      realer Firmenpilot.
+
+**Noch nicht freigegeben:** Neue zentrale Speicherwahl gegen tatsächliche
+Cloud-/Firmenserver und mit echten JWTs über HTTP. Die Migration
+`20261127120000_company_storage_confirmation` wurde in keiner vorhandenen
+Firmendatenbank angewendet. Vor Deployment müssen diese Migration und die
+sechs zutreffenden `DATA_STORAGE_*`-Angaben eingerichtet werden. Readiness
+verlangt jetzt die neue Migration. Datenübernahme zwischen Betriebsarten,
+Bestätigung auf einem zweiten Arbeitsplatz und externe Hostingprüfung bleiben
+offen; ein lokaler Projektordner ersetzt keine zentrale Datenbank.
+
+Befunde und Korrekturen:
+
+- Die lokale Seitensuche bot bei fehlenden Treffern fälschlich Hinweise zur
+  zentralen Belegsuche. Der Hinweis unterscheidet jetzt beide Betriebsarten;
+  der bestehende Tastatur-/Navigationsfall und ein zusätzlicher zentraler
+  Leertrefferfall sichern das Verhalten ab.
+- Der Archivtest verglich einen ausgewählten Windows-Pfad mit dem von der
+  Anwendung kanonisierten Pfad bytegenau. Unterschiedliche Großschreibung
+  eines übergeordneten Verzeichnisses führte zu einem falschen Fehler.
+  Der erwartete Archivpfad wird nun aus dem tatsächlichen kanonischen
+  Stammverzeichnis aufgebaut. Dateiinhalt, Ablageort, Wiederaufnahme und
+  Schutz vorhandener Dateien werden weiter tatsächlich geprüft.
+- Die ersten vollständigen Läufe blieben wegen dieses Tests rot, teilweise
+  durch Zeitüberschreitung unter Last. Ein nur versuchsweise erweitertes
+  Zeitbudget wurde wieder entfernt. Der vollständige Nachlauf wird direkt
+  über den Teststarter mit expliziter Begrenzung auf zwei Worker
+  (`node scripts/run-beta-tests.cjs --maxWorkers=2 --silent`) gestartet, um die
+  Last unabhängig von der npm-/PowerShell-Argumentübergabe zu begrenzen. Ein
+  serieller Diagnoselauf wurde vor Abschluss beendet und zählt nicht als
+  Gesamtnachweis. Der anschließende begrenzte vollständige Lauf bestand wie
+  oben dokumentiert; keine Testzeitbudgets erweitert oder Fälle ausgelassen.
+
+Frühere Browserbefunde vor dem jetzt bestandenen Planungslauf:
+
+- Der erste Versuch fand den Browser nicht im temporären Standardpfad.
+  Mit `PLAYWRIGHT_BROWSERS_PATH=C:\Users\menke\AppData\Local\ms-playwright`
+  ließ sich der vorhandene Chromium erfolgreich starten.
+- Der anschließende Entwicklungs-Browserlauf überschritt bereits beim
+  Aufruf der Loginseite die 60-Sekunden-Frist. Er wurde zur Diagnose beendet;
+  die restlichen Fälle gelten ausdrücklich nicht als bestanden.
+- Eine Gegenprobe nutzt ein separat gebautes Offline-Frontend, eigene
+  Ausgabeordner und Port 4187. Der erste Build lief im Produktionsmodus und
+  verweigerte die lokale Ersatzanmeldung wie vorgesehen. Das ist kein Nachweis
+  eines fehlerhaften produktiven Logins. Die lokalen Bedienfälle werden mit
+  `NODE_ENV=development`, `--mode development`, `VITE_USE_API=false` und
+  `VITE_AUTH_MODE=offline` wiederholt. Dieses Artefakt ist ausschließlich ein
+  lokales Testartefakt und darf nicht veröffentlicht werden. Die Probe ersetzt
+  keine zentrale Anmeldung oder gemeinsame Firmenabnahme.
+- Der Entwicklungsbuild erreichte die Planungsoberfläche. Die bisherigen
+  Planungsfixtures ließen jedoch den neuen Einrichtungsdialog offen, der die
+  Bedienelemente verdeckte. Projektplanung, Kapazität und Angebotsübernahme
+  starten jetzt wie andere vorhandene Fachtests ausdrücklich mit einer bereits
+  eingerichteten lokalen Testfirma. Die eigentlichen Onboardingprüfungen bleiben
+  unverändert aktiv.
+- Im letzten Nachlauf meldete der Listenreporter alle **zehn ausgewählten
+  Browserfälle einzeln mit `ok`**: Projektphasen und mobile Bedienung,
+  Mitarbeiterzuordnung und Engpässe, Ist-Stunden, direkte Kosten und
+  Eingabevalidierung, idempotente Angebotsübernahme sowie Kapazität und
+  Abwesenheiten. Nach dem letzten Fall fehlte jedoch der Abschlussbericht;
+  der weiterhin laufende Testprozess wurde beendet. Einzelne Bedienfälle sind
+  damit belegt, damals aber kein sauber beendeter vollständiger Browserlauf.
+  Der Prozessabschluss ist inzwischen für den neuen Planungslauf nachgewiesen;
+  der normale Entwicklungsstart und andere Browserprofile bleiben separat.
+- Ein separater Diagnoseversuch mit Server und Browser in unterschiedlichen
+  Ausführungen konnte die Loopback-Adresse nicht erreichen und wurde nach
+  zwei Verbindungsfehlern beendet. Der oben beschriebene letzte Versuch nutzte
+  wieder Server und Browser innerhalb desselben Testprozesses.
+
+Noch offene Grenze der Freigabewerkzeuge:
+
+- Von 14 Selbsttests der Produktzuordnung bestanden zwölf, einschließlich
+  aktuellem Kandidatenumfang und echtem CLI-Ablehnungs-/Annahmefall. Zwei
+  Prüfungen konnten ihre benötigte Windows-Verzeichnisverknüpfung nicht
+  anlegen (`EPERM`). Die Fälle wurden weder entfernt noch übersprungen oder
+  als bestanden gewertet. Ihre echte Ausführung mit zulässigen
+  Dateisystemrechten und das gesamte `quality:beta`-Gate bleiben offen.
+
+Die Laufprotokolle liegen unter `tmp/masterplan-*.log` beziehungsweise
+`tmp/planning-browser-cleanup.log`; diese temporären
+Diagnosedateien sind keine dauerhaft versionierten Releaseartefakte.
+
 ## Prüfstand vom 14.11.2026
 
 - E-Rechnungsentwürfe: KoSIT akzeptierte alle 16 gültigen Musterfälle und

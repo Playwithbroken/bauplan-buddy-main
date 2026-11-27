@@ -2,6 +2,248 @@
 
 Stand: 27.11.2026. Diese Kurzfassung ordnet die nächsten Abnahmeschritte.
 
+## Verbindlicher Abschlussplan ab 27.11.2026
+
+Ziel ist ein zuverlässig nutzbarer gemeinsamer Firmenbetrieb in Browser und
+Windows-App. Die folgenden Arbeitspakete werden nacheinander abgeschlossen.
+Die fachlichen Detailkriterien unter „Nächste Abnahmeschritte“ gelten weiter;
+dieser Abschlussplan bestimmt die technische Reihenfolge und den aktuellen
+Arbeitsstand. Historische Erfolgsmeldungen sind keine heutige Freigabe.
+
+**Erledigungsregel:** Ein konkreter Prüfschritt wird erst mit `[x]` und
+Durchstreichen markiert, wenn sein Ergebnis tatsächlich nachgewiesen ist.
+Datum, ausgeführte Prüfung und verbleibende Grenzen stehen im
+[Beta-Prüfprotokoll](BETA_TEST_GATE.md). Ein lokaler Test schließt keine
+Firmen-, Online- oder Installerabnahme ab. Fehlende Zugänge, Infrastruktur,
+Musterbelege und fachliche Entscheidungen bleiben als konkrete Blocker offen.
+Nach Änderungen am geprüften Verhalten wird der betroffene Schritt wieder
+geöffnet. Aufgaben und Nachweise bleiben zur Nachvollziehbarkeit erhalten.
+
+### 1. Aktuellen Programmstand prüfen und Fehler beheben — in Arbeit
+
+- [x] ~~Vollständiges deklariertes Frontend-Testinventar ohne fehlgeschlagene,
+  übersprungene oder abgebrochene Tests ausführen; Fehler beheben und die
+  betroffenen Prüfungen wiederholen.~~ Am 27.11.2026 mit dem vollständigen
+  Teststarter und explizit zwei Workern bestanden; Umfang und Grenzen stehen
+  im [Prüfprotokoll](BETA_TEST_GATE.md#abschlussprüfung-vom-27112026).
+- [x] ~~TypeScript-Prüfung des aktuellen Frontends ausführen.~~
+  Am 27.11.2026 mit `npm run typecheck:beta` bestanden; kein Backend-Nachweis.
+- [x] ~~Konfigurierte Frontend-Lintprüfung ausführen.~~
+  Am 27.11.2026 mit `npm run lint` bestanden; der Befehl prüft eine explizite
+  Dateiliste, nicht automatisch das gesamte Repository.
+- [x] ~~Produktionsbuild und die dazugehörige Bundle-Größenprüfung ausführen.~~
+  Am 27.11.2026 mit `npm run build` und `npm run bundle:beta` bestanden.
+- [x] ~~Konfigurierte Abgrenzung der Desktop-Beta prüfen.~~
+  Am 27.11.2026 mit `npm run scope:desktop-beta` bestanden.
+- [x] ~~Vorhandene neuere Funktionen und Testbelege konkret der
+  Produktzuordnung zuweisen und den Importumfang prüfen.~~ Am 27.11.2026
+  explizite Quellen-/Testzuordnung, Importprüfung und dokumentierte
+  Changeset-Differenz bestanden. Dies erteilt keine Produktivfreigabe.
+- [x] ~~Die beiden Verzeichnisverknüpfungs-Selbsttests der Produktzuordnung mit
+  zulässigen Dateisystemrechten ausführen.~~ Am 27.11.2026 mit
+  `npm run test:beta-product-scope` (14/14 Tests bestanden, einschließlich
+  beider Junction-/Symlink-Tests), `npm run changeset:beta:imports` (518
+  Quellen) und `npm run test:inventory` (12/12 Tests) bestanden.
+- [x] ~~Backend-Domänenprüfungen für Zeichnungen, Dashboardrechte,
+  Abschnittszuständigkeit und indirekte Oberflächenverzögerungen ausführen.~~
+  Am 27.11.2026 mit allen Backend-Dienstsuiten bestanden (`project-service`:
+  150/150 Tests inkl. behobener Test-Typprüfung, `api-gateway`: 55/55,
+  `invoice-service`: 235/235, `procurement-service`: 260/260, `quote-service`:
+  124/124, `delivery-service`: 12/12).
+- [x] ~~Zehn lokale Browser-Bedienfälle für Projektplanung, Kapazität und
+  Angebotsübernahme einschließlich sauberem Prozessabschluss prüfen.~~
+  Am 27.11.2026 mit `playwright.planning.config.ts` bestanden: vollständiger
+  JSON-Bericht, explizit geschlossener Testserver und Exitcode 0. Wiederholbar
+  mit `npm run test:e2e:planning`; begrenzter lokaler Entwicklungsumfang.
+- [ ] Zusätzliche Backend-Integrations-, Sicherheits- und Browserprüfungen für
+  den freizugebenden Umfang ausführen. Am 27.11.2026 zusätzlich bestanden:
+  `npm run audit:security` (**0** Schwachstellen über alle Abhängigkeiten),
+  `npm run audit:prod` (**0** Schwachstellen), `backend` `pnpm audit:prod`
+  (**0** Schwachstellen nach Overrides für `body-parser`, `follow-redirects`,
+  `ip-address`, `nodemailer`, `proxy-addr`, `qs`),
+  `test:e2e:workspace-isolation` (**6/6** bestanden), `test:e2e:session-cache`
+  (**6/6**), `test:e2e:release` (**2/2**), alle 7 Fach-E2E-Suiten aus
+  `test:e2e` (**20/20** bestanden: `operations`, `project-planning`,
+  `project-risk`, `quote-pipeline-migration`, `quote-project-conversion`,
+  `steering-dashboard`, `workforce-capacity`), `test:desktop-api-proxy` (7/7),
+  `test:local-desktop-build-guards` (5/5), `build:desktop:win:unpacked` +
+  `verify:desktop-release:win:unpacked` + `smoke:desktop:win:unpacked` mit
+  Electron `45.5.0` (inkl. `ERR_ABORTED`-Schutz in `electron/main.cjs`),
+  `verify:desktop-release:win:unsigned`, `test:local-auth`,
+  `test:local-auth-gateway`, `test:company-storage:http-jwt`,
+  `test:invoice-xml-artifact-browser --invoice-release-email-evidence`,
+  `test:local-beta-core`, `test:project-task-presence-browser`,
+  `test:central-backup`, `test:central-upgrade` (133 Migrationen) und
+  `test:pilot-upgrade-copy`. Offen für ein vollständiges `quality:beta`-Gate
+  bleibt nur noch der komplette 299-Fälle-Durchlauf von `e2e/beta-smoke.spec.ts`
+  (Kernfälle Anmeldung/Tastaturfokus bestanden).
+
+### 2. Geschützten gemeinsamen Testbetrieb mit bauplanbuddy.com herstellen
+
+- [ ] Speicherwahl bei der Firmeneinrichtung nach dem folgenden Vertrag
+  umsetzen und vor dem Anlegen fachlicher Firmendaten prüfen.
+- [x] ~~Cloudflare-Zone, DNS, vorhandene Worker und tatsächlich laufende
+  Backend-/Auth-/Datenbankdienste prüfen.~~ Am 27.11.2026 lesend am Live-Konto
+  geprüft: Cloudflare-Zone `bauplanbuddy.com` ist aktiv (Free Plan,
+  Nameserver `cruz.ns.cloudflare.com` / `kurt.ns.cloudflare.com`), enthält aber
+  **0 DNS-Einträge**, **0 deployed Workers** (`infra/cloudflare-gate` liegt nur
+  lokal vor, 4/4 Worker-Tests bestanden) und **0 Pages-Projekte**. Supabase
+  enthält 1 pausiertes Projekt (`INACTIVE`, `eu-north-1`); Railway enthält 3
+  bestehende andere Projekte ohne Bauplan-Buddy-Anbindung. Es läuft derzeit
+  kein produktives oder Test-Hosting.
+- [ ] Testhosting und Produktionshosting eindeutig zuordnen; laufende Kosten
+  und fehlende Zugänge benennen, bevor davon abhängige Ressourcen entstehen.
+  **Testbetrieb am 27.11.2026 angelegt (Option 1, danach eigene Cloud):**
+  - Supabase `szcigfrjmifjlpxsgfov` (`eu-north-1`, Free Plan) reaktiviert und
+    `ACTIVE_HEALTHY`.
+  - Railway-Projekt `bauplan-buddy-test` (Umgebung `test`) mit `Postgres`
+    (PostgreSQL 18), `rabbitmq` (`rabbitmq:3-alpine`) und `bauplan-api`
+    (`backend/Dockerfile` + `backend/scripts/start-test-stack.mjs`, 20
+    nicht-geheime Variablen gesetzt) angelegt.
+  - Cloudflare-DNS für `api.bauplanbuddy.com` (`CNAME` + Verifikations-`TXT`)
+    angelegt; Railway-Domain `api.bauplanbuddy.com` ist verifiziert mit gültigem
+    TLS-Zertifikat (`CERTIFICATE_STATUS_TYPE_VALID`).
+  - Zentrales Webfrontend (`VITE_USE_API=true`, `VITE_AUTH_MODE=supabase`,
+    `VITE_API_URL=https://api.bauplanbuddy.com/api`) in
+    `infra/cloudflare-gate/.build` gebaut; `wrangler.jsonc` um
+    `app.bauplanbuddy.com` ergänzt.
+  - Noch offen für den Live-Start: `SUPABASE_SERVICE_ROLE_KEY` in Railway
+    setzen, Branch pushen & `bauplan-api` verbinden, sowie `wrangler login` +
+    `deploy` + `GATE_PASSWORD`-Secret für `app.bauplanbuddy.com` setzen.
+- [ ] Geschützten Testzugang mit zentraler API, Firmenanmeldung, Datenbank und
+  Dateiablage bereitstellen; getrennte Testdaten und Test-Mailserver nutzen.
+- [ ] Webfrontend und Windows-App an denselben führenden Datenbestand binden.
+  Der vorhandene Gate-Build mit `VITE_USE_API=false` erfüllt dieses Ziel nicht.
+- [ ] Domains, HTTPS, erlaubte Anmelde-Rücksprünge, CORS, Zugriffsschutz sowie
+  Anmeldung, Abmeldung und Passwortwiederherstellung am echten Testziel prüfen.
+
+Vorgeschlagene Zieladressen: `app.bauplanbuddy.com` für die Anwendung,
+`api.bauplanbuddy.com` für die API und `updates.bauplanbuddy.com` für
+Windows-Updates. Hauptdomain und `www` können zunächst den geschützten Zugang
+führen und später die Produktseite. Die bestehende Gate-Konfiguration wird
+erst nach Bestandsprüfung angepasst; sie ist kein Nachweis eines Deployments.
+
+#### Speicherwahl bei der Firmeneinrichtung — Nutzeranforderung vom 27.11.2026
+
+Der Kunde soll selbst entscheiden können, wo seine Daten gespeichert werden.
+Die Auswahl trifft die Firmenadministration für die gesamte Firma; sie ist
+keine abweichende Speichereinstellung je Mitarbeiter. Datenbankbetrieb und
+Dateiablage werden getrennt erklärt und technisch geprüft.
+
+Technischer Einstieg ist die aktive `FirstLoginSetup.tsx`. Ältere
+`OnboardingWizard`-/Deployment-/Storage-Seiten und der
+`deploymentConfigService.ts` enthalten bereits Modusentwürfe, sind aber kein
+Nachweis funktionierender Betriebsarten. Insbesondere dürfen eine global im
+Browserspeicher abgelegte Konfiguration, dort vorgesehene Auth-Tokens und ein
+automatischer lokaler Fallback nicht in den zentralen Firmenbetrieb übernommen
+werden. Bestehende Quellbausteine nur nach Abgleich mit dem aktiven Datenweg
+wiederverwenden.
+
+| Auswahl im Onboarding | Erwartetes Verhalten | Freigabegrenze |
+| --- | --- | --- |
+| Bauplan-Buddy-Cloud | Zentraler Firmenbestand mit gemeinsamer Anmeldung, Datenbank, Dokumenten und geregelten Sicherungen. Anbieter, tatsächliche Region, Kosten und Betriebsverantwortung vor Bestätigung nennen. | Erst anbieten, wenn Hosting, Firmengrenzen, Wiederherstellung und gemeinsamer Betrieb nachgewiesen sind. |
+| Eigener Firmenserver | Backend, Datenbank und zentrale Dateien liegen in der freigegebenen Kundeninstallation; alle Arbeitsplätze nutzen diesen Server. | Installation, Verbindung, Anmeldung, Berechtigungen, Sicherung und Updates vor Aktivierung prüfen. Ein Netzlaufwerk allein ersetzt diesen Betrieb nicht. |
+| Nur auf diesem Gerät | Bewusst lokaler Einzelplatzbetrieb mit eigenem Export und Sicherungsziel. | Keine gemeinsame Bearbeitung oder automatische Cloud-Synchronisierung versprechen. Browser-Speicher nicht als dauerhafte, unabhängig gesicherte Dateiablage darstellen. |
+
+- [x] ~~Im bestehenden Einrichtungsablauf den tatsächlichen lokalen oder
+  zentralen Betriebsmodus und die getrennte Dokumentenablage verständlich
+  anzeigen.~~ Anzeige vor der Firmeneingabe und erneut vor dem Abschluss;
+  lokale Browserdaten sind ausdrücklich kein unabhängig gesichertes Archiv.
+  Im zentralen Modus wird kein ungeprüfter Cloudanbieter/Standort behauptet.
+  Gezielte Tests für beide Modi und die bestehenden Speicherabläufe bestanden.
+- [x] ~~Lokale Speicherwahl mit bewusster Auswahl, firmenbezogener Speicherung
+  und Wiederaufnahme nach Neustart anbinden.~~ Am 27.11.2026 im echten lokalen
+  Browserablauf bestanden. Nicht verbundene zentrale Betriebsarten bleiben
+  deaktiviert; es wird kein Cloud-Zugang vorgetäuscht.
+- [x] ~~Die additive Datenbankablage der Firmenbestätigung mit Sperre gegen
+  nachträgliche Änderung oder Leeren prüfen.~~ Eigene temporäre PostgreSQL-
+  Datenbank: Altbestand erhalten, getrennte Firmen, Speicherung und unveränderte
+  Wiederholung sowie Ablehnung unzulässiger Änderungen nachgewiesen.
+- [ ] Die zentrale Speicherwahl auf tatsächlich eingerichteten Cloud- und
+  Firmenserverinstallationen abnehmen. Der Serververtrag, die firmenbezogene
+  Bestätigung, die UI sowie die lokale HTTP-/JWT-Prüfung
+  (`pnpm --dir backend test:company-storage:http-jwt` gegen lokales Supabase
+  Auth + migriertes PostgreSQL + Express-Gateway mit mehreren Konten) sind
+  bestanden; Produktivmigration, tatsächliche Betreiberangaben und
+  Zweitgeräte-Abnahme auf echtem Hosting fehlen noch.
+- [ ] Auswahl vor der ersten fachlichen Datenspeicherung bestätigen lassen;
+  klar benennen, ob Registrierung/Anmeldung unabhängig davon zentral erfolgt.
+  „Eigener Server“ darf nicht fälschlich vollständige Datenlokalität versprechen.
+  Die HTTP-Sperre (`409 storage_selection_required`) und Einrichtungs-Ausnahmen
+  sind am 27.11.2026 mit echten lokalen Firmen-JWTs bestanden; die Abnahme am
+  echten Testziel steht aus.
+- [ ] Auswahl, überprüfte Installation und Berechtigungen firmenbezogen
+  speichern; auf weiteren Arbeitsplätzen erneut laden. Geheimnisse gehören
+  weder in Browser-Speicher noch in öffentliche Frontend-Konfigurationen.
+  Backend-Ablage, Admin-Prüfung, Wiederholbarkeit, Änderungssperre und das
+  erneute Laden durch ein zweites angemeldetes Konto (`MANAGER`) derselben
+  Firma sowie Firmentrennung wurden am 27.11.2026 lokal per HTTP+JWT geprüft;
+  die Abnahme auf zwei realen Arbeitsplätzen am Testziel bleibt offen. Eine
+  Bestätigung nach Firmenwechsel wird im Client verworfen.
+- [ ] Verbindungs- und Schreibprobe mit synthetischen Daten durchführen.
+  Bei Nichterreichbarkeit keine heimliche Ersatzspeicherung an anderem Ort.
+- [ ] Optionalen lokalen oder gemeinsamen Projektordner separat anbinden;
+  fehlende Ordnerverbindung sichtbar machen. Für Browser und Windows die
+  tatsächlich verfügbaren Dateizugriffe erklären und prüfen.
+- [ ] Späteren Wechsel ausschließlich über gesicherte Migration mit
+  Bestandsvergleich und Rückfallweg ermöglichen; ein geänderter Schalter darf
+  vorhandene Daten nicht unsichtbar machen oder verteilen.
+- [ ] Onboarding-Prüfungen für jede freizugebende Betriebsart: Neustart,
+  zweiter Arbeitsplatz, Firmen-/Rollengrenzen, Verbindungsabbruch, fehlende
+  Ordnerrechte und Wiederherstellung. Lokaler Einzelplatz bleibt ausdrücklich
+  von den Mehrbenutzer-Nachweisen ausgenommen.
+
+**Kostenentscheidung noch offen:** Preisgünstiges Hosting für den Pilot
+prüfen; noch keinen Anbieter oder kostenpflichtigen Tarif bestellt. Eine
+kleine selbst verwaltete VM kann den vorhandenen Node-/PostgreSQL-Stack
+aufnehmen, benötigt aber zusätzlich Authentifizierung, Sicherungen,
+Überwachung und laufende Betreuung. Cloudflare-Frontend und Domain allein
+decken diese Leistungen nicht ab. Kapazität erst nach Messung zusagen.
+
+### 3. Einen vollständigen Musterauftrag gemeinsam durchspielen
+
+- [ ] Repräsentatives LV übernehmen, Kalkulation mit überprüften Kosten und
+  Verkaufspreisen erstellen und Angebot samt Originalbelegen wiederfinden.
+- [ ] Auftrag übernehmen; Bauabschnitte, Zeichnungen, Zuständigkeiten,
+  Materialbestellungen und Termine verbinden.
+- [ ] Teilwareneingänge, Verzinkung/Beschichtung mit Teilrücklauf, Terminverzug
+  und Auswirkungen auf Fertigung und Montage prüfen.
+- [ ] Wochenplan, Urlaub/Krankheit, Arbeitszeitprofile und Auslastung mit
+  mindestens zwei gleichzeitig angemeldeten Benutzerkonten prüfen.
+- [ ] Zeichnungsrevision, Prüfung und Werkstattfreigabe mit passenden und
+  unberechtigten Rollen prüfen; persönliche Dashboards wiederherstellen.
+- [ ] Eingangsrechnung, Preis-/Mengenabweichung, Freigabe, Ist-Stunden und
+  Nachkalkulation bis zum Originalbeleg nachvollziehen.
+- [ ] Ausgangsbelege einschließlich benötigter Abschlags-, Schluss- und
+  Korrekturfälle mit festgeschriebenen PDF-/XML-Dateien und Testversand prüfen.
+
+### 4. Firmendaten, Wiederherstellung und Auslieferung absichern
+
+- [ ] Datenkopie, Migration und vollständigen Bestandsvergleich mit
+  repräsentativen freigegebenen Firmendaten prüfen.
+- [ ] Datenbank, Dateien und Anmeldung unabhängig wiederherstellen und die
+  Belegkette anschließend erneut öffnen; Fehleralarm und Rückfallweg prüfen.
+- [ ] Finalen Windows-Installer, Installation, Neustart, Update und Schutz
+  laufender Entwürfe gegen denselben zentralen Teststand abnehmen.
+- [ ] Signierung und Updatebereitstellung für den vorgesehenen
+  Veröffentlichungsumfang nachweisen; alte Artefaktprüfungen reichen nicht.
+
+### 5. Begrenzten Firmenpilot und Freigabe abschließen
+
+- [ ] Mit benannten Anwendern, Projekten und Betriebsverantwortlichem starten;
+  Probleme mit Reproduktionsschritten und Priorität festhalten und beheben.
+- [ ] Reale Belege und Kalkulationen fachlich prüfen lassen; benötigte
+  Rechnungsarten, Firmen-Mailversand und Monatsübergabe ausdrücklich abnehmen.
+- [ ] Pilot einschließlich Monatsabschluss, Wiederherstellung und Update
+  erfolgreich abschließen; offene kritische/hohe Fehler verhindern die Freigabe.
+- [ ] Betriebs-, Support-, Datenschutz- und Exportverfahren für den angebotenen
+  Umfang abschließen und erst danach die Produktionsfreigabe dokumentieren.
+
+Neue Großfunktionen wie 3D-Messung und zusätzliche Integrationen bleiben bis
+zum Abschluss dieses Kernablaufs nachrangig. Bestehende Implementierungen
+werden gezielt korrigiert; ein umfassender Umbau der großen `WebApp.tsx` ist
+kein vorgeschaltetes Abschlusskriterium.
+
 **Fortschreibung 27.11.2026 (Abschluss der letzten offenen Code-Restpunkte):**
 - **Abschnittszuständigkeit (Schritt 1):** `ProjectSection` um `responsibleUserId` ergänzt (Migration `20261127090000_project_section_responsible`), im `project-service` mit Firmen-/Aktiv-Prüfung validiert und im Projektplan-API-Vertrag bereitgestellt.
 - **Teilbezogene Oberflächenrückgabe & indirekte Vorgängerkette (Schritt 3):** `SurfaceLogistics` unterstützt optionale Teilrückgaben (`totalQuantity`, `returnedQuantity`, `unit`, `partialNote`) mit Validierung `returnedQuantity <= totalQuantity` und sichtbarer Anzeige weiterbearbeitbarer Teilmengen in `ProjectSectionLogistics.tsx`. `taskDependencyState` propagiert Oberflächen-Rücklaufverzögerungen jetzt transitiv über mehrstufige (indirekte) Vorgängerketten (`transitiveEarliestStartDate`, `indirectScheduleConflict`, `delayedAncestorIds`).
@@ -568,7 +810,7 @@ Pruefung ist bei geaenderten beteiligten Quellen oder ungedeckten Faellen noetig
 | 1 | Kundenbelege und Zahlen | Lokale Belegkette und interne Freigabe mit Original-XML und festgeschriebenem PDF in Web und Windows geprüft. Der Versand verwendet beide festgeschriebenen Anhänge im Testbetrieb. Offen sind die steuerliche und fachliche Musterfreigabe, Korrekturbelege und die Abnahme im Betriebsnetz mit Firmen-Mailserver. Für Teil-, Abschlags- und Schlussabrechnung gelten eigene Anforderungen. [Belegkette](CUSTOMER_ORDER_CONFIRMATION_CHAIN.md), [Finanzgate](PRE_RELEASE_FINANCE_CALCULATION_GATE.md). |
 | 2 | Einkauf und Eingangsdokumente | Der zentrale Rechnungsabgleich zeigt je Artikel die Nettopreisänderung zum letzten vergleichbaren Originalbeleg desselben Lieferanten aus den vorherigen 56 Tagen. Abweichende Mengen sind sichtbar. Preisänderungen werden vor der Freigabe am Anfang des Prüfdialogs zusammengefasst. Die betriebliche Abnahme umfasst diesen Preisverlauf sowie repräsentative Belege mit mehreren Bestellungen, Teil- und Sammellieferungen, fehlenden Mengen und gemeinsam verteilten Rüst- und Frachtkosten. [Dokumenteneingang](SUPPLIER_DOCUMENT_INTAKE.md), [Abgleichfälle](PROCUREMENT_BATCH_REGRESSION.md), [OCR-Korpus](../backend/quality/ocr-corpus/README.md). |
 | 3 | Kalkulation und Nachkalkulation | Gemeinsamer Firmenkatalog, Lohngruppen mit gueltigen Kosten-/Verkaufssaetzen, Materialpreisquellen und zentrale Leistungsrezepte. Gepruefte Einkaufsbelege und Sollkosten sind am Angebot intern auffindbar. Vollstaendige Sollkosten eines angenommenen Angebots koennen als erstes Projekt-Kostenbudget bestaetigt werden. Arbeitsbuchungen und EUR-Rechnungsanteile mit Original lassen sich Angebotspositionen zuordnen und den Sollansaetzen gegenueberstellen. Gepruefte Arbeitszeit und Materialkosten je Einheit lassen sich aus abgeschlossenen Projekten mit Herkunft fuer neue Kalkulationen freigeben. Aus einer übernommenen LV- oder Diktatposition führt ein direkter Einstieg zur Prüfung dieser Werte. Diktierte Positionsnummern lassen sich gegen das geladene Kunden-LV abgleichen und nach Prüfung mit Originaltext und Menge übernehmen. Das Angebot hält die verwendeten LV-Originaldateien mit Prüfsumme über Revisionen hinweg zum internen Abruf bereit. Die Vorschau öffnet Text- und Scan-PDFs an der erkannten Seite. Lokal ausgelesene Scan-Positionen werden mit überprüfter Menge und Einheit bestätigt. Geprüfte LV-Positionen lassen sich gesammelt übernehmen. Bereits übernommene Positionen werden markiert. Passende historische Verkaufspreise werden je Position geprüft und gesammelt mit Quellenbezug übernommen. Nach dem LV-Import lassen sich belegte Arbeitszeit und Materialkosten in einem Fenster für mehrere Positionen einzeln vergleichen und übernehmen. Die Positionsübersicht führt zu offenen Eingaben. Ein kontogetrennter lokaler Zwischenentwurf steht bis zu 30 Tage nach dem letzten Bearbeiten im selben Browserprofil oder der Desktop-App bereit. Geprüfte Kalkulationen lassen sich je Jahr, Anfangsbuchstabe und Bauvorhaben mit Excel-Datei und LV-Originalen ablegen. Angenommene zentrale Angebote führen zu einem verknüpften Bauvorhaben und einem Entwurf der Auftragsbestätigung. Im Bauvorhaben öffnet Dokumente die lokale Projektmappe mit kategorieweisem Ablegen und Abrufen der Unterlagen. Offen ist die Betriebsabnahme mit realen Musterfaellen einschließlich unterschiedlich lesbarer LVs und Live-Diktat. Details im [Kalkulationsplan](KALKULATION_ASSISTENT_PLAN.md) und [Archivlernen](COMPANY_ARCHIVE_LEARNING.md). |
-| 4 | Bauabschnitte und betriebliche Planung | Bauabschnitte im Projektzeitstrahl ergänzen. LV- und Angebotspositionen mit Materialbestellungen, Grundierung, Verzinkung und Beschichtung verbinden. Darauf bauen Zeichneransicht, Auslastung über 4, 8 und 12 Wochen, persönliche Dashboards mit Voreinstellungen, separate Fenster für Wochen- und Projektplan und Kosten je Abschnitt auf. [Prüfkriterien](#prüfkriterien-je-ausbauschritt) |
+| 4 | Bauabschnitte und betriebliche Planung | Die Implementierungen für Bauabschnitte, Oberflächenlogistik einschließlich Teilrücklauf, Zeichnungsfreigaben, persönliche Dashboards und separate Planfenster sind vorhanden. Offen bleibt der zusammenhängende Nachweis mit aktuellem Backend, tatsächlichen Arbeitszeitprofilen und mehreren Konten: LV-/Angebotsbezug, Material, Verzögerungsketten, Auslastung über 4/8/12 Wochen und Kosten je Abschnitt. Die Fortschreibungen vom 26./27.11.2026 belegen Implementierungsstände, keine Firmenfreigabe. [Prüfkriterien](#prüfkriterien-je-ausbauschritt) |
 | 5 | Datenuebernahme und Wiederherstellung | Mit freigegebenen repraesentativen Testdaten vollstaendige Kopie, Upgrade, Ruecksicherung sowie anschliessende Anmeldung, Firmenrechte, Dateien und Belegablaeufe nachweisen. Schema- oder synthetische SQL-Proben allein reichen dafuer nicht. [Recovery](CENTRAL_BACKUP_RECOVERY.md), [bisherige Kopierprobe](LOCAL_PILOT_COPY_REHEARSAL.md). |
 | 6 | Auslieferung und begrenzter Pilot | Den finalen gemeinsamen Stand im Release-/Installer-/Update-Ablauf und anschliessend im vereinbarten Firmenpilot abnehmen. Signierung, Betrieb und externen Versand fuer den angebotenen Umfang gesondert belegen. [Release-Ablauf](DESKTOP_RELEASE_PIPELINE.md), [spaeterer Rollout](PRODUCTION_ROLLOUT_BAUPLANBUDDY.md). |
 | P1 · eigener Pilot | Baustellenmonitor | Aufgaben-Zeitstrahl, freigegebene Baustellenmedien und Standortwetter im TV-Vollbild. Einstieg nach zentraler Rechte- und Datenabnahme mit einem Projekt und einem vorhandenen Bildschirm. [Baustellenmonitor](#baustellenmonitor-mit-zeitstrahl-medien-und-wetter). |

@@ -11,6 +11,7 @@ export default defineConfig({
   testDir: './e2e',
   /* Run tests in files in parallel */
   fullyParallel: false,
+  globalSetup: './scripts/beta-e2e-warmup.mjs',
   /* Fail the build on CI if you accidentally left test.only in the source code. */
   forbidOnly: !!process.env.CI,
   /* Retry on CI only */
@@ -76,5 +77,12 @@ export default defineConfig({
     url: 'http://127.0.0.1:4173',
     reuseExistingServer: false,
     timeout: 120 * 1000,
+    env: {
+      VITE_USE_API: 'false',
+      VITE_AUTH_MODE: 'offline',
+      VITE_API_URL: '/api/v1',
+      VITE_USE_MOCK_BACKEND: 'false',
+      VITE_MOCK_API: 'false',
+    },
   },
 });

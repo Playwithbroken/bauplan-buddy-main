@@ -11,6 +11,7 @@ const productGroups = [
       'src/components/business-partner/CentralCompanyData.tsx',
       'src/components/onboarding/FirstLoginSetup.tsx',
       'src/components/auth/useLoginPageState.ts',
+      'src/components/ui/password-visibility-toggle.tsx',
       'src/contexts/AccountWorkspace.tsx',
       'src/components/settings/TeamMembersBoard.tsx',
       'src/components/settings/TenantBrandingCard.tsx',
@@ -22,11 +23,12 @@ const productGroups = [
       'src/domain/authSessionBoundary.ts',
       'src/hooks/useTheme.ts',
       'src/services/api/organizationProfile.api.ts',
+      'src/services/api/companyStorage.api.ts',
       'src/services/brandingService.ts',
       'src/services/supabaseAuthService.ts',
       'src/services/accessibilityService.ts',
     ],
-    tests: ['src/domain/authSecurity.test.ts', 'src/components/auth/ProductAccountPages.test.tsx', 'src/components/onboarding/FirstLoginSetup.test.tsx', 'src/components/settings/TenantBrandingCard.test.tsx', 'src/components/settings/CompanyProfileDialog.test.tsx', 'src/domain/companyProfileDetails.test.ts', 'src/serviceWorkerProfileCache.test.ts', 'src/services/apiClient.session.test.ts', 'src/contexts/AuthContext.session.test.tsx', 'src/contexts/AccountWorkspace.test.tsx', 'src/domain/authSessionBoundary.test.ts', 'src/services/api/organizationProfile.api.test.ts', 'src/pages/LoginPage.test.tsx', 'src/app-capabilities.test.ts', 'src/components/business-partner/CentralCompanyData.test.tsx', 'src/services/accessibilityService.test.ts'],
+    tests: ['src/services/api/companyStorage.api.test.ts', 'src/domain/authSecurity.test.ts', 'src/components/auth/ProductAccountPages.test.tsx', 'src/components/onboarding/FirstLoginSetup.test.tsx', 'src/components/settings/TenantBrandingCard.test.tsx', 'src/components/settings/CompanyProfileDialog.test.tsx', 'src/domain/companyProfileDetails.test.ts', 'src/serviceWorkerProfileCache.test.ts', 'src/services/apiClient.session.test.ts', 'src/contexts/AuthContext.session.test.tsx', 'src/contexts/AccountWorkspace.test.tsx', 'src/domain/authSessionBoundary.test.ts', 'src/services/api/organizationProfile.api.test.ts', 'src/pages/LoginPage.test.tsx', 'src/app-capabilities.test.ts', 'src/components/business-partner/CentralCompanyData.test.tsx', 'src/services/accessibilityService.test.ts'],
     limitations: 'Direct first-login/profile/branding tests cover account changes, completion, colors-only patches and controlled company-details edits. Details use SQL compare-and-set for touched fields; old logo comparison uses a hash under the organization row lock. Session tests reject stale responses and guard logout/token renewal. Query clients and rendered windows are scoped by account, known authorization and login session; refresh retains the workspace. Default mutations fail offline rather than queue for reconnect. A shared/tab logout barrier blocks cookie/provider restoration after failed logout; verified explicit login alone advances the revision. API authentication requests have a ten-second network/body deadline, and rejected credentials survive UI remount. The expanded six-case Chromium probe also checks fresh reloads, two tabs and the real login form. This is local app isolation, not proof of server-wide revocation or bounded SDK operations. Three Chromium AuthProvider/query/dialog/draft cases use synthetic HTTP and blocked workers. Six separate real Chromium worker cases reproduce the old cross-account API cache and verify v3 update, network-only private requests and preserved unsent IndexedDB work. Legacy profile/color patches still use last-write-wins. Nine dedicated real local Supabase/JWT/gateway acceptance cases now pass in Chromium and a freshly built isolated Electron package: two tenants/windows, denied credentials, interrupted provider logout with still-valid remote session, blocked reload/native restart and deliberate re-login; no business mutation. Hosted-provider/cookie-API/physical-device acceptance, server-wide revocation, server-driven permission refresh, full local-data/global-singleton privacy, scoped offline replay, notifications and normal installer/update acceptance remain open. Register access is an external user-driven portal link, not an automatic search API.',
   },
   {
@@ -270,6 +272,69 @@ const productGroups = [
     ],
     tests: ['src/components/modules/CentralWorkspacePage.test.tsx', 'src/components/forms/EnhancedQuoteCreation.test.tsx', 'src/pages/Projects.costs.test.tsx', 'src/domain/appointments.test.ts'],
     limitations: 'Dependency ownership only: these tests mock several helpers or test adjacent domain logic, not the full implementations. The conservative graph also follows type imports. No new routes, legacy migration or multi-tenant/offline release approval is implied.',
+  },
+  {
+    id: 'project-archive-budget-drawings',
+    files: [
+      'src/components/project/ProjectArchivePanel.tsx',
+      'src/components/project/CentralProjectSollIstView.tsx',
+      'src/components/project/CentralProjectCostPlan.tsx',
+      'src/components/project/CentralProjectAdjustmentView.tsx',
+      'src/components/project/CentralProjectDrawings.tsx',
+      'src/services/api/projectDrawings.api.ts',
+      'src/services/api/projectCostPlan.api.ts',
+      'src/services/api/projectCostAdjustments.api.ts',
+      'src/domain/quoteCalculationArchive.ts',
+      'src/services/quoteCalculationArchive.ts',
+      'src/hooks/useCalculationArchive.ts',
+    ],
+    tests: [
+      'src/components/project/ProjectArchivePanel.test.tsx',
+      'src/components/project/CentralProjectSollIstView.test.tsx',
+      'src/components/project/CentralProjectCostPlan.test.tsx',
+      'src/components/project/CentralProjectAdjustmentView.test.tsx',
+      'src/components/project/CentralProjectDrawings.test.tsx',
+      'src/domain/quoteCalculationArchive.test.ts',
+    ],
+    limitations: 'Existing project archive, cost/budget and drawing sources are now explicitly owned. UI tests use mocked company services; the archive test additionally writes and reads real temporary files through the Electron archive module. They cover the stated input, scope and display cases, not all HTTP endpoints, browser folder permissions, production migrations, financial correctness or workshop acceptance. No shipping permission is added.',
+  },
+  {
+    id: 'order-project-handoff',
+    files: [
+      'src/components/order-confirmation/OrderAdvanceReceiptPreview.tsx',
+      'src/components/quote/CentralQuoteProjectDialog.tsx',
+    ],
+    tests: [
+      'src/components/order-confirmation/OrderAdvanceReceiptPreview.test.tsx',
+      'src/components/quote/CentralQuoteProjectDialog.test.tsx',
+    ],
+    limitations: 'Mocked UI evidence covers date-bound advance receipt previews, stale replies and acknowledged accepted-offer conversion. Actual tax treatment, database idempotency and the production offer/order/invoice chain require their separate backend and company acceptance.',
+  },
+  {
+    id: 'personal-dashboard-search',
+    files: [
+      'src/components/dashboard/PersonalDashboardPanel.tsx',
+      'src/services/api/dashboardPreferences.api.ts',
+      'src/services/api/sidebarSearch.api.ts',
+    ],
+    tests: [
+      'src/components/dashboard/PersonalDashboardPanel.test.tsx',
+      'src/components/search-form.test.tsx',
+    ],
+    limitations: 'Dashboard preferences and unified sidebar search are linked to their existing UI evidence. Mocked tests cover ordering, hiding, reset, empty results, partial failure and stale replies; they do not prove complete server-side authorization, production search coverage or connected local folder indexing.',
+  },
+  {
+    id: 'update-draft-recovery',
+    files: [
+      'src/services/updateDraftGuard.ts',
+      'src/components/UpdateRestartGuardDialog.tsx',
+      'src/components/DraftRecoveryBanner.tsx',
+    ],
+    tests: [
+      'src/services/updateDraftGuard.test.tsx',
+      'src/components/DraftRecoveryBanner.test.tsx',
+    ],
+    limitations: 'Existing tests cover saved/failed drafts, in-flight restart blocking and account-scoped draft listings/discard. They are local UI/registry checks, not proof of native installer updates, power-loss recovery, cross-device draft transfer or full backup restoration.',
   },
 ];
 

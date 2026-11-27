@@ -11,10 +11,11 @@ Pruefstaende.
 | --- | --- |
 | Wie starte und pruefe ich das Projekt? | [Projekt-README](../README.md) und die Befehle in [package.json](../package.json) |
 | Welche Bereiche gehoeren zur Beta, welche Grenzen gelten? | [Geltender Produktumfang](BETA_PRODUCT_SCOPE.md#geltender-umfang) und die dort genannten Quellcode-Vertraege |
-| Was wurde zuletzt wirklich geprueft? | [Letzter dokumentierter Gesamtlauf](BETA_TEST_GATE.md#letzter-dokumentierter-gesamtlauf) mit seinen Pruefgrenzen |
-| Welche Abnahme folgt als Naechstes? | [Abnahmereihenfolge im Masterplan](MARKTREIFE_MASTERPLAN.md#naechste-abnahmeschritte) |
+| Was wurde zuletzt wirklich geprueft? | [Aktueller Prüfstand vom 27.11.2026](BETA_TEST_GATE.md#abschlussprüfung-vom-27112026) mit seinen Prüfgrenzen; frühere Gesamtläufe bleiben darunter dokumentiert |
+| Was wird jetzt Schritt für Schritt abgeschlossen? | [Verbindlicher Abschlussplan im Masterplan](MARKTREIFE_MASTERPLAN.md#verbindlicher-abschlussplan-ab-27112026); fachliche Kriterien unter [Abnahmereihenfolge](MARKTREIFE_MASTERPLAN.md#naechste-abnahmeschritte) |
 | Was ist fuer den internen Firmeneinsatz fachlich zu pruefen? | [E-Rechnung, interne Nutzung und Datenschutz](FIRMENEINSATZ_E_RECHNUNG_UND_DATENSCHUTZ.md) |
 | Wie werden Windows-Pakete gebaut und abgenommen? | [Desktop-Release-Ablauf](DESKTOP_RELEASE_PIPELINE.md) |
+| Wie prüfe ich lokale Firmeneinrichtung und Projektplanung mit sauberem Testserver-Abschluss? | `npm run test:e2e:planning`: isolierter Entwicklungsbuild, eigener JSON-Bericht unter `playwright-report/planning/results.json`; kein Nachweis zentraler Firmenanmeldung. |
 | Wie wird ein spaeterer produktiver Betrieb vorbereitet? | [Rollout-Plan](PRODUCTION_ROLLOUT_BAUPLANBUDDY.md) und [Cloudflare-Labor](../infra/cloudflare/README.md) |
 
 Aktuelle Testzahlen werden im Pruefstand nachgesehen und nicht in jeder

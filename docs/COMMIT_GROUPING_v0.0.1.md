@@ -1,5 +1,6 @@
 # Historischer Commit-Gruppierungsplan
 
+
 Diese Datei behaelt ihren historischen Namen `COMMIT_GROUPING_v0.0.1.md`.
 Die exakte Liste im Abschnitt "Geplanter Umfang" wird weiterhin vom
 Changeset-Guard geprueft. Aeltere Statusangaben sind historische Evidenz,
@@ -69,6 +70,57 @@ Anwendungsfunktionen und Installer wurden dadurch nicht geaendert.
 
 Geplanter Umfang vor einem expliziten `committen`:
 
+## Ergänzte Quellzuordnung vom 27.11.2026
+
+Diese konkreten Quellen und Testbelege ergänzen die bereits vorhandenen
+Planungs-, Archiv-, Kosten-, Zeichnungs-, Dashboard- und Entwurfsfunktionen.
+Die maschinenlesbare Zuordnung nennt deren getrennte Prüfgrenzen. Aufnahme in
+den Kandidaten ist keine Produktiv-, Finanz- oder Installerfreigabe.
+
+- `src/pages/CentralProjectPlan.tsx`
+- `src/services/api/companyStorage.api.ts`
+- `e2e/company-storage.spec.ts`
+- `src/services/api/companyStorage.api.test.ts`
+- `src/components/ui/password-visibility-toggle.tsx`
+- `src/pages/CentralWeekPlan.tsx`
+- `src/components/project/PlanWindowButton.tsx`
+- `src/services/api/companyWeekPlan.api.ts`
+- `src/components/project/ProjectSurfaceWork.tsx`
+- `src/components/project/ProjectSectionLogistics.tsx`
+- `src/services/api/projectSurfaceWork.api.ts`
+- `src/services/api/projectSectionLogistics.api.ts`
+- `src/components/project/ProjectArchivePanel.tsx`
+- `src/components/project/CentralProjectSollIstView.tsx`
+- `src/components/project/CentralProjectCostPlan.tsx`
+- `src/components/project/CentralProjectAdjustmentView.tsx`
+- `src/components/project/CentralProjectDrawings.tsx`
+- `src/services/api/projectDrawings.api.ts`
+- `src/services/api/projectCostPlan.api.ts`
+- `src/services/api/projectCostAdjustments.api.ts`
+- `src/domain/quoteCalculationArchive.ts`
+- `src/services/quoteCalculationArchive.ts`
+- `src/hooks/useCalculationArchive.ts`
+- `src/components/order-confirmation/OrderAdvanceReceiptPreview.tsx`
+- `src/components/quote/CentralQuoteProjectDialog.tsx`
+- `src/components/dashboard/PersonalDashboardPanel.tsx`
+- `src/services/api/dashboardPreferences.api.ts`
+- `src/services/api/sidebarSearch.api.ts`
+- `src/services/updateDraftGuard.ts`
+- `src/components/UpdateRestartGuardDialog.tsx`
+- `src/components/DraftRecoveryBanner.tsx`
+- `src/components/project/ProjectArchivePanel.test.tsx`
+- `src/components/project/CentralProjectSollIstView.test.tsx`
+- `src/components/project/CentralProjectCostPlan.test.tsx`
+- `src/components/project/CentralProjectAdjustmentView.test.tsx`
+- `src/components/project/CentralProjectDrawings.test.tsx`
+- `src/domain/quoteCalculationArchive.test.ts`
+- `src/components/order-confirmation/OrderAdvanceReceiptPreview.test.tsx`
+- `src/components/quote/CentralQuoteProjectDialog.test.tsx`
+- `src/components/dashboard/PersonalDashboardPanel.test.tsx`
+- `src/components/search-form.test.tsx`
+- `src/services/updateDraftGuard.test.tsx`
+- `src/components/DraftRecoveryBanner.test.tsx`
+
 - `README.md`
 - `docs/README.md`
 - `docs/backend-messaging.md`
@@ -120,6 +172,7 @@ Geplanter Umfang vor einem expliziten `committen`:
 - `package.json`
 - `package-lock.json`
 - `playwright.config.ts`
+- `playwright.planning.config.ts`
 - `playwright.session-cache.config.ts`
 - `e2e/session-cache.spec.ts`
 - `playwright.workspace-isolation.config.ts`
@@ -172,6 +225,7 @@ Geplanter Umfang vor einem expliziten `committen`:
 - `scripts/run-beta-tests.test.cjs`
 - `scripts/patch-electron-builder-windows.cjs`
 - `scripts/run-exclusive-build.cjs`
+- `scripts/planning-browser-setup.mjs`
 - `scripts/smoke-desktop-installer.cjs`
 - `scripts/verify-desktop-release.cjs`
 - `src/app-capabilities.test.ts`
@@ -841,6 +895,15 @@ Nicht Teil dieses Changesets:
 - fremde oder unabhaengige Dirty-Worktree-Dateien ausserhalb der Liste oben
 
 ## Separater Backend-Sicherheitsblock
+
+Firmenbezogene Speicherbestätigung (Code und isolierter Prüfumfang; kein
+Deployment und keine Änderung an einer vorhandenen Firmendatenbank):
+
+- `backend/prisma/migrations/20261127120000_company_storage_confirmation/migration.sql`
+- `backend/services/api-gateway/src/domain/companyStorage.ts`
+- `backend/services/api-gateway/test/companyStorage.test.ts`
+- `backend/services/api-gateway/src/routes/auth.ts`
+- `backend/scripts/test-company-storage-isolated.ts`
 
 Geschuetzte Firmenstammdaten nach der Ersteinrichtung:
 

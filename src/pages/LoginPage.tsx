@@ -6,7 +6,8 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Separator } from '@/components/ui/separator';
-import { Eye, EyeOff, Loader2, LogIn, Building2, BriefcaseBusiness } from 'lucide-react';
+import { Loader2, LogIn, Building2, BriefcaseBusiness } from 'lucide-react';
+import { PasswordVisibilityToggle } from '@/components/ui/password-visibility-toggle';
 import { useLoginPageState } from '@/components/auth/useLoginPageState';
 import { Link } from 'react-router-dom';
 import { getEnvVar } from '@/utils/env';
@@ -122,19 +123,16 @@ const LoginPage = () => {
                         id="password"
                         type={showPassword ? 'text' : 'password'}
                         placeholder="Passwort eingeben"
+                        className={showPassword ? 'pr-16' : 'pr-10'}
                         disabled={isLoading}
                         autoComplete="current-password"
                         {...register('password')}
                       />
-                      <button
-                        type="button"
-                        aria-label={showPassword ? 'Passwort verbergen' : 'Passwort anzeigen'}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
-                        onClick={() => setShowPassword(!showPassword)}
+                      <PasswordVisibilityToggle
+                        shown={showPassword}
+                        onShownChange={setShowPassword}
                         disabled={isLoading}
-                      >
-                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                      </button>
+                      />
                     </div>
                     {errors.password && (
                       <p className="text-sm text-red-600">{errors.password.message}</p>

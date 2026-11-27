@@ -7,7 +7,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Loader2, Eye, EyeOff, CheckCircle, Lock } from 'lucide-react';
+import { Loader2, CheckCircle, Lock } from 'lucide-react';
+import { PasswordVisibilityToggle } from '@/components/ui/password-visibility-toggle';
 import { useResetPasswordState } from '@/components/auth/useResetPasswordState';
 
 const resetPasswordSchema = z.object({
@@ -149,17 +150,15 @@ const PasswordResetPage = () => {
                       id="password"
                       type={showPassword ? 'text' : 'password'}
                       placeholder="Mindestens 12 Zeichen"
+                      className={showPassword ? 'pr-16' : 'pr-10'}
                       disabled={isLoading}
                       {...register('password')}
                     />
-                    <button
-                      type="button"
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
-                      onClick={() => setShowPassword(!showPassword)}
+                    <PasswordVisibilityToggle
+                      shown={showPassword}
+                      onShownChange={setShowPassword}
                       disabled={isLoading}
-                    >
-                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
+                    />
                   </div>
                   {errors.password && (
                     <p className="text-sm text-red-600">{errors.password.message}</p>
@@ -173,17 +172,15 @@ const PasswordResetPage = () => {
                       id="confirmPassword"
                       type={showConfirmPassword ? 'text' : 'password'}
                       placeholder="Passwort wiederholen"
+                      className={showConfirmPassword ? 'pr-16' : 'pr-10'}
                       disabled={isLoading}
                       {...register('confirmPassword')}
                     />
-                    <button
-                      type="button"
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
-                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    <PasswordVisibilityToggle
+                      shown={showConfirmPassword}
+                      onShownChange={setShowConfirmPassword}
                       disabled={isLoading}
-                    >
-                      {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
+                    />
                   </div>
                   {errors.confirmPassword && (
                     <p className="text-sm text-red-600">{errors.confirmPassword.message}</p>

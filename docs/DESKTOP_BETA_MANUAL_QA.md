@@ -9,10 +9,10 @@
 
 - Paketversion: `0.0.2-beta.17`
 - Installer: `release/Bauplan Buddy Setup 0.0.2-beta.17.exe`
-- Groesse: `246865569` Bytes
-- SHA256: `C8E363671BD0D450B8C8712B280B2716BA9BFC3235B5F080819254AA990267A0`
-- SHA512 (Datei und beta.yml): `pza/OA6fj6ryp5BYW5vZBwwW7iaS5rViVHBq7dA7SXVvfaxcJh89nTOhlWy9A5z8/iD2nbO/tZ9p4Uw0QAHxSA==`
-- Metadaten-Zeitstempel: `2026-09-30T14:30:40.083Z`
+- Groesse: `247094166` Bytes
+- SHA256: `2B5BB9F12A48D9C320BE42E1CCA45040FC071451EED43763600FE94ECF64C959`
+- SHA512 (Datei und beta.yml): `NIASFJCe02C913bgOyaI9HsJ1Ql9eMxnnLqe4IfX4WROCD0YXhz+u6ByN7je0xRQZE7WLvszY/MflTzGykL8TA==`
+- Metadaten-Zeitstempel: `2026-11-27T09:18:02.868Z`
 - Freigabestatus: NICHT FREIGEGEBEN.
 
 Dieser Block belegt nur den lokalen Abgleich von Datei und Metadaten.

@@ -17,6 +17,18 @@ const requiredEInvoiceAssets = [
   "electron/resources/einvoice-validator/manifest.json",
 ];
 
+function execPowerShell(command) {
+  const args = ["-NoProfile", "-NonInteractive", "-Command", command];
+  try {
+    return execFileSync("pwsh.exe", args, { encoding: "utf8" });
+  } catch (error) {
+    if (error && error.code === "ENOENT") {
+      return execFileSync("powershell.exe", args, { encoding: "utf8" });
+    }
+    throw error;
+  }
+}
+
 function parseArgs(argv) {
   const parsed = {};
   for (const arg of argv) {
@@ -58,11 +70,7 @@ function verifyUnsignedWindowsInstaller(releaseDir, installerName) {
 
   let status;
   try {
-    status = execFileSync(
-      "pwsh.exe",
-      ["-NoProfile", "-NonInteractive", "-Command", powershellCommand],
-      { encoding: "utf8" }
-    ).trim();
+    status = execPowerShell(powershellCommand).trim();
   } catch (error) {
     fail(`Unable to inspect Authenticode signature for ${installerName}: ${error.message}`);
   }
@@ -90,13 +98,7 @@ function verifySignedWindowsArtifact(filePath, expectedCertificateSha256) {
 
   let signature;
   try {
-    signature = JSON.parse(
-      execFileSync(
-        "pwsh.exe",
-        ["-NoProfile", "-NonInteractive", "-Command", powershellCommand],
-        { encoding: "utf8" },
-      ).trim(),
-    );
+    signature = JSON.parse(execPowerShell(powershellCommand).trim());
   } catch (error) {
     fail(
       `Unable to inspect Authenticode signature for ${path.basename(filePath)}: ${error.message}`,

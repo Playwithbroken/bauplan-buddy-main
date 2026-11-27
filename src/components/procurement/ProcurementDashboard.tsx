@@ -77,6 +77,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AlertCircle } from "lucide-react";
 // Type adapter import removed - inline mapping used instead
 import { seedProcurementDemo } from "@/utils/procurementSeed";
+import { PageHeaderCard, PageKpiGrid } from "@/components/ui/page-patterns";
 
 type ItemStatus = "healthy" | "warning" | "critical";
 
@@ -195,7 +196,9 @@ const ProcurementDashboard: React.FC = () => {
   >(undefined);
   const [isRFQDialogOpen, setIsRFQDialogOpen] = useState(false);
   const [isScannerDialogOpen, setIsScannerDialogOpen] = useState(false);
-  const [selectedItemForRFQ, setSelectedItemForRFQ] = useState<any>(undefined);
+  const [selectedItemForRFQ, setSelectedItemForRFQ] = useState<
+    ReorderSuggestion | undefined
+  >(undefined);
 
   // Sync legacy state for features not yet migrated to React Query
   const syncLegacyState = useCallback(() => {
@@ -375,19 +378,17 @@ const ProcurementDashboard: React.FC = () => {
 
   return (
     <div className="space-y-10">
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
+      <PageHeaderCard
+        eyebrow="Beschaffung"
+        title={
+          <span className="flex items-center gap-3">
             <Warehouse className="h-7 w-7 text-primary" />
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight">Beschaffung</h1>
-              <p className="text-sm text-muted-foreground">
-                Lagerbestand, offene Bestellungen und Lieferantenperformance im
-                Blick.
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2 justify-end">
+            <span>Beschaffung</span>
+          </span>
+        }
+        description="Lagerbestand, offene Bestellungen und Lieferantenperformance in einer zentralen Steuerungsansicht."
+        actions={
+          <>
             <Button
               size="compact"
               variant="outline"
@@ -440,12 +441,12 @@ const ProcurementDashboard: React.FC = () => {
               <ShoppingCart className="mr-2 h-4 w-4" />
               Bestellung erstellen
             </Button>
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       <section>
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <PageKpiGrid>
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardDescription>Lagerwert</CardDescription>
@@ -506,7 +507,7 @@ const ProcurementDashboard: React.FC = () => {
               </p>
             </CardContent>
           </Card>
-        </div>
+        </PageKpiGrid>
       </section>
 
       <section className="grid gap-6 lg:grid-cols-7">

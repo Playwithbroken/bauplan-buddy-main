@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React from "react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -22,15 +22,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { InvoicesPageSkeleton } from "@/components/skeletons/InvoicesSkeletons";
 import { usePageLoading } from "@/hooks/usePageLoading";
 import AdvancedFilterDialog from "@/components/AdvancedFilterDialog";
-import type {
-  FilterDefinition,
-  FilterCondition,
-  FilterGroup,
-} from "@/types/filtering";
 import { LayoutWithSidebar } from "@/components/LayoutWithSidebar";
-import { useLocation, useNavigate } from "react-router-dom";
-import { slugifyCounterparty } from "@/utils/documentUpload";
-import { useWorkflowDocumentUpload } from "@/hooks/useWorkflowDocumentUpload";
+import {
+  formatInvoiceCurrency,
+  getInvoiceStatusColor,
+  getInvoiceStatusText,
+} from "@/components/invoice/invoicePageData";
 import {
   Receipt,
   Plus,
@@ -56,354 +53,53 @@ import {
   Minimize2,
 } from "lucide-react";
 import { InvoiceGenerationDialog } from "@/components/dialogs/InvoiceGenerationDialog";
-
-type OutgoingInvoice = {
-  id: string;
-  customer: string;
-  project: string;
-  amount: number;
-  status: "sent" | "paid" | "overdue" | "pending" | "draft";
-  date: string;
-  dueDate: string;
-  paidDate: string | null;
-  contact: string;
-  phone: string;
-  address: string;
-  positions: Array<{
-    id: number;
-    description: string;
-    quantity: number;
-    unit: string;
-    unitPrice: number;
-    total: number;
-  }>;
-  paymentHistory: Array<{
-    date: string;
-    amount: number;
-    method: string;
-    reference: string;
-  }>;
-  pdfFile?: string;
-};
-
-type IncomingInvoice = {
-  id: string;
-  supplier: string;
-  project: string;
-  amount: number;
-  status: "pending" | "paid" | "overdue";
-  date: string;
-  dueDate: string;
-  paidDate: string | null;
-  contact: string;
-  phone: string;
-  address: string;
-  description: string;
-  pdfFile?: string;
-};
-
-const formatCurrency = (value: number) => {
-  return `EUR ${value.toLocaleString("de-DE", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-};
+import { useInvoicesPageState } from "@/components/invoice/useInvoicesPageState";
+import { PageHeaderCard, PageKpiGrid } from "@/components/ui/page-patterns";
 
 const Invoices = () => {
   const { loading } = usePageLoading({ delay: 600 });
-  const location = useLocation();
-  const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState("overview");
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [showFilterDialog, setShowFilterDialog] = useState(false);
-  const [advancedFilter, setAdvancedFilter] = useState<FilterDefinition | null>(
-    null
-  );
-  const [showInvoiceDialog, setShowInvoiceDialog] = useState(false);
   const {
-    inputProps: uploadInputProps,
-    startUpload: startWorkflowUpload,
+    activeTab,
+    setActiveTab,
+    isFullscreen,
+    setIsFullscreen,
+    searchTerm,
+    setSearchTerm,
+    showFilterDialog,
+    setShowFilterDialog,
+    showInvoiceDialog,
+    setShowInvoiceDialog,
+    uploadInputProps,
     uploadedDocuments,
     isUploadingForKey,
-  } = useWorkflowDocumentUpload();
-
-  // Mock-Daten fuer Ausgangsrechnungen (AR)
-  const demoOutgoing: OutgoingInvoice[] = [
-    {
-      id: "AR-2024-001",
-      customer: "Familie Mueller",
-      project: "Wohnhaus Muenchen",
-      amount: 125000,
-      status: "sent",
-      date: "2024-02-01",
-      dueDate: "2024-03-01",
-      paidDate: null,
-      contact: "Hans Mueller",
-      phone: "+49 89 123456",
-      address: "Musterstrasse 12, 80331 Muenchen",
-      positions: [
-        {
-          id: 1,
-          description: "Rohbau - 1. Rate",
-          quantity: 1,
-          unit: "Pauschal",
-          unitPrice: 125000,
-          total: 125000,
-        },
-      ],
-      paymentHistory: [],
-    },
-    {
-      id: "AR-2024-002",
-      customer: "TechCorp GmbH",
-      project: "Buerogebaeude Berlin",
-      amount: 300000,
-      status: "paid",
-      date: "2024-01-15",
-      dueDate: "2024-02-15",
-      paidDate: "2024-02-10",
-      contact: "Dr. Schmidt",
-      phone: "+49 30 987654",
-      address: "Alexanderplatz 5, 10178 Berlin",
-      positions: [
-        {
-          id: 1,
-          description: "Fundament - 1. Rate",
-          quantity: 1,
-          unit: "Pauschal",
-          unitPrice: 300000,
-          total: 300000,
-        },
-      ],
-      paymentHistory: [
-        {
-          date: "2024-02-10",
-          amount: 300000,
-          method: "Ueberweisung",
-          reference: "RE-2024-002",
-        },
-      ],
-    },
-    {
-      id: "AR-2024-003",
-      customer: "Hausverwaltung Nord",
-      project: "Dachsanierung Hamburg",
-      amount: 75000,
-      status: "overdue",
-      date: "2024-01-20",
-      dueDate: "2024-02-20",
-      paidDate: null,
-      contact: "Frau Weber",
-      phone: "+49 40 555123",
-      address: "Hafenstrasse 88, 20359 Hamburg",
-      positions: [
-        {
-          id: 1,
-          description: "Dachdeckung - Abschluss",
-          quantity: 1,
-          unit: "Pauschal",
-          unitPrice: 75000,
-          total: 75000,
-        },
-      ],
-      paymentHistory: [],
-    },
-  ];
-
-  // Mock-Daten fuer Eingangsrechnungen (ER)
-  const demoIncoming: IncomingInvoice[] = [
-    {
-      id: "ER-2024-001",
-      supplier: "Bauhaus AG",
-      project: "Wohnhaus Muenchen",
-      amount: 45000,
-      status: "pending",
-      date: "2024-02-05",
-      dueDate: "2024-03-05",
-      paidDate: null,
-      contact: "Max Mustermann",
-      phone: "+49 89 111222",
-      address: "Bauhausstrasse 1, 80339 Muenchen",
-      description: "Zement und Beton fuer Rohbau",
-      pdfFile: "ER-2024-001_Bauhaus.pdf",
-    },
-    {
-      id: "ER-2024-002",
-      supplier: "Stahlbau Schmidt",
-      project: "Buerogebaeude Berlin",
-      amount: 85000,
-      status: "paid",
-      date: "2024-01-25",
-      dueDate: "2024-02-25",
-      paidDate: "2024-02-20",
-      contact: "Peter Schmidt",
-      phone: "+49 30 333444",
-      address: "Stahlstrasse 15, 10115 Berlin",
-      description: "Stahltraeger und Bewehrung",
-      pdfFile: "ER-2024-002_Stahlbau.pdf",
-    },
-    {
-      id: "ER-2024-003",
-      supplier: "Dachdecker Meier",
-      project: "Dachsanierung Hamburg",
-      amount: 28000,
-      status: "overdue",
-      date: "2024-01-30",
-      dueDate: "2024-02-28",
-      paidDate: null,
-      contact: "Klaus Meier",
-      phone: "+49 40 555666",
-      address: "Dachstrasse 8, 20095 Hamburg",
-      description: "Dachziegel und Daemmung",
-      pdfFile: "ER-2024-003_Dachdecker.pdf",
-    },
-  ];
-
-  const [outgoingInvoices, setOutgoingInvoices] =
-    useState<OutgoingInvoice[]>(demoOutgoing);
-  const [incomingInvoices, setIncomingInvoices] =
-    useState<IncomingInvoice[]>(demoIncoming);
-
-  const openInvoiceCreation = useCallback(() => {
-    setShowInvoiceDialog(true);
-  }, []);
-
-  const locationWantsCreate =
-    (location.state as { openCreate?: boolean } | undefined)?.openCreate ===
-    true;
-
-  useEffect(() => {
-    if (locationWantsCreate) {
-      openInvoiceCreation();
-      navigate(location.pathname, { replace: true });
-    }
-  }, [locationWantsCreate, location.pathname, navigate, openInvoiceCreation]);
-
-  useEffect(() => {
-    const handleNewInvoice = () => openInvoiceCreation();
-    window.addEventListener(
-      "app:new-invoice",
-      handleNewInvoice as EventListener
-    );
-    return () =>
-      window.removeEventListener(
-        "app:new-invoice",
-        handleNewInvoice as EventListener
-      );
-  }, [openInvoiceCreation]);
+    outgoingInvoices,
+    incomingInvoices,
+    filteredOutgoing,
+    filteredIncoming,
+    handleInvoiceUpload,
+    totalOutgoing,
+    totalIncoming,
+    overdueOutgoing,
+    overdueIncoming,
+    overdueOutgoingCount,
+    overdueIncomingCount,
+    recentInvoices,
+  } = useInvoicesPageState();
 
   if (loading) return <InvoicesPageSkeleton />;
 
-  const filteredOutgoing = outgoingInvoices.filter((invoice) => {
-    const matchesSearch =
-      invoice.customer.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      invoice.project.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      invoice.id.toLowerCase().includes(searchTerm.toLowerCase());
-    return matchesSearch;
-  });
-
-  const filteredIncoming = incomingInvoices.filter((invoice) => {
-    const matchesSearch =
-      invoice.supplier.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      invoice.project.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      invoice.id.toLowerCase().includes(searchTerm.toLowerCase());
-    return matchesSearch;
-  });
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "paid":
-        return "default";
-      case "sent":
-        return "secondary";
-      case "pending":
-        return "outline";
-      case "overdue":
-        return "destructive";
-      default:
-        return "outline";
-    }
-  };
-
-  const getStatusText = (status: string) => {
-    switch (status) {
-      case "paid":
-        return "Bezahlt";
-      case "sent":
-        return "Versendet";
-      case "pending":
-        return "Ausstehend";
-      case "overdue":
-        return "Ueberfaellig";
-      default:
-        return "Unbekannt";
-    }
-  };
-
-  const handleInvoiceUpload = (
-    invoice: OutgoingInvoice | IncomingInvoice,
-    direction: "outgoing" | "incoming"
-  ) => {
-    const isOutgoing = direction === "outgoing";
-    const counterpartyName = isOutgoing
-      ? (invoice as OutgoingInvoice).customer
-      : (invoice as IncomingInvoice).supplier;
-
-    startWorkflowUpload({
-      key: invoice.id,
-      context: {
-        workflowType: "rechnung",
-        workflowId: invoice.id,
-        counterpartyType: isOutgoing ? "kunde" : "lieferant",
-        counterpartyId: slugifyCounterparty(counterpartyName),
-      },
-      metadata: {
-        name: `${invoice.id}_${counterpartyName.replace(/\s+/g, "_")}`,
-        description: `${isOutgoing ? "Ausgangs" : "Eingangs"}rechnung ${
-          invoice.id
-        }`,
-        tags: ["rechnung", direction, invoice.id],
-      },
-      onSuccess: (documentName) => {
-        if (isOutgoing) {
-          setOutgoingInvoices((prev) =>
-            prev.map((item) =>
-              item.id === invoice.id ? { ...item, pdfFile: documentName } : item
-            )
-          );
-        } else {
-          setIncomingInvoices((prev) =>
-            prev.map((item) =>
-              item.id === invoice.id ? { ...item, pdfFile: documentName } : item
-            )
-          );
-        }
-      },
-    });
-  };
-
-  const totalOutgoing = outgoingInvoices.reduce((sum, i) => sum + i.amount, 0);
-  const totalIncoming = incomingInvoices.reduce((sum, i) => sum + i.amount, 0);
-  const overdueOutgoing = outgoingInvoices
-    .filter((i) => i.status === "overdue")
-    .reduce((sum, i) => sum + i.amount, 0);
-  const overdueIncoming = incomingInvoices
-    .filter((i) => i.status === "overdue")
-    .reduce((sum, i) => sum + i.amount, 0);
-
   const pageWrapperClass = isFullscreen
     ? "fixed inset-0 z-50 bg-background overflow-auto p-6"
-    : "max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8";
+    : "mx-auto min-h-screen w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8";
   const contentWrapperClass = isFullscreen
     ? "space-y-6 max-h-[calc(100vh-220px)] overflow-auto pr-1"
     : "space-y-6";
   const baseFilterRowClass =
-    "flex flex-col gap-3 md:flex-row md:items-center md:justify-between";
+    "flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between";
   const filterRowClass = isFullscreen
     ? `${baseFilterRowClass} mb-6 sticky top-16 z-20 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border border-border/60 rounded-lg px-4 py-3 shadow-sm`
     : `${baseFilterRowClass} mb-6`;
-  const statsGridClass = "grid grid-cols-1 md:grid-cols-4 gap-4 md:gap-6 mb-8";
+  const statsGridClass = "mb-8 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4";
   const tabsListClass = isFullscreen
     ? "sticky top-0 z-20 h-14 p-2 rounded-lg bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border border-border/60"
     : "h-14 p-2 bg-muted/50 rounded-lg";
@@ -417,39 +113,42 @@ const Invoices = () => {
     <LayoutWithSidebar breadcrumbItems={breadcrumbItems}>
       <input {...uploadInputProps} />
       <div className={pageWrapperClass}>
-        <div className="mb-8">
-          <p className="text-sm text-muted-foreground">
-            Ausgangs- und Eingangsrechnungen, Mahnwesen & PDF-Export
-          </p>
-        </div>
-        <div className="flex items-center justify-end gap-2 mb-4">
-          <Button
-            variant="subtle"
-            size="compact"
-            onClick={() => setIsFullscreen((prev) => !prev)}
-            aria-label={
-              isFullscreen ? "Ansicht verkleinern" : "Ansicht vergroessern"
-            }
-          >
-            {isFullscreen ? (
-              <Minimize2 className="h-4 w-4" />
-            ) : (
-              <Maximize2 className="h-4 w-4" />
-            )}
-          </Button>
-          <Button
-            variant="subtle"
-            size="compact"
-            onClick={() => setShowInvoiceDialog(true)}
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            Neue Rechnung
-          </Button>
-        </div>
+        <PageHeaderCard
+          className="mb-8"
+          eyebrow="Billing"
+          title="Rechnungen"
+          description="Ausgangs- und Eingangsrechnungen, Mahnwesen und PDF-Export in einer kompakten Arbeitsansicht."
+          actions={
+            <>
+              <Button
+                variant="subtle"
+                size="compact"
+                onClick={() => setIsFullscreen((prev) => !prev)}
+                aria-label={
+                  isFullscreen ? "Ansicht verkleinern" : "Ansicht vergroessern"
+                }
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="h-4 w-4" />
+                ) : (
+                  <Maximize2 className="h-4 w-4" />
+                )}
+              </Button>
+              <Button
+                variant="subtle"
+                size="compact"
+                onClick={() => setShowInvoiceDialog(true)}
+              >
+                <Plus className="h-4 w-4 mr-2" />
+                Neue Rechnung
+              </Button>
+            </>
+          }
+        />
 
         <div className={contentWrapperClass}>
           {/* Stats Cards */}
-          <div className={statsGridClass}>
+          <PageKpiGrid className={statsGridClass}>
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium tracking-tight">
@@ -459,7 +158,7 @@ const Invoices = () => {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold">
-                  {formatCurrency(totalOutgoing)}
+                  {formatInvoiceCurrency(totalOutgoing)}
                 </div>
                 <p className="text-xs text-muted-foreground">
                   {outgoingInvoices.length} Rechnungen
@@ -476,7 +175,7 @@ const Invoices = () => {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold">
-                  {formatCurrency(totalIncoming)}
+                  {formatInvoiceCurrency(totalIncoming)}
                 </div>
                 <p className="text-xs text-muted-foreground">
                   {incomingInvoices.length} Rechnungen
@@ -493,14 +192,10 @@ const Invoices = () => {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold text-red-600">
-                  {formatCurrency(overdueOutgoing)}
+                  {formatInvoiceCurrency(overdueOutgoing)}
                 </div>
                 <p className="text-xs text-red-600">
-                  {
-                    outgoingInvoices.filter((i) => i.status === "overdue")
-                      .length
-                  }{" "}
-                  Rechnungen
+                  {overdueOutgoingCount} Rechnungen
                 </p>
               </CardContent>
             </Card>
@@ -514,18 +209,14 @@ const Invoices = () => {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold text-orange-600">
-                  {formatCurrency(overdueIncoming)}
+                  {formatInvoiceCurrency(overdueIncoming)}
                 </div>
                 <p className="text-xs text-orange-600">
-                  {
-                    incomingInvoices.filter((i) => i.status === "overdue")
-                      .length
-                  }{" "}
-                  Rechnungen
+                  {overdueIncomingCount} Rechnungen
                 </p>
               </CardContent>
             </Card>
-          </div>
+          </PageKpiGrid>
 
           {/* Main Content */}
           <Tabs
@@ -533,7 +224,7 @@ const Invoices = () => {
             onValueChange={setActiveTab}
             className="space-y-6"
           >
-            <TabsList className={tabsListClass}>
+            <TabsList className={`${tabsListClass} grid w-full grid-cols-2 gap-2 md:grid-cols-4`}>
               <TabsTrigger
                 value="overview"
                 className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
@@ -621,7 +312,7 @@ const Invoices = () => {
                                   </div>
                                   <div className="text-right">
                                     <p className="font-bold">
-                                      {formatCurrency(invoice.amount)}
+                                      {formatInvoiceCurrency(invoice.amount)}
                                     </p>
                                     <p className="text-sm text-red-600">
                                       Faellig: {invoice.dueDate}
@@ -660,7 +351,7 @@ const Invoices = () => {
                                   </div>
                                   <div className="text-right">
                                     <p className="font-bold">
-                                      {formatCurrency(invoice.amount)}
+                                      {formatInvoiceCurrency(invoice.amount)}
                                     </p>
                                     <p className="text-sm text-orange-600">
                                       Faellig: {invoice.dueDate}
@@ -680,14 +371,7 @@ const Invoices = () => {
                       Letzte Aktivitaeten
                     </h3>
                     <div className="space-y-3">
-                      {[...outgoingInvoices, ...incomingInvoices]
-                        .sort(
-                          (a, b) =>
-                            new Date(b.date).getTime() -
-                            new Date(a.date).getTime()
-                        )
-                        .slice(0, 5)
-                        .map((invoice) => (
+                      {recentInvoices.map((invoice) => (
                           <div
                             key={invoice.id}
                             className="flex items-center space-x-4 p-4 border rounded-lg"
@@ -715,10 +399,10 @@ const Invoices = () => {
                             </div>
                             <div className="text-right">
                               <p className="font-bold">
-                                {formatCurrency(invoice.amount)}
+                                {formatInvoiceCurrency(invoice.amount)}
                               </p>
-                              <Badge variant={getStatusColor(invoice.status)}>
-                                {getStatusText(invoice.status)}
+                              <Badge variant={getInvoiceStatusColor(invoice.status)}>
+                                {getInvoiceStatusText(invoice.status)}
                               </Badge>
                             </div>
                           </div>
@@ -761,14 +445,14 @@ const Invoices = () => {
                           <div className="flex items-center space-x-4">
                             <div className="text-right">
                               <p className="text-2xl font-bold">
-                                {formatCurrency(invoice.amount)}
+                                {formatInvoiceCurrency(invoice.amount)}
                               </p>
                               <p className="text-sm text-muted-foreground">
                                 Faellig: {invoice.dueDate}
                               </p>
                             </div>
-                            <Badge variant={getStatusColor(invoice.status)}>
-                              {getStatusText(invoice.status)}
+                            <Badge variant={getInvoiceStatusColor(invoice.status)}>
+                              {getInvoiceStatusText(invoice.status)}
                             </Badge>
                           </div>
                         </div>
@@ -804,7 +488,7 @@ const Invoices = () => {
                                     <CheckCircle className="h-4 w-4 text-green-600" />
                                     <div>
                                       <p className="text-sm font-medium">
-                                        {formatCurrency(payment.amount)}
+                                        {formatInvoiceCurrency(payment.amount)}
                                       </p>
                                       <p className="text-xs text-muted-foreground">
                                         {payment.method} | {payment.reference}
@@ -911,14 +595,14 @@ const Invoices = () => {
                           <div className="flex items-center space-x-4">
                             <div className="text-right">
                               <p className="text-2xl font-bold">
-                                {formatCurrency(invoice.amount)}
+                                {formatInvoiceCurrency(invoice.amount)}
                               </p>
                               <p className="text-sm text-muted-foreground">
                                 Faellig: {invoice.dueDate}
                               </p>
                             </div>
-                            <Badge variant={getStatusColor(invoice.status)}>
-                              {getStatusText(invoice.status)}
+                            <Badge variant={getInvoiceStatusColor(invoice.status)}>
+                              {getInvoiceStatusText(invoice.status)}
                             </Badge>
                           </div>
                         </div>

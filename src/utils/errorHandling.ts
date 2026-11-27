@@ -1,6 +1,6 @@
 import { ApiError } from '../services/api';
 import { StoredAppointment } from '../services/appointmentService';
-import { AppointmentFormData } from '../components/AppointmentDialog';
+import type { AppointmentFormData } from '@/types/appointment';
 
 // Error types for appointment operations
 export enum AppointmentErrorType {

@@ -1,191 +1,38 @@
-﻿services:
+services:
   postgres:
     image: postgres:15-alpine
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: bauplan_buddy
+      POSTGRES_USER: ${POSTGRES_USER:-bauplan}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bauplan}
+      POSTGRES_DB: ${POSTGRES_DB:-bauplan}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-55432}:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - pilot_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
 
   rabbitmq:
     image: rabbitmq:3-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-bauplan}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-bauplan}
     ports:
-      - "5672:5672"
-      - "15672:15672"
-
-  api-gateway:
-    build:
-      context: .
-      dockerfile: services/api-gateway/Dockerfile
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/bauplan_buddy?schema=public
-      RABBITMQ_URL: amqp://rabbitmq:5672
-      PORT: 3000
-    ports:
-      - "3000:3000"
-    depends_on:
-      - postgres
-      - rabbitmq
-
-  auth-service:
-    build:
-      context: .
-      dockerfile: services/auth-service/Dockerfile
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/bauplan_buddy?schema=public
-      RABBITMQ_URL: amqp://rabbitmq:5672
-      PORT: 3001
-    depends_on:
-      - postgres
-      - rabbitmq
-
-  project-service:
-    build:
-      context: .
-      dockerfile: services/project-service/Dockerfile
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/bauplan_buddy?schema=public
-      RABBITMQ_URL: amqp://rabbitmq:5672
-      PORT: 3002
-    depends_on:
-      - postgres
-      - rabbitmq
-
-  procurement-service:
-    build:
-      context: .
-      dockerfile: services/procurement-service/Dockerfile
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/bauplan_buddy?schema=public
-      RABBITMQ_URL: amqp://rabbitmq:5672
-      PORT: 3003
-    depends_on:
-      - postgres
-      - rabbitmq
-
-  delivery-service:
-    build:
-      context: .
-      dockerfile: services/delivery-service/Dockerfile
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/bauplan_buddy?schema=public
-      RABBITMQ_URL: amqp://rabbitmq:5672
-      PORT: 3004
-    depends_on:
-      - postgres
-      - rabbitmq
-
-  quote-service:
-    build:
-      context: .
-      dockerfile: services/quote-service/Dockerfile
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/bauplan_buddy?schema=public
-      RABBITMQ_URL: amqp://rabbitmq:5672
-      PORT: 3005
-    depends_on:
-      - postgres
-      - rabbitmq
-
-  invoice-service:
-    build:
-      context: .
-      dockerfile: services/invoice-service/Dockerfile
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/bauplan_buddy?schema=public
-      RABBITMQ_URL: amqp://rabbitmq:5672
-      PORT: 3006
-    depends_on:
-      - postgres
-      - rabbitmq
-
-  audit-service:
-    build:
-      context: .
-      dockerfile: services/audit-service/Dockerfile
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/bauplan_buddy?schema=public
-      RABBITMQ_URL: amqp://rabbitmq:5672
-      PORT: 3007
-    depends_on:
-      - postgres
-      - rabbitmq
-
-  calendar-service:
-    build:
-      context: .
-      dockerfile: services/calendar-service/Dockerfile
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/bauplan_buddy?schema=public
-      RABBITMQ_URL: amqp://rabbitmq:5672
-      PORT: 3008
-    depends_on:
-      - postgres
-      - rabbitmq
-
-  datev-service:
-    build:
-      context: .
-      dockerfile: services/datev-service/Dockerfile
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/bauplan_buddy?schema=public
-      RABBITMQ_URL: amqp://rabbitmq:5672
-      PORT: 3009
-    depends_on:
-      - postgres
-      - rabbitmq
-
-  notification-service:
-    build:
-      context: .
-      dockerfile: services/notification-service/Dockerfile
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/bauplan_buddy?schema=public
-      RABBITMQ_URL: amqp://rabbitmq:5672
-      PORT: 3010
-    depends_on:
-      - postgres
-      - rabbitmq
-
-  order-confirmation-service:
-    build:
-      context: .
-      dockerfile: services/order-confirmation-service/Dockerfile
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/bauplan_buddy?schema=public
-      RABBITMQ_URL: amqp://rabbitmq:5672
-      PORT: 3011
-    depends_on:
-      - postgres
-      - rabbitmq
-
-  pdf-service:
-    build:
-      context: .
-      dockerfile: services/pdf-service/Dockerfile
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/bauplan_buddy?schema=public
-      RABBITMQ_URL: amqp://rabbitmq:5672
-      PORT: 3012
-    depends_on:
-      - postgres
-      - rabbitmq
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - pilot_rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
 
 volumes:
-  postgres_data:
+  pilot_postgres_data:
+  pilot_rabbitmq_data:

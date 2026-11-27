@@ -1,0 +1,226 @@
+import React from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@/lib/zodResolver';
+import * as z from 'zod';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Loader2, CheckCircle, Lock } from 'lucide-react';
+import { PasswordVisibilityToggle } from '@/components/ui/password-visibility-toggle';
+import { useResetPasswordState } from '@/components/auth/useResetPasswordState';
+
+const resetPasswordSchema = z.object({
+  password: z.string().min(12, 'Passwort muss mindestens 12 Zeichen lang sein'),
+  confirmPassword: z.string(),
+}).refine((data) => data.password === data.confirmPassword, {
+  message: 'Passwörter stimmen nicht überein',
+  path: ['confirmPassword'],
+});
+
+type ResetPasswordFormData = z.infer<typeof resetPasswordSchema>;
+
+const PasswordResetPage = () => {
+  const {
+    isLoading,
+    error,
+    success,
+    showPassword,
+    setShowPassword,
+    showConfirmPassword,
+    setShowConfirmPassword,
+    tokenValid,
+    navigate,
+    submitResetPassword,
+  } = useResetPasswordState();
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isValid }
+  } = useForm<ResetPasswordFormData>({
+    resolver: zodResolver(resetPasswordSchema),
+    mode: 'onChange'
+  });
+
+  const onSubmit = async (data: ResetPasswordFormData) => {
+    await submitResetPassword(data.password);
+  };
+
+  if (tokenValid === null) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+      </div>
+    );
+  }
+
+  if (tokenValid === false) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center px-4">
+        <Card className="w-full max-w-md">
+          <CardHeader className="text-center">
+            <div className="mx-auto w-16 h-16 bg-red-100 dark:bg-red-900/20 rounded-full flex items-center justify-center mb-4">
+              <Lock className="h-8 w-8 text-red-600 dark:text-red-400" />
+            </div>
+            <CardTitle className="text-2xl text-red-800 dark:text-red-400">
+              Ungültiger Link
+            </CardTitle>
+            <CardDescription className="text-gray-700 dark:text-gray-300 mt-2">
+              Der Reset-Link ist ungültig oder abgelaufen.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Alert variant="destructive">
+              <AlertDescription>
+                <p className="font-medium mb-2">Mögliche Gründe:</p>
+                <ul className="text-sm space-y-1 list-disc list-inside">
+                  <li>Link ist älter als 24 Stunden</li>
+                  <li>Link wurde bereits verwendet</li>
+                  <li>Link wurde falsch kopiert</li>
+                </ul>
+              </AlertDescription>
+            </Alert>
+          </CardContent>
+          <CardFooter>
+            <Button 
+              onClick={() => navigate('/forgot-password')} 
+              className="w-full"
+            >
+              Neuen Reset-Link anfordern
+            </Button>
+          </CardFooter>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-background flex items-center justify-center px-4">
+      <div className="w-full max-w-md">
+        <div className="mb-8 text-center">
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
+            Neues Passwort setzen
+          </h1>
+          <p className="text-gray-600 dark:text-gray-400">
+            Bitte wählen Sie ein sicheres Passwort
+          </p>
+        </div>
+
+        <Card>
+          {success ? (
+            <>
+              <CardHeader className="text-center">
+                <div className="mx-auto w-16 h-16 bg-green-100 dark:bg-green-900/20 rounded-full flex items-center justify-center mb-4">
+                  <CheckCircle className="h-8 w-8 text-green-600 dark:text-green-400" />
+                </div>
+                <CardTitle className="text-2xl text-green-800 dark:text-green-400">
+                  Passwort erfolgreich geändert!
+                </CardTitle>
+                <CardDescription className="text-gray-700 dark:text-gray-300 mt-2">
+                  Sie werden in wenigen Sekunden zum Login weitergeleitet...
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="flex justify-center">
+                  <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
+                </div>
+              </CardContent>
+            </>
+          ) : (
+            <form onSubmit={handleSubmit(onSubmit)}>
+              <CardHeader>
+                <CardTitle>Neues Passwort</CardTitle>
+                <CardDescription>
+                  Mindestens 12 Zeichen für mehr Sicherheit
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {error && (
+                  <Alert variant="destructive">
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
+                )}
+
+                <div className="space-y-2">
+                  <Label htmlFor="password">Neues Passwort</Label>
+                  <div className="relative">
+                    <Input
+                      id="password"
+                      type={showPassword ? 'text' : 'password'}
+                      placeholder="Mindestens 12 Zeichen"
+                      className={showPassword ? 'pr-16' : 'pr-10'}
+                      disabled={isLoading}
+                      {...register('password')}
+                    />
+                    <PasswordVisibilityToggle
+                      shown={showPassword}
+                      onShownChange={setShowPassword}
+                      disabled={isLoading}
+                    />
+                  </div>
+                  {errors.password && (
+                    <p className="text-sm text-red-600">{errors.password.message}</p>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="confirmPassword">Passwort bestätigen</Label>
+                  <div className="relative">
+                    <Input
+                      id="confirmPassword"
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      placeholder="Passwort wiederholen"
+                      className={showConfirmPassword ? 'pr-16' : 'pr-10'}
+                      disabled={isLoading}
+                      {...register('confirmPassword')}
+                    />
+                    <PasswordVisibilityToggle
+                      shown={showConfirmPassword}
+                      onShownChange={setShowConfirmPassword}
+                      disabled={isLoading}
+                    />
+                  </div>
+                  {errors.confirmPassword && (
+                    <p className="text-sm text-red-600">{errors.confirmPassword.message}</p>
+                  )}
+                </div>
+
+                <Alert className="bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800">
+                  <Lock className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                  <AlertDescription className="text-blue-800 dark:text-blue-300 text-sm">
+                    <p className="font-medium mb-1">Tipps für ein sicheres Passwort:</p>
+                    <ul className="space-y-1 list-disc list-inside">
+                      <li>Mindestens 12 Zeichen</li>
+                      <li>Groß- und Kleinbuchstaben</li>
+                      <li>Zahlen und Sonderzeichen</li>
+                    </ul>
+                  </AlertDescription>
+                </Alert>
+              </CardContent>
+
+              <CardFooter>
+                <Button type="submit" className="w-full" disabled={isLoading || !isValid}>
+                  {isLoading ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Wird gespeichert...
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="mr-2 h-4 w-4" />
+                      Passwort speichern
+                    </>
+                  )}
+                </Button>
+              </CardFooter>
+            </form>
+          )}
+        </Card>
+      </div>
+    </div>
+  );
+};
+
+export default PasswordResetPage;

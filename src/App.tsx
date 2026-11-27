@@ -15,7 +15,7 @@ const isDesktopFileRuntime = isDesktopRuntime();
 
 export default function App() {
   const [desktopBootMode, setDesktopBootMode] = useState<"normal" | "safe">(
-    () => (isDesktopFileRuntime ? readDesktopBootMode() : "normal")
+    () => (isDesktopFileRuntime ? readDesktopBootMode() : "normal"),
   );
   const desktopReadyRef = useRef(false);
 
@@ -70,7 +70,7 @@ export default function App() {
         isDesktopFileRuntime
           ? (error: Error, errorInfo: ErrorInfo) => {
               activateDesktopRecovery(
-                `react_error:${error.name}:${error.message}:${errorInfo.componentStack?.split("\n")[1]?.trim() ?? "unknown"}`
+                `react_error:${error.name}:${error.message}:${errorInfo.componentStack?.split("\n")[1]?.trim() ?? "unknown"}`,
               );
             }
           : undefined

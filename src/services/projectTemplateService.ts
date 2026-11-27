@@ -733,7 +733,7 @@ export class ProjectTemplateService {
             name: 'CNC-Zuschnitt programmieren',
             description: 'NC-Programme für den Stahlzuschnitt erstellen',
             phaseId: 'phase-fabrication',
-            category: 'construction',
+            category: 'fabrication',
             priority: 'high',
             estimatedHours: 40,
             estimatedCost: 4000,

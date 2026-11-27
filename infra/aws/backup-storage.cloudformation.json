@@ -1,0 +1,187 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Bauplan Buddy backup storage foundation. Review-only: no scheduler, uploader, RDS/PITR or application-envelope key management.",
+  "Parameters": {
+    "BackupBucketName": {
+      "Type": "String", "MinLength": 3, "MaxLength": 63,
+      "AllowedPattern": "[a-z0-9][a-z0-9-]{1,61}[a-z0-9]",
+      "Description": "Explicit globally unique private bucket name. No customer or project names."
+    },
+    "BackupWriterRoleArn": {
+      "Type": "String", "AllowedPattern": "arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9_+=,.@/-]+",
+      "Description": "Existing same-account operator job role; never a tenant/user role or the API task role."
+    },
+    "RecoveryRoleArn": {
+      "Type": "String", "AllowedPattern": "arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9_+=,.@/-]+",
+      "Description": "Existing same-account separately controlled recovery role."
+    },
+    "KeyAdministratorRoleArn": {
+      "Type": "String", "AllowedPattern": "arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9_+=,.@/-]+",
+      "Description": "Existing same-account CloudFormation execution/key administration role; must retain PutKeyPolicy access."
+    },
+    "RetentionDays": {
+      "Type": "Number", "MinValue": 1, "MaxValue": 3650,
+      "Description": "Explicitly approved GOVERNANCE backup protection period; not statutory document retention. No default."
+    }
+  },
+  "Rules": {
+    "DistinctOperatorRoles": {
+      "Assertions": [
+        { "Assert": { "Fn::Not": [{ "Fn::Equals": [{ "Ref": "BackupWriterRoleArn" }, { "Ref": "RecoveryRoleArn" }] }] }, "AssertDescription": "Writer and recovery roles must differ." },
+        { "Assert": { "Fn::Not": [{ "Fn::Equals": [{ "Ref": "BackupWriterRoleArn" }, { "Ref": "KeyAdministratorRoleArn" }] }] }, "AssertDescription": "Writer and key administrator roles must differ." },
+        { "Assert": { "Fn::Not": [{ "Fn::Equals": [{ "Ref": "RecoveryRoleArn" }, { "Ref": "KeyAdministratorRoleArn" }] }] }, "AssertDescription": "Recovery and key administrator roles must differ." }
+      ]
+    }
+  },
+  "Resources": {
+    "BackupStorageKey": {
+      "Type": "AWS::KMS::Key", "DeletionPolicy": "Retain", "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "Description": "Bauplan Buddy S3 backup storage key, not the BPCB application envelope key",
+        "KeySpec": "SYMMETRIC_DEFAULT", "KeyUsage": "ENCRYPT_DECRYPT", "EnableKeyRotation": true,
+        "MultiRegion": false, "PendingWindowInDays": 30, "BypassPolicyLockoutSafetyCheck": false,
+        "KeyPolicy": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "KeyAdministration", "Effect": "Allow", "Principal": { "AWS": { "Ref": "KeyAdministratorRoleArn" } },
+              "Action": ["kms:DescribeKey", "kms:GetKeyPolicy", "kms:PutKeyPolicy", "kms:EnableKey", "kms:DisableKey", "kms:EnableKeyRotation", "kms:DisableKeyRotation", "kms:GetKeyRotationStatus", "kms:UpdateKeyDescription", "kms:ListResourceTags", "kms:TagResource", "kms:UntagResource"],
+              "Resource": "*"
+            },
+            {
+              "Sid": "WriterGenerateOnlyViaS3", "Effect": "Allow", "Principal": { "AWS": { "Ref": "BackupWriterRoleArn" } },
+              "Action": ["kms:GenerateDataKey"], "Resource": "*",
+              "Condition": {
+                "StringEquals": { "kms:ViaService": { "Fn::Sub": "s3.${AWS::Region}.amazonaws.com" }, "kms:CallerAccount": { "Ref": "AWS::AccountId" } },
+                "StringLike": { "kms:EncryptionContext:aws:s3:arn": { "Fn::Sub": "arn:${AWS::Partition}:s3:::${BackupBucketName}/archives/*" } }
+              }
+            },
+            {
+              "Sid": "RecoveryDecryptOnlyViaS3", "Effect": "Allow", "Principal": { "AWS": { "Ref": "RecoveryRoleArn" } },
+              "Action": ["kms:Decrypt"], "Resource": "*",
+              "Condition": {
+                "StringEquals": { "kms:ViaService": { "Fn::Sub": "s3.${AWS::Region}.amazonaws.com" }, "kms:CallerAccount": { "Ref": "AWS::AccountId" } },
+                "StringLike": { "kms:EncryptionContext:aws:s3:arn": { "Fn::Sub": "arn:${AWS::Partition}:s3:::${BackupBucketName}/archives/*" } }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "BackupBucket": {
+      "Type": "AWS::S3::Bucket", "DeletionPolicy": "Retain", "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "BucketName": { "Ref": "BackupBucketName" },
+        "OwnershipControls": { "Rules": [{ "ObjectOwnership": "BucketOwnerEnforced" }] },
+        "PublicAccessBlockConfiguration": { "BlockPublicAcls": true, "IgnorePublicAcls": true, "BlockPublicPolicy": true, "RestrictPublicBuckets": true },
+        "VersioningConfiguration": { "Status": "Enabled" },
+        "ObjectLockEnabled": true,
+        "ObjectLockConfiguration": { "ObjectLockEnabled": "Enabled", "Rule": { "DefaultRetention": { "Mode": "GOVERNANCE", "Days": { "Ref": "RetentionDays" } } } },
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [{
+            "BucketKeyEnabled": false,
+            "ServerSideEncryptionByDefault": { "SSEAlgorithm": "aws:kms", "KMSMasterKeyID": { "Fn::GetAtt": ["BackupStorageKey", "Arn"] } }
+          }]
+        }
+      }
+    },
+    "BackupBucketPolicy": {
+      "Type": "AWS::S3::BucketPolicy", "DeletionPolicy": "Retain", "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "Bucket": { "Ref": "BackupBucket" },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "DenyInsecureTransport", "Effect": "Deny", "Principal": "*", "Action": "s3:*",
+              "Resource": [{ "Fn::GetAtt": ["BackupBucket", "Arn"] }, { "Fn::Sub": "${BackupBucket.Arn}/*" }],
+              "Condition": { "Bool": { "aws:SecureTransport": "false", "aws:PrincipalIsAWSService": "false" } }
+            },
+            {
+              "Sid": "DenyForeignDataPrincipals", "Effect": "Deny", "Principal": "*",
+              "Action": ["s3:PutObject", "s3:GetObject", "s3:GetObjectVersion", "s3:ListBucket", "s3:ListBucketVersions", "s3:DeleteObject", "s3:DeleteObjectVersion", "s3:PutObjectRetention", "s3:PutObjectLegalHold", "s3:BypassGovernanceRetention"],
+              "Resource": [{ "Fn::GetAtt": ["BackupBucket", "Arn"] }, { "Fn::Sub": "${BackupBucket.Arn}/*" }],
+              "Condition": { "ArnNotEquals": { "aws:PrincipalArn": [{ "Ref": "BackupWriterRoleArn" }, { "Ref": "RecoveryRoleArn" }] } }
+            },
+            {
+              "Sid": "WriterPutArchives", "Effect": "Allow", "Principal": { "AWS": { "Ref": "BackupWriterRoleArn" } },
+              "Action": ["s3:PutObject"], "Resource": { "Fn::Sub": "${BackupBucket.Arn}/archives/*" }
+            },
+            {
+              "Sid": "RecoveryReadArchives", "Effect": "Allow", "Principal": { "AWS": { "Ref": "RecoveryRoleArn" } },
+              "Action": ["s3:GetObject", "s3:GetObjectVersion"], "Resource": { "Fn::Sub": "${BackupBucket.Arn}/archives/*" }
+            },
+            {
+              "Sid": "RecoveryListArchives", "Effect": "Allow", "Principal": { "AWS": { "Ref": "RecoveryRoleArn" } },
+              "Action": ["s3:ListBucket", "s3:ListBucketVersions"], "Resource": { "Fn::GetAtt": ["BackupBucket", "Arn"] },
+              "Condition": { "StringLike": { "s3:prefix": ["archives/", "archives/*"] } }
+            },
+            {
+              "Sid": "DenyWriterRead", "Effect": "Deny", "Principal": { "AWS": { "Ref": "BackupWriterRoleArn" } },
+              "Action": ["s3:GetObject", "s3:GetObjectVersion", "s3:ListBucket", "s3:ListBucketVersions"],
+              "Resource": [{ "Fn::GetAtt": ["BackupBucket", "Arn"] }, { "Fn::Sub": "${BackupBucket.Arn}/*" }]
+            },
+            {
+              "Sid": "DenyRecoveryWrite", "Effect": "Deny", "Principal": { "AWS": { "Ref": "RecoveryRoleArn" } },
+              "Action": ["s3:PutObject"], "Resource": { "Fn::Sub": "${BackupBucket.Arn}/*" }
+            },
+            {
+              "Sid": "DenyOperatorDeletionAndRetentionChanges", "Effect": "Deny",
+              "Principal": { "AWS": [{ "Ref": "BackupWriterRoleArn" }, { "Ref": "RecoveryRoleArn" }] },
+              "Action": ["s3:DeleteObject", "s3:DeleteObjectVersion", "s3:PutObjectRetention", "s3:PutObjectLegalHold", "s3:BypassGovernanceRetention"],
+              "Resource": { "Fn::Sub": "${BackupBucket.Arn}/*" }
+            },
+            {
+              "Sid": "DenyOperatorBucketManagement", "Effect": "Deny",
+              "Principal": { "AWS": [{ "Ref": "BackupWriterRoleArn" }, { "Ref": "RecoveryRoleArn" }] },
+              "Action": ["s3:PutBucket*", "s3:DeleteBucket*", "s3:PutEncryptionConfiguration"],
+              "Resource": { "Fn::GetAtt": ["BackupBucket", "Arn"] }
+            },
+            {
+              "Sid": "DenyOperatorDataOutsideArchivePrefix", "Effect": "Deny",
+              "Principal": { "AWS": [{ "Ref": "BackupWriterRoleArn" }, { "Ref": "RecoveryRoleArn" }] },
+              "Action": ["s3:PutObject", "s3:GetObject", "s3:GetObjectVersion"],
+              "NotResource": { "Fn::Sub": "${BackupBucket.Arn}/archives/*" }
+            },
+            {
+              "Sid": "DenyOperatorListingOutsideArchivePrefix", "Effect": "Deny",
+              "Principal": { "AWS": [{ "Ref": "BackupWriterRoleArn" }, { "Ref": "RecoveryRoleArn" }] },
+              "Action": ["s3:ListBucket", "s3:ListBucketVersions"], "Resource": { "Fn::GetAtt": ["BackupBucket", "Arn"] },
+              "Condition": { "StringNotLike": { "s3:prefix": ["archives/", "archives/*"] } }
+            },
+            {
+              "Sid": "DenyWrongEncryption", "Effect": "Deny", "Principal": "*", "Action": "s3:PutObject",
+              "Resource": { "Fn::Sub": "${BackupBucket.Arn}/*" },
+              "Condition": { "StringNotEquals": { "s3:x-amz-server-side-encryption": "aws:kms" } }
+            },
+            {
+              "Sid": "DenyWrongStorageKey", "Effect": "Deny", "Principal": "*", "Action": "s3:PutObject",
+              "Resource": { "Fn::Sub": "${BackupBucket.Arn}/*" },
+              "Condition": { "StringNotEquals": { "s3:x-amz-server-side-encryption-aws-kms-key-id": { "Fn::GetAtt": ["BackupStorageKey", "Arn"] } } }
+            },
+            {
+              "Sid": "DenyRetentionDateOverrideOnUpload", "Effect": "Deny", "Principal": "*", "Action": "s3:PutObject",
+              "Resource": { "Fn::Sub": "${BackupBucket.Arn}/*" },
+              "Condition": { "Null": { "s3:object-lock-retain-until-date": "false" } }
+            },
+            {
+              "Sid": "DenyRetentionModeOverrideOnUpload", "Effect": "Deny", "Principal": "*", "Action": "s3:PutObject",
+              "Resource": { "Fn::Sub": "${BackupBucket.Arn}/*" },
+              "Condition": { "Null": { "s3:object-lock-mode": "false" } }
+            },
+            {
+              "Sid": "DenyLegalHoldOverrideOnUpload", "Effect": "Deny", "Principal": "*", "Action": "s3:PutObject",
+              "Resource": { "Fn::Sub": "${BackupBucket.Arn}/*" },
+              "Condition": { "Null": { "s3:object-lock-legal-hold": "false" } }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "BackupBucketName": { "Value": { "Ref": "BackupBucket" } },
+    "BackupStorageKeyArn": { "Value": { "Fn::GetAtt": ["BackupStorageKey", "Arn"] } },
+    "ArchivePrefix": { "Value": "archives/" }
+  }
+}

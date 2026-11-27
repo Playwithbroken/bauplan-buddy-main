@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React from "react";
 import { LayoutWithSidebar } from "@/components/LayoutWithSidebar";
 import {
   Card,
@@ -32,7 +32,6 @@ import {
 import PermissionManagement from "@/components/admin/PermissionManagement";
 import { useAuth } from "@/contexts/AuthContext";
 import { PermissionGate } from "@/components/PermissionGate";
-import { ErrorHandlingService } from "@/services/errorHandlingService";
 import { Input } from "@/components/ui/input";
 import {
   MultiWindowDialog,
@@ -53,42 +52,38 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { supabase } from "@/services/supabaseClient";
+import { useAdminPageState } from "@/components/admin/useAdminPageState";
+import { useTenantManagementState } from "@/components/admin/useTenantManagementState";
+import {
+  useUserManagementState,
+  type AdminUserRecord,
+} from "@/components/admin/useUserManagementState";
+import { PageHeaderCard, PageKpiGrid } from "@/components/ui/page-patterns";
+
+interface AdminErrorEntry {
+  id: string;
+  errorType: string;
+  message: string;
+  timestamp: string;
+  severity?: string;
+}
+
+interface AdminLogEntry {
+  id: string;
+  level: number;
+  message: string;
+  timestamp: string;
+}
 
 const Admin = () => {
   const { user, hasRole } = useAuth();
-  const [systemStats] = useState({
-    totalUsers: 12,
-    activeProjects: 45,
-    systemErrors: 3,
-    lastBackup: "2024-01-15T10:30:00Z",
-    storageUsed: 85.6,
-    systemUptime: "99.8%",
-  });
-
-  const recentLogs = ErrorHandlingService.getLogs({ limit: 10 });
-  const recentErrors = ErrorHandlingService.getErrorReports({
-    resolved: false,
-    limit: 5,
-  });
-
-  const handleExportLogs = () => {
-    const logs = ErrorHandlingService.exportLogs("csv");
-    const blob = new Blob([logs], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `bauplan-buddy-logs-${
-      new Date().toISOString().split("T")[0]
-    }.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleClearOldLogs = () => {
-    ErrorHandlingService.clearOldLogs(30);
-    alert("Alte Logs wurden erfolgreich gelöscht.");
-  };
+  const {
+    systemStats,
+    recentLogs,
+    recentErrors,
+    handleExportLogs,
+    handleClearOldLogs,
+  } = useAdminPageState();
 
   if (!hasRole("admin")) {
     return (
@@ -114,19 +109,19 @@ const Admin = () => {
         { label: "Admin" },
       ]}
     >
-      <div className="container mx-auto py-6 space-y-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <p className="text-muted-foreground">
-              System-Administration und Benutzerverwaltung
-            </p>
-          </div>
-          <Badge variant="outline" className="text-sm">
-            Admin: {user?.name}
-          </Badge>
-        </div>
+      <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+        <PageHeaderCard
+          eyebrow="Operations"
+          title="Admin"
+          description="System-Administration, Benutzerverwaltung und Betriebsstatus in einer gemeinsamen Uebersicht."
+          actions={
+            <Badge variant="outline" className="text-sm self-start lg:self-auto">
+              Admin: {user?.name}
+            </Badge>
+          }
+        />
 
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <PageKpiGrid>
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">Benutzer</CardTitle>
@@ -188,7 +183,7 @@ const Admin = () => {
               <div className="text-xs text-muted-foreground">Verfügbarkeit</div>
             </CardContent>
           </Card>
-        </div>
+        </PageKpiGrid>
 
         {recentErrors.length > 0 && (
           <Card className="border-red-200 bg-red-50">
@@ -200,7 +195,7 @@ const Admin = () => {
             </CardHeader>
             <CardContent>
               <div className="space-y-2">
-                {recentErrors.slice(0, 3).map((error: any) => (
+                {recentErrors.slice(0, 3).map((error: AdminErrorEntry) => (
                   <div key={error.id} className="text-sm text-red-700">
                     <span className="font-medium">{error.errorType}:</span>{" "}
                     {error.message}
@@ -215,7 +210,7 @@ const Admin = () => {
         )}
 
         <Tabs defaultValue="permissions" className="space-y-4">
-          <TabsList>
+          <TabsList className="grid h-auto w-full grid-cols-2 gap-2 rounded-lg bg-muted/50 p-2 md:grid-cols-3 xl:grid-cols-5">
             <TabsTrigger value="permissions">Berechtigungen</TabsTrigger>
             <TabsTrigger value="users">Benutzerverwaltung</TabsTrigger>
             <TabsTrigger value="tenants">Tenants (SaaS)</TabsTrigger>
@@ -267,51 +262,15 @@ const Admin = () => {
 };
 
 function UserManagementSection() {
-  const [editUser, setEditUser] = useState<{
-    id: string;
-    name: string;
-    email: string;
-    role: string;
-  } | null>(null);
-  const [open, setOpen] = useState(false);
-  const [users, setUsers] = useState<
-    Array<{ id: string; name: string; email: string; role: string }>
-  >([
-    {
-      id: "u-1001",
-      name: "Admin User",
-      email: "admin@bauplan.local",
-      role: "admin",
-    },
-    {
-      id: "u-1002",
-      name: "Projektleiterin",
-      email: "project@bauplan.local",
-      role: "project",
-    },
-    {
-      id: "u-1003",
-      name: "Einkauf",
-      email: "procurement@bauplan.local",
-      role: "procurement",
-    },
-  ]);
-
-  const startEdit = (user: {
-    id: string;
-    name: string;
-    email: string;
-    role: string;
-  }) => {
-    setEditUser(user);
-    setOpen(true);
-  };
-
-  const handleSave = () => {
-    if (!editUser) return;
-    setUsers((prev) => prev.map((u) => (u.id === editUser.id ? editUser : u)));
-    setOpen(false);
-  };
+  const {
+    editUser,
+    open,
+    users,
+    setOpen,
+    startEdit,
+    handleSave,
+    updateEditUser,
+  } = useUserManagementState();
 
   return (
     <>
@@ -324,22 +283,22 @@ function UserManagementSection() {
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {users.map((u) => (
-              <Card key={u.id} className="p-3">
+            {users.map((user: AdminUserRecord) => (
+              <Card key={user.id} className="p-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="space-y-1">
-                    <div className="text-sm font-semibold">{u.name}</div>
+                    <div className="text-sm font-semibold">{user.name}</div>
                     <div className="text-xs text-muted-foreground">
-                      {u.email}
+                      {user.email}
                     </div>
                     <Badge variant="secondary" className="text-xs uppercase">
-                      {u.role}
+                      {user.role}
                     </Badge>
                   </div>
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => startEdit(u)}
+                    onClick={() => startEdit(user)}
                   >
                     <Edit3 className="h-3 w-3 mr-1" />
                     Bearbeiten
@@ -379,7 +338,7 @@ function UserManagementSection() {
                 <Input
                   value={editUser.name}
                   onChange={(e) =>
-                    setEditUser({ ...editUser, name: e.target.value })
+                    updateEditUser({ name: e.target.value })
                   }
                 />
               </div>
@@ -388,7 +347,7 @@ function UserManagementSection() {
                 <Input
                   value={editUser.email}
                   onChange={(e) =>
-                    setEditUser({ ...editUser, email: e.target.value })
+                    updateEditUser({ email: e.target.value })
                   }
                 />
               </div>
@@ -398,7 +357,7 @@ function UserManagementSection() {
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={editUser.role}
                   onChange={(e) =>
-                    setEditUser({ ...editUser, role: e.target.value })
+                    updateEditUser({ role: e.target.value })
                   }
                 >
                   <option value="admin">Admin</option>
@@ -477,8 +436,8 @@ function SystemManagementSection({
 }
 
 interface LogsSectionProps {
-  logs: any[];
-  errors: any[];
+  logs: AdminLogEntry[];
+  errors: AdminErrorEntry[];
   onExportLogs: () => void;
   onClearLogs: () => void;
 }
@@ -517,7 +476,7 @@ function LogsSection({
                   Aktuelle Fehler
                 </h4>
                 <div className="space-y-2">
-                  {errors.slice(0, 5).map((error: any) => (
+                  {errors.slice(0, 5).map((error: AdminErrorEntry) => (
                     <div
                       key={error.id}
                       className="p-3 bg-red-50 border border-red-200 rounded-lg"
@@ -547,7 +506,7 @@ function LogsSection({
             <div className="space-y-2">
               <h4 className="text-sm font-semibold">Aktivitäts-Log</h4>
               <div className="border rounded-md divide-y max-h-[300px] overflow-auto">
-                {logs.map((log: any) => (
+                {logs.map((log: AdminLogEntry) => (
                   <div
                     key={log.id}
                     className="flex items-center justify-between p-2 text-xs hover:bg-muted/50 transition-colors"
@@ -580,150 +539,20 @@ function LogsSection({
   );
 }
 
-interface TenantStats {
-  id: string;
-  companyName: string;
-  subscriptionPlan: "free" | "professional" | "enterprise";
-  subscriptionStatus: "active" | "canceled" | "suspended";
-  subscriptionExpiresAt: string | null;
-  userCount: number;
-  projectCount: number;
-  storageUsedMb: number;
-  maxStorageMb: number;
-  createdAt: string;
-  lastActivity: string;
-  mrr: number;
-}
-
 function TenantManagementSection() {
-  const [tenants, setTenants] = useState<TenantStats[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [filterPlan, setFilterPlan] = useState<string>("all");
-  const [filterStatus, setFilterStatus] = useState<string>("all");
-
-  const [stats, setStats] = useState({
-    totalTenants: 0,
-    activeTenants: 0,
-    totalMRR: 0,
-    totalUsers: 0,
-  });
-
-  useEffect(() => {
-    loadTenants();
-  }, []);
-
-  const loadTenants = async () => {
-    setLoading(true);
-    try {
-      const client = supabase.getClient();
-
-      const { data: tenantsData, error: tenantsError } = await client
-        .from("tenants")
-        .select("*")
-        .is("deleted_at", null)
-        .order("created_at", { ascending: false });
-
-      if (tenantsError) throw tenantsError;
-
-      const { data: userCounts } = await client
-        .from("users")
-        .select("tenant_id")
-        .eq("is_active", true);
-
-      const { data: projectCounts } = await client
-        .from("projects")
-        .select("tenant_id")
-        .is("deleted_at", null);
-
-      const tenantStats: TenantStats[] = (tenantsData || []).map(
-        (tenant: any) => {
-          const userCount = (userCounts || []).filter(
-            (u: any) => u.tenant_id === tenant.id
-          ).length;
-          const projectCount = (projectCounts || []).filter(
-            (p: any) => p.tenant_id === tenant.id
-          ).length;
-
-          const mrr =
-            tenant.subscription_plan === "professional"
-              ? 29.99
-              : tenant.subscription_plan === "enterprise"
-              ? 99.99
-              : 0;
-
-          return {
-            id: tenant.id,
-            companyName: tenant.company_name,
-            subscriptionPlan: tenant.subscription_plan,
-            subscriptionStatus: tenant.subscription_status,
-            subscriptionExpiresAt: tenant.subscription_expires_at,
-            userCount,
-            projectCount,
-            storageUsedMb: 0,
-            maxStorageMb: tenant.max_storage_mb,
-            createdAt: tenant.created_at,
-            lastActivity: tenant.updated_at,
-            mrr,
-          };
-        }
-      );
-
-      setTenants(tenantStats);
-      setStats({
-        totalTenants: tenantStats.length,
-        activeTenants: tenantStats.filter(
-          (t) => t.subscriptionStatus === "active"
-        ).length,
-        totalMRR: tenantStats
-          .filter((t) => t.subscriptionStatus === "active")
-          .reduce((sum, t) => sum + t.mrr, 0),
-        totalUsers: (userCounts || []).length,
-      });
-    } catch (error) {
-      console.error("Failed to load tenants:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSuspendTenant = async (tenantId: string) => {
-    if (!confirm("Diesen Tenant wirklich suspendieren?")) return;
-    try {
-      const client = supabase.getClient();
-      await client
-        .from("tenants")
-        .update({ subscription_status: "suspended" })
-        .eq("id", tenantId);
-      loadTenants();
-    } catch (error) {
-      console.error("Failed to suspend tenant:", error);
-    }
-  };
-
-  const handleActivateTenant = async (tenantId: string) => {
-    try {
-      const client = supabase.getClient();
-      await client
-        .from("tenants")
-        .update({ subscription_status: "active" })
-        .eq("id", tenantId);
-      loadTenants();
-    } catch (error) {
-      console.error("Failed to activate tenant:", error);
-    }
-  };
-
-  const filteredTenants = tenants.filter((t) => {
-    const matchesSearch = t.companyName
-      ?.toLowerCase()
-      .includes(searchTerm.toLowerCase());
-    const matchesPlan =
-      filterPlan === "all" || t.subscriptionPlan === filterPlan;
-    const matchesStatus =
-      filterStatus === "all" || t.subscriptionStatus === filterStatus;
-    return matchesSearch && matchesPlan && matchesStatus;
-  });
+  const {
+    loading,
+    searchTerm,
+    setSearchTerm,
+    filterPlan,
+    setFilterPlan,
+    filterStatus,
+    setFilterStatus,
+    stats,
+    filteredTenants,
+    handleSuspendTenant,
+    handleActivateTenant,
+  } = useTenantManagementState();
 
   if (loading)
     return (
@@ -785,6 +614,16 @@ function TenantManagementSection() {
                 <option value="free">Free</option>
                 <option value="professional">Professional</option>
                 <option value="enterprise">Enterprise</option>
+              </select>
+              <select
+                className="rounded-md border border-input bg-background px-3 py-1 text-sm"
+                value={filterStatus}
+                onChange={(e) => setFilterStatus(e.target.value)}
+              >
+                <option value="all">Alle Status</option>
+                <option value="active">Aktiv</option>
+                <option value="suspended">Suspendiert</option>
+                <option value="canceled">Gekündigt</option>
               </select>
             </div>
           </div>

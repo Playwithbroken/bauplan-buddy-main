@@ -68,38 +68,13 @@ import {
 import RecurrenceOptions from "@/components/RecurrenceOptions";
 import { emailService } from "@/services/emailService";
 import { EmailRecipient, EmailValidationResult } from "@/types/email";
+import type { AppointmentFormData } from "@/types/appointment";
 import { DraftService } from "@/services/draftService";
 import { getEnvVar } from "@/utils/env";
 
 const USE_API_CONFLICTS = getEnvVar("VITE_USE_API", "false") === "true";
 
-export interface AppointmentFormData {
-  title: string;
-  description: string;
-  type: string;
-  date: string;
-  startTime: string;
-  endTime: string;
-  location: string;
-  projectId: string;
-  attendees: string[];
-  teamMembers: string[];
-  equipment: string[];
-  priority: string;
-  customerNotification: boolean;
-  reminderTime: string;
-  // Recurrence support
-  recurrencePattern?: RecurrencePattern;
-  isRecurring?: boolean;
-  // Email notification settings
-  emailNotifications: {
-    enabled: boolean;
-    sendInvitations: boolean;
-    sendReminders: boolean;
-    recipients: EmailRecipient[];
-    customMessage?: string;
-  };
-}
+export type { AppointmentFormData } from "@/types/appointment";
 
 interface Project {
   id: string;
@@ -831,6 +806,7 @@ const AppointmentDialog = ({
         }
         width="max-w-4xl"
         modal={false}
+        autosave={false}
         onClose={onClose}
         footer={
           <div className="flex justify-end gap-2">
@@ -855,7 +831,7 @@ const AppointmentDialog = ({
       >
         <div className="space-y-6">
           {/* Main Appointment Details */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 dialog-md:grid-cols-2 gap-6">
             <div className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="title">Titel</Label>
@@ -1025,7 +1001,7 @@ const AppointmentDialog = ({
           <Separator />
 
           {/* Resources & Team */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 dialog-md:grid-cols-2 gap-6">
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <Label className="flex items-center gap-2">
@@ -1083,7 +1059,7 @@ const AppointmentDialog = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 dialog-md:grid-cols-2 gap-6">
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <Label className="flex items-center gap-2">Teilnehmer</Label>
@@ -1189,13 +1165,10 @@ const AppointmentDialog = ({
           {/* Recurrence Options */}
           <div className="col-span-full">
             <RecurrenceOptions
-              enabled={formData.isRecurring || false}
               pattern={formData.recurrencePattern!}
-              onEnabledChange={(enabled) =>
-                setFormData((prev) => ({ ...prev, isRecurring: enabled }))
-              }
+              startDate={formData.date}
               onPatternChange={(pattern) =>
-                setFormData((prev) => ({ ...prev, recurrencePattern: pattern }))
+                setFormData((prev) => ({ ...prev, recurrencePattern: pattern, isRecurring: pattern.type !== "none" }))
               }
             />
           </div>
@@ -1214,8 +1187,8 @@ const AppointmentDialog = ({
             </div>
 
             {formData.emailNotifications.enabled && (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 animate-in fade-in slide-in-from-top-2 duration-300">
-                <div className="md:col-span-2 space-y-4">
+              <div className="grid grid-cols-1 dialog-md:grid-cols-3 gap-6 animate-in fade-in slide-in-from-top-2 duration-300">
+                <div className="dialog-md:col-span-2 space-y-4">
                   <div className="space-y-2">
                     <Label>Empfänger hinzufügen (E-Mail)</Label>
                     <div className="flex gap-2">
@@ -1381,9 +1354,8 @@ const AppointmentDialog = ({
           {showConflicts && (
             <div className="col-span-full animate-in slide-in-from-bottom-2 duration-300">
               <ConflictVisualization
-                conflicts={conflictAnalysis.conflicts}
-                warnings={conflictAnalysis.warnings}
-                onAnalyzeAlternatives={() => setShowAlternatives(true)}
+                analysis={conflictAnalysis}
+                onSuggestAlternatives={() => setShowAlternatives(true)}
               />
             </div>
           )}
@@ -1408,7 +1380,7 @@ const AppointmentDialog = ({
                 </div>
               </CardHeader>
               <CardContent className="pb-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 dialog-sm:grid-cols-2 dialog-md:grid-cols-3 gap-3">
                   {alternativeTimeSlots.length === 0 ? (
                     <div className="col-span-full py-4 text-center text-sm text-gray-500 italic">
                       Suche nach Alternativen...

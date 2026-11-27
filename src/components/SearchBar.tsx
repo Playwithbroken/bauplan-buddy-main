@@ -1,12 +1,29 @@
 ﻿import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Search, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import SearchService, { SearchResult } from '@/services/searchService';
+import SearchService, { SearchResultItem as SearchResult } from '@/services/searchService';
 
 interface SearchBarProps {
   className?: string;
   placeholder?: string;
   autoFocus?: boolean;
+}
+
+const BETA_ROUTE_PREFIXES = [
+  '/dashboard',
+  '/projects',
+  '/customers',
+  '/quotes',
+  '/invoices',
+  '/calendar',
+  '/documents',
+  '/settings',
+];
+
+function isBetaRoute(url: string): boolean {
+  return BETA_ROUTE_PREFIXES.some(
+    (route) => url === route || url.startsWith(`${route}?`) || url.startsWith(`${route}/`)
+  );
 }
 
 export const SearchBar: React.FC<SearchBarProps> = ({ 
@@ -23,7 +40,9 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   const resultsRef = useRef<HTMLDivElement>(null);
 
   const handleResultClick = useCallback((result: SearchResult) => {
-    navigate(result.url);
+    if (result.url) {
+      navigate(result.url);
+    }
     setIsOpen(false);
     setQuery('');
     setSelectedIndex(-1);
@@ -32,7 +51,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   // Handle search input changes
   useEffect(() => {
     if (query.trim()) {
-      const searchResults = SearchService.search(query);
+      const searchResults = SearchService.search(query).filter((result) => isBetaRoute(result.url));
       setResults(searchResults.slice(0, 8)); // Limit to 8 results
       setIsOpen(true);
       setSelectedIndex(-1);
@@ -142,7 +161,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
                     {result.title}
                   </p>
                   <p className="text-sm text-gray-500 dark:text-gray-400 truncate">
-                    {result.description}
+                    {result.subtitle}
                   </p>
                 </div>
               </div>

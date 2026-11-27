@@ -25,6 +25,8 @@ import DocumentNumberingService from '../../services/documentNumberingService';
 import OrderConfirmationStatusService, { OrderConfirmationStatus } from '../../services/orderConfirmationStatusService';
 import { OrderConfirmationStatusManager } from '../status/OrderConfirmationStatusManager';
 import { useToast } from '../../hooks/use-toast';
+import { getEnvVar } from '@/utils/env';
+import { CustomerOrderConfirmationDialog } from '@/components/order-confirmation/CustomerOrderConfirmationDialog';
 
 interface OrderConfirmationPosition {
   id: string;
@@ -88,6 +90,16 @@ interface OrderConfirmationDialogProps {
 }
 
 export function OrderConfirmationDialog({
+  open,
+  onOpenChange,
+  quoteData,
+  onOrderConfirmationCreated
+}: OrderConfirmationDialogProps) {
+  if (getEnvVar('VITE_USE_API', 'false') === 'true') return <CustomerOrderConfirmationDialog open={open} quoteId={quoteData?.id} onClose={() => onOpenChange(false)} />;
+  return <LegacyOrderConfirmationDialog open={open} onOpenChange={onOpenChange} quoteData={quoteData} onOrderConfirmationCreated={onOrderConfirmationCreated} />;
+}
+
+function LegacyOrderConfirmationDialog({
   open,
   onOpenChange,
   quoteData,
@@ -285,7 +297,7 @@ export function OrderConfirmationDialog({
           defaultFullscreen
           showFullscreenToggle
           headerActions={
-            <TabsList className="grid w-full grid-cols-4">
+            <TabsList className="grid h-auto w-full grid-cols-2 dialog-md:grid-cols-4 [&>button]:whitespace-normal">
               <TabsTrigger value="details">Details</TabsTrigger>
               <TabsTrigger value="positions">Positionen</TabsTrigger>
               <TabsTrigger value="status">Status</TabsTrigger>
@@ -315,7 +327,7 @@ export function OrderConfirmationDialog({
           <div className="flex-1 overflow-auto">
             <TabsContent value="details" className="space-y-6 mt-4">
               {/* Order Details and Customer Details sections */}
-              <div className="grid grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 gap-6 dialog-sm:grid-cols-2">
                 <Card>
                   <CardHeader>
                     <CardTitle>Auftragsdetails</CardTitle>
@@ -325,7 +337,7 @@ export function OrderConfirmationDialog({
                       <Label htmlFor="number">Auftragsbestätigungsnummer</Label>
                       <Input id="number" value={orderData.number || ''} readOnly className="bg-gray-50 dark:bg-gray-800" />
                     </div>
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 gap-4 dialog-sm:grid-cols-2">
                       <div className="space-y-2">
                         <Label htmlFor="date">Datum</Label>
                         <Input id="date" type="date" value={orderData.date || ''} onChange={(e) => setOrderData(prev => ({ ...prev, date: e.target.value }))} />
@@ -373,7 +385,7 @@ export function OrderConfirmationDialog({
                 </Card>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 dialog-md:grid-cols-2 gap-6">
                 <Card>
                   <CardHeader>
                     <CardTitle>Zahlungsbedingungen</CardTitle>
@@ -403,8 +415,8 @@ export function OrderConfirmationDialog({
                     <div className="space-y-4">
                       {orderData.positions.map((position, index) => (
                         <div key={position.id} className="border rounded-lg p-4">
-                          <div className="grid grid-cols-1 md:grid-cols-6 gap-4">
-                            <div className="md:col-span-2">
+                          <div className="grid grid-cols-1 dialog-md:grid-cols-6 gap-4">
+                            <div className="dialog-md:col-span-2">
                               <Label className="text-sm">Beschreibung</Label>
                               <div className="font-medium">{position.description}</div>
                             </div>

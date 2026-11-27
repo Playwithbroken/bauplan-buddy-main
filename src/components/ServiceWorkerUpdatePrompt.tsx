@@ -1,11 +1,18 @@
-import React, { useEffect, useState } from "react";
+import React, { lazy, Suspense, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { AlertCircle } from "lucide-react";
 import { offlineSync } from "@/services/offlineSyncService";
 import { isDevelopment } from "@/utils/env";
 
+const UpdateRestartGuardDialog = lazy(() =>
+  import("@/components/UpdateRestartGuardDialog").then((m) => ({
+    default: m.UpdateRestartGuardDialog,
+  })),
+);
+
 const ServiceWorkerUpdatePrompt: React.FC = () => {
   const [visible, setVisible] = useState(false);
+  const [guardOpen, setGuardOpen] = useState(false);
 
   useEffect(() => {
     // Subscribe to update notifications
@@ -39,7 +46,7 @@ const ServiceWorkerUpdatePrompt: React.FC = () => {
           Eine neue Version ist verfügbar.
         </span>
         <div className="flex gap-2">
-          <Button size="sm" onClick={() => offlineSync.applyUpdate()}>
+          <Button size="sm" onClick={() => setGuardOpen(true)}>
             Aktualisieren
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setVisible(false)}>
@@ -47,6 +54,19 @@ const ServiceWorkerUpdatePrompt: React.FC = () => {
           </Button>
         </div>
       </div>
+      {guardOpen ? (
+        <Suspense fallback={null}>
+          <UpdateRestartGuardDialog
+            open={guardOpen}
+            onOpenChange={setGuardOpen}
+            targetLabel="Web-App aktualisieren"
+            onConfirmRestart={() => {
+              setGuardOpen(false);
+              offlineSync.applyUpdate();
+            }}
+          />
+        </Suspense>
+      ) : null}
     </div>
   );
 };

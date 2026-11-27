@@ -1,10 +1,8 @@
 import React, { useState } from "react";
 import {
   Dialog,
-  DraggableDialogContent as DialogContent,
-  DialogHeader,
-  DialogTitle,
 } from "@/components/ui/DraggableDialog";
+import { DialogFrame } from "@/components/ui/dialog-frame";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
@@ -66,11 +64,13 @@ export function DataImportWizard({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>Daten importieren</DialogTitle>
-        </DialogHeader>
-
+      <DialogFrame
+        title="Daten importieren"
+        width="max-w-3xl"
+        minWidth={720}
+        minHeight={560}
+        onClose={() => onOpenChange(false)}
+      >
         <div className="space-y-6">
           {/* Progress */}
           <div className="space-y-2">
@@ -212,7 +212,7 @@ export function DataImportWizard({
             )}
           </div>
         </div>
-      </DialogContent>
+      </DialogFrame>
     </Dialog>
   );
 }

@@ -1,5 +1,10 @@
 ﻿# Workflow API Specifications (Draft)
 
+> **Historischer API-Entwurf.** Endpunkte, Payloads und Berechtigungen sind
+> urspruengliche Vorschlaege, kein verifizierter Vertrag der heutigen Dienste.
+> Aktuelle Fachvertraege stehen in der [Dokumentationsuebersicht](README.md);
+> implementierte Routen und Service-Pruefungen sind im [Backend](../backend/README.md) zugeordnet.
+
 The following OpenAPI fragments describe the core endpoints required for end-to-end order processing.
 
 ## Quote Service

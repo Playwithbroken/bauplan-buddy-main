@@ -1,5 +1,4 @@
-import React, { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import React from 'react';
 import {
   CreditCard,
   Check,
@@ -29,203 +28,22 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { useToast } from '@/hooks/use-toast';
-import { stripeService } from '@/services/stripeService';
-import { supabase } from '@/lib/supabase';
-
-interface PaymentRecord {
-  id: string;
-  amount_cents: number;
-  currency: string;
-  status: string;
-  created_at: string;
-  invoice_url?: string;
-  description?: string;
-}
-
-interface SubscriptionInfo {
-  plan: 'free' | 'professional' | 'enterprise';
-  status: 'active' | 'trialing' | 'past_due' | 'canceled' | 'suspended';
-  expiresAt: string | null;
-  trialEndsAt: string | null;
-}
-
-const PLAN_DETAILS = {
-  free: {
-    name: 'Starter',
-    price: '0€',
-    icon: Building2,
-    color: 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200',
-    features: ['1 Benutzer', '10 Projekte', '100 MB Speicher', 'Email Support'],
-  },
-  professional: {
-    name: 'Professional',
-    price: '29,99€',
-    icon: Sparkles,
-    color: 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
-    features: ['10 Benutzer', '100 Projekte', '1 GB Speicher', 'Priority Support', 'Custom Branding'],
-  },
-  enterprise: {
-    name: 'Enterprise',
-    price: '99,99€',
-    icon: Crown,
-    color: 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200',
-    features: ['Unlimited Benutzer', 'Unlimited Projekte', '10 GB Speicher', '24/7 Support', 'SLA 99.9%'],
-  },
-};
+import { useBillingSettingsState } from '@/components/billing/useBillingSettingsState';
 
 export default function BillingSettings() {
-  const [searchParams] = useSearchParams();
-  const { toast } = useToast();
-  
-  const [loading, setLoading] = useState(true);
-  const [actionLoading, setActionLoading] = useState<string | null>(null);
-  const [tenantId, setTenantId] = useState<string | null>(null);
-  const [subscription, setSubscription] = useState<SubscriptionInfo>({
-    plan: 'free',
-    status: 'active',
-    expiresAt: null,
-    trialEndsAt: null,
-  });
-  const [payments, setPayments] = useState<PaymentRecord[]>([]);
-  const [showCancelDialog, setShowCancelDialog] = useState(false);
-
-  // Check for success/cancel from Stripe redirect
-  useEffect(() => {
-    if (searchParams.get('success') === 'true') {
-      toast({
-        title: 'Zahlung erfolgreich!',
-        description: 'Ihr Abo wurde erfolgreich aktiviert.',
-      });
-    } else if (searchParams.get('canceled') === 'true') {
-      toast({
-        title: 'Zahlung abgebrochen',
-        description: 'Sie können jederzeit erneut ein Abo abschließen.',
-        variant: 'destructive',
-      });
-    }
-  }, [searchParams, toast]);
-
-  // Load subscription and payment data
-  useEffect(() => {
-    async function loadData() {
-      try {
-        setLoading(true);
-        
-        // Get current user's tenant
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return;
-
-        // Get tenant info from tenant_users
-        const { data: tenantUser } = await supabase
-          .from('tenant_users')
-          .select('tenant_id')
-          .eq('user_id', user.id)
-          .single();
-
-        if (tenantUser?.tenant_id) {
-          setTenantId(tenantUser.tenant_id);
-
-          // Get subscription status
-          const subscriptionData = await stripeService.getSubscriptionStatus(tenantUser.tenant_id);
-          if (subscriptionData) {
-            setSubscription({
-              plan: subscriptionData.plan as SubscriptionInfo['plan'],
-              status: subscriptionData.status as SubscriptionInfo['status'],
-              expiresAt: subscriptionData.expiresAt,
-              trialEndsAt: subscriptionData.trialEndsAt,
-            });
-          }
-
-          // Get payment history
-          const paymentData = await stripeService.getPaymentHistory(tenantUser.tenant_id);
-          setPayments(paymentData);
-        }
-      } catch (error) {
-        console.error('Error loading billing data:', error);
-        toast({
-          title: 'Fehler',
-          description: 'Abrechnungsdaten konnten nicht geladen werden.',
-          variant: 'destructive',
-        });
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    loadData();
-  }, [toast]);
-
-  const handleUpgrade = async (plan: 'professional' | 'enterprise') => {
-    if (!tenantId) {
-      toast({
-        title: 'Fehler',
-        description: 'Tenant nicht gefunden.',
-        variant: 'destructive',
-      });
-      return;
-    }
-
-    setActionLoading(`upgrade-${plan}`);
-    try {
-      await stripeService.redirectToCheckout({ tenantId, plan });
-    } catch (error) {
-      console.error('Upgrade error:', error);
-      toast({
-        title: 'Fehler',
-        description: 'Upgrade konnte nicht gestartet werden.',
-        variant: 'destructive',
-      });
-    } finally {
-      setActionLoading(null);
-    }
-  };
-
-  const handleManageBilling = async () => {
-    if (!tenantId) return;
-
-    setActionLoading('portal');
-    try {
-      await stripeService.openCustomerPortal(tenantId);
-    } catch (error) {
-      console.error('Portal error:', error);
-      toast({
-        title: 'Fehler',
-        description: 'Billing Portal konnte nicht geöffnet werden.',
-        variant: 'destructive',
-      });
-    } finally {
-      setActionLoading(null);
-    }
-  };
-
-  const handleCancelSubscription = async () => {
-    if (!tenantId) return;
-
-    setActionLoading('cancel');
-    try {
-      const result = await stripeService.cancelSubscription(tenantId);
-      if (result.success) {
-        toast({
-          title: 'Abo gekündigt',
-          description: `Ihr Abo läuft noch bis ${new Date(result.cancelAt!).toLocaleDateString('de-DE')}.`,
-        });
-        setSubscription(prev => ({ ...prev, status: 'canceled' }));
-      } else {
-        throw new Error(result.error);
-      }
-    } catch (error) {
-      console.error('Cancel error:', error);
-      toast({
-        title: 'Fehler',
-        description: 'Kündigung fehlgeschlagen.',
-        variant: 'destructive',
-      });
-    } finally {
-      setActionLoading(null);
-      setShowCancelDialog(false);
-    }
-  };
+  const {
+    loading,
+    actionLoading,
+    subscription,
+    payments,
+    showCancelDialog,
+    setShowCancelDialog,
+    handleUpgrade,
+    handleManageBilling,
+    handleCancelSubscription,
+    currentPlanDetails,
+    planDetails,
+  } = useBillingSettingsState();
 
   const formatCurrency = (cents: number, currency: string) => {
     return new Intl.NumberFormat('de-DE', {
@@ -242,7 +60,6 @@ export default function BillingSettings() {
     });
   };
 
-  const currentPlanDetails = PLAN_DETAILS[subscription.plan];
   const PlanIcon = currentPlanDetails.icon;
 
   if (loading) {
@@ -258,8 +75,8 @@ export default function BillingSettings() {
       {/* Current Plan */}
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div className="space-y-2">
               <CardTitle className="flex items-center gap-2">
                 <PlanIcon className="h-5 w-5" />
                 Aktueller Plan
@@ -275,7 +92,7 @@ export default function BillingSettings() {
         </CardHeader>
         <CardContent className="space-y-6">
           {/* Status Info */}
-          <div className="flex items-center justify-between p-4 bg-muted/50 rounded-lg">
+          <div className="flex flex-col gap-4 rounded-lg bg-muted/50 p-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="space-y-1">
               <p className="text-2xl font-bold">{currentPlanDetails.price}<span className="text-sm font-normal text-muted-foreground">/Monat</span></p>
               {subscription.status === 'trialing' && subscription.trialEndsAt && (
@@ -308,6 +125,7 @@ export default function BillingSettings() {
                 variant="outline" 
                 onClick={handleManageBilling}
                 disabled={actionLoading === 'portal'}
+                className="self-start"
               >
                 {actionLoading === 'portal' ? (
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -345,7 +163,7 @@ export default function BillingSettings() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid gap-4 xl:grid-cols-2">
               {/* Professional Plan */}
               {subscription.plan === 'free' && (
                 <Card className="border-2 hover:border-blue-500 transition-colors">
@@ -361,7 +179,7 @@ export default function BillingSettings() {
                   </CardHeader>
                   <CardContent className="space-y-4">
                     <ul className="space-y-2">
-                      {PLAN_DETAILS.professional.features.map((feature) => (
+                      {planDetails.professional.features.map((feature) => (
                         <li key={feature} className="flex items-center gap-2 text-sm">
                           <Check className="h-4 w-4 text-green-600" />
                           {feature}
@@ -397,7 +215,7 @@ export default function BillingSettings() {
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <ul className="space-y-2">
-                    {PLAN_DETAILS.enterprise.features.map((feature) => (
+                    {planDetails.enterprise.features.map((feature) => (
                       <li key={feature} className="flex items-center gap-2 text-sm">
                         <Check className="h-4 w-4 text-green-600" />
                         {feature}

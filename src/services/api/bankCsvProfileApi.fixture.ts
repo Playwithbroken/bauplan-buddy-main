@@ -1,0 +1,2 @@
+import type { BankCsvProfile } from './bankCsvProfileApi';
+export const bankProfileFixture = (): BankCsvProfile => ({ schemaVersion: 1, id: 'profile-1', organizationId: 'org-a', name: 'Bankexport Labor', sha256: 'c'.repeat(64), createdBy: 'manager-id', createdAt: '2026-10-04T12:00:00Z', definition: { schemaVersion: 1, separator: ';', columns: { bookingId: 'Transaktionsreferenz', bookingDate: 'Buchungstag', name: 'Auftraggeber', purpose: 'Buchungstext', amount: 'Umsatz', currency: 'Devisen' }, ignoredHeaders: ['Valuta'] } });

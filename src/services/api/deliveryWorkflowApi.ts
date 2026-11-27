@@ -1,87 +1,68 @@
-import { getEnvVar } from '@/utils/env';
+import { apiClient } from '@/services/apiClient';
 
-const sanitizeBaseUrl = (value?: string) => {
-  if (!value) return '';
-  return value.endsWith('/') ? value.slice(0, -1) : value;
-};
-
-const baseDeliveryUrl =
-  sanitizeBaseUrl(getEnvVar('VITE_DELIVERY_SERVICE_URL')) || sanitizeBaseUrl(getEnvVar('VITE_API_URL'));
-
-const resolvePath = (base: string, path: string) => {
-  if (!base) return path;
-  if (path.startsWith('http')) return path;
-  return `${base}${path.startsWith('/') ? path : `/${path}`}`;
-};
-
-const handleResponse = async <T>(response: Response): Promise<T> => {
-  if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    const reason = text || response.statusText || 'Request failed';
-    throw new Error(`${reason} (${response.status})`);
-  }
-
-  if (response.status === 204) {
-    return undefined as T;
-  }
-
-  try {
-    const json = await response.json();
-    return (json?.data ?? json) as T;
-  } catch {
-    return undefined as T;
-  }
-};
-
-export type DeliveryNoteStatus = 'draft' | 'sent' | 'delivered' | 'cancelled';
-
-const DELIVERY_NOTE_STATUS_VALUES: DeliveryNoteStatus[] = ['draft', 'sent', 'delivered', 'cancelled'];
-
-const request = async <T>(input: RequestInfo, init?: RequestInit): Promise<T> => {
-  try {
-    const response = await fetch(input, init);
-    return handleResponse<T>(response);
-  } catch (error) {
-    if (error instanceof Error) {
-      throw new Error(`Delivery workflow request failed: ${error.message}`);
-    }
-    throw new Error('Delivery workflow request failed.');
-  }
-};
+export type DeliveryNoteStatus = 'draft' | 'sent' | 'delivered' | 'accepted' | 'cancelled';
+export type DeliveryAcceptanceOutcome = 'accepted_without_reservation' | 'accepted_with_reservation';
+const statuses: DeliveryNoteStatus[] = ['draft', 'sent', 'delivered', 'accepted', 'cancelled'];
+const noRetry = { retries: 0 } as const;
+type Envelope<T> = { data: T };
 
 export interface DeliveryNoteItemInput {
+  title?: string;
   description: string;
   quantity: number;
   unit?: string;
   deliveredQuantity?: number;
   quoteItemId?: string;
+  articleNumber?: string;
+  unitPriceSnapshot?: number;
+  currencySnapshot?: string;
   metadata?: Record<string, unknown>;
-  sectionId?: string;
-  sectionTitle?: string;
-  sortOrder?: number;
 }
 
 export interface CreateDeliveryNoteRequest {
+  documentTemplate?: import('@/domain/documentTemplates').DocumentTemplate;
   customerId: string;
   issueDate?: string;
+  deliveryDate?: string;
+  recipientName?: string;
+  deliveryAddress?: string;
+  orderReference?: string;
   notes?: string;
   items: DeliveryNoteItemInput[];
+  confirmation: 'CREATE_DELIVERY_NOTE';
+}
+
+export interface UpdateDeliveryNoteDraftRequest {
+  documentTemplate?: import('@/domain/documentTemplates').DocumentTemplate;
+  expectedVersion: number;
+  issueDate?: string;
+  deliveryDate: string;
+  recipientName?: string;
+  deliveryAddress?: string;
+  orderReference?: string;
+  notes?: string;
+  items: DeliveryNoteItemInput[];
+  confirmation: 'UPDATE_DELIVERY_NOTE_DRAFT';
 }
 
 export interface DeliveryNoteItemRecord {
   id: string;
+  title?: string;
   description: string;
-  quantity: number;
-  deliveredQuantity: number;
+  quantity: number | string;
+  deliveredQuantity: number | string;
+  acceptedQuantity?: number | string;
+  acceptanceNote?: string;
   unit: string;
   quoteItemId?: string;
+  articleNumber?: string;
+  unitPriceSnapshot?: number | string;
+  currencySnapshot?: string;
   metadata?: Record<string, unknown>;
-  sectionId?: string;
-  sectionTitle?: string;
-  sortOrder?: number;
 }
 
 export interface DeliveryNoteRecord {
+  documentTemplate?: import('@/domain/documentTemplates').DocumentTemplate;
   id: string;
   number: string;
   projectId: string;
@@ -90,112 +71,167 @@ export interface DeliveryNoteRecord {
   issuedAt: string;
   signedAt?: string;
   notes?: string;
+  recipientName?: string;
+  deliveryAddress?: string;
+  orderReference?: string;
   createdAt: string;
   updatedAt: string;
+  version: number;
+  deliveryDate?: string;
+  issuedBy: string;
+  deliveredAt?: string;
+  deliveredBy?: string;
+  acceptedAt?: string;
+  acceptedBy?: string;
+  acceptanceRecipient?: string;
+  acceptanceOutcome?: DeliveryAcceptanceOutcome;
+  acceptanceNote?: string;
+  hasAcceptanceSignature?: boolean;
+  reservationResolvedAt?: string;
+  reservationResolvedBy?: string;
+  reservationResolutionNote?: string;
+  cancelledAt?: string;
+  cancelledBy?: string;
+  cancellationReason?: string;
+  project?: { id: string; name: string; number: string };
   items: DeliveryNoteItemRecord[];
 }
 
-export const createDeliveryNote = async (
-  projectId: string,
-  payload: CreateDeliveryNoteRequest
-): Promise<DeliveryNoteRecord> => {
-  const trimmedProjectId = projectId?.trim();
-  if (!trimmedProjectId) {
-    throw new Error('projectId is required to create a delivery note.');
-  }
+export interface DeliveryNoteProjectOption {
+  id: string;
+  title?: string;
+  position: number;
+  description: string;
+  quantity: number | string;
+  deliveredQuantity: number | string;
+  remainingQuantity: number | string;
+  unit: string;
+  articleNumber?: string;
+  unitPrice?: number | string;
+  currency?: string;
+}
 
-  const customerId = payload.customerId?.trim();
-  if (!customerId) {
-    throw new Error('customerId is required to create a delivery note.');
-  }
+export interface DeliveryNoteOptions {
+  project: { id: string; number: string; name: string; customerId: string; quoteId?: string };
+  items: DeliveryNoteProjectOption[];
+}
 
-  if (!Array.isArray(payload.items) || payload.items.length === 0) {
-    throw new Error('At least one delivery note item is required.');
-  }
+export interface DeliveryNoteHistoryEntry {
+  id: string;
+  action: 'DELIVERY_NOTE_CREATED' | 'DELIVERY_NOTE_DRAFT_UPDATED' | 'DELIVERY_NOTE_STATUS_CHANGED' | 'DELIVERY_NOTE_RESERVATION_RESOLVED';
+  actorId: string;
+  actorRole: string;
+  occurredAt: string;
+  previousStatus: DeliveryNoteStatus | null;
+  status: DeliveryNoteStatus | null;
+  previousVersion: number | null;
+  version: number | null;
+  deliveryDate: string | null;
+  itemCount: number | null;
+  reason: string | null;
+  acceptanceRecipient: string | null;
+  acceptanceOutcome: DeliveryAcceptanceOutcome | null;
+  acceptanceNote: string | null;
+  disputedItemCount: number | null;
+  resolutionNote: string | null;
+}
 
-  const normalizedItems = payload.items.map((item, index) => {
-    const description = item.description?.trim();
-    if (!description) {
-      throw new Error(`Item ${index + 1} requires a description.`);
-    }
-    const quantity = Number(item.quantity);
-    if (!Number.isFinite(quantity) || quantity <= 0) {
-      throw new Error(`Item ${index + 1} requires a quantity greater than 0.`);
-    }
-    const deliveredQuantity =
-      item.deliveredQuantity !== undefined ? Number(item.deliveredQuantity) : undefined;
-    if (deliveredQuantity !== undefined && (!Number.isFinite(deliveredQuantity) || deliveredQuantity < 0)) {
-      throw new Error(`Item ${index + 1} has an invalid delivered quantity.`);
-    }
+export interface DeliveryNoteItemAcceptanceInput {
+  id: string;
+  acceptedQuantity: number;
+  acceptanceNote?: string;
+}
 
-    let metadata: Record<string, unknown> | undefined = item.metadata
-      ? { ...item.metadata }
-      : undefined;
-    if (item.sectionId || item.sectionTitle || item.sortOrder !== undefined) {
-      const sectionMeta: Record<string, unknown> = {
-        id: item.sectionId,
-        title: item.sectionTitle,
-        sortOrder: item.sortOrder
-      };
-      metadata = metadata ? { ...metadata, section: sectionMeta } : { section: sectionMeta };
-    }
+export interface DeliveryNoteHistory {
+  entries: DeliveryNoteHistoryEntry[];
+  nextCursor: string | null;
+}
 
-    return {
-      description,
-      quantity,
-      unit: item.unit?.trim(),
-      deliveredQuantity,
-      quoteItemId: item.quoteItemId,
-      metadata
-    };
-  });
+const unwrap = async <T>(request: Promise<Envelope<T>>) => (await request).data;
 
-  const url = resolvePath(baseDeliveryUrl || '', `/delivery-notes/projects/${trimmedProjectId}`);
-  return request<DeliveryNoteRecord>(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      customerId,
-      notes: payload.notes?.trim(),
-      issueDate: payload.issueDate,
-      items: normalizedItems
-    })
-  });
+export const getDeliveryNotes = () =>
+  unwrap(apiClient.get<Envelope<DeliveryNoteRecord[]>>('/delivery', noRetry));
+
+export const getProjectDeliveryNotes = (projectId: string) => {
+  const id = projectId?.trim();
+  if (!id) throw new Error('projectId is required to load delivery notes.');
+  return unwrap(apiClient.get<Envelope<DeliveryNoteRecord[]>>(`/delivery/projects/${encodeURIComponent(id)}`, noRetry));
 };
 
-export const updateDeliveryNoteStatus = async (
+export const getDeliveryNoteOptions = (projectId: string) => {
+  const id = projectId?.trim();
+  if (!id) throw new Error('projectId is required to load delivery note options.');
+  return unwrap(apiClient.get<Envelope<DeliveryNoteOptions>>(`/delivery/projects/${encodeURIComponent(id)}/options`, noRetry));
+};
+
+export const getDeliveryNoteHistory = (deliveryNoteId: string, cursor?: string) => {
+  const id = deliveryNoteId?.trim();
+  if (!id) throw new Error('deliveryNoteId is required to load delivery note history.');
+  const suffix = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+  return unwrap(apiClient.get<Envelope<DeliveryNoteHistory>>(`/delivery/${encodeURIComponent(id)}/history${suffix}`, noRetry));
+};
+
+export const createDeliveryNote = (projectId: string, payload: CreateDeliveryNoteRequest) => {
+  const id = projectId?.trim();
+  if (!id || !payload.customerId?.trim() || !payload.items?.length || payload.confirmation !== 'CREATE_DELIVERY_NOTE') {
+    throw new Error('Project, customer, item and explicit confirmation are required.');
+  }
+  return unwrap(apiClient.post<Envelope<DeliveryNoteRecord>>(
+    `/delivery/projects/${encodeURIComponent(id)}`,
+    { ...payload, customerId: payload.customerId.trim() },
+    noRetry,
+  ));
+};
+
+export const updateDeliveryNoteDraft = (deliveryNoteId: string, payload: UpdateDeliveryNoteDraftRequest) => {
+  const id = deliveryNoteId?.trim();
+  if (!id || !Number.isInteger(payload.expectedVersion) || !payload.deliveryDate || !payload.items?.length || payload.confirmation !== 'UPDATE_DELIVERY_NOTE_DRAFT') {
+    throw new Error('Delivery note, version, date, item and explicit confirmation are required.');
+  }
+  return unwrap(apiClient.patch<Envelope<DeliveryNoteRecord>>(
+    `/delivery/${encodeURIComponent(id)}`,
+    payload,
+    noRetry,
+  ));
+};
+
+export const updateDeliveryNoteStatus = (
   deliveryNoteId: string,
-  status: DeliveryNoteStatus
-): Promise<DeliveryNoteRecord> => {
-  const trimmedId = deliveryNoteId?.trim();
-  if (!trimmedId) {
-    throw new Error('deliveryNoteId is required to update the status.');
+  status: DeliveryNoteStatus,
+  expectedVersion: number,
+  reason?: string,
+  acceptanceRecipient?: string,
+  acceptanceOutcome?: DeliveryAcceptanceOutcome,
+  acceptanceNote?: string,
+  acceptanceItems?: DeliveryNoteItemAcceptanceInput[],
+  signatureDataUrl?: string,
+) => {
+  const id = deliveryNoteId?.trim();
+  if (!id || !statuses.includes(status) || !Number.isInteger(expectedVersion)) {
+    throw new Error('Delivery note, status and version are required.');
   }
-
-  if (!DELIVERY_NOTE_STATUS_VALUES.includes(status)) {
-    throw new Error(`Unsupported delivery note status: ${status}`);
-  }
-
-  const url = resolvePath(baseDeliveryUrl || '', `/delivery-notes/${trimmedId}/status`);
-  return request<DeliveryNoteRecord>(url, {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({ status })
-  });
+  return unwrap(apiClient.patch<Envelope<DeliveryNoteRecord>>(
+    `/delivery/${encodeURIComponent(id)}/status`,
+    { status, expectedVersion, reason, acceptanceRecipient, acceptanceOutcome, acceptanceNote, acceptanceItems, signatureDataUrl, confirmation: `SET_DELIVERY_NOTE_${status.toUpperCase()}` },
+    noRetry,
+  ));
 };
 
-export const getProjectDeliveryNotes = async (
-  projectId: string
-): Promise<DeliveryNoteRecord[]> => {
-  const trimmedProjectId = projectId?.trim();
-  if (!trimmedProjectId) {
-    throw new Error('projectId is required to load delivery notes.');
-  }
+export const resolveDeliveryNoteReservation = (deliveryNoteId: string, expectedVersion: number, resolutionNote: string) => {
+  const id = deliveryNoteId?.trim();
+  const note = resolutionNote?.trim();
+  if (!id || !Number.isInteger(expectedVersion) || !note) throw new Error('Delivery note, version and resolution note are required.');
+  return unwrap(apiClient.patch<Envelope<DeliveryNoteRecord>>(
+    `/delivery/${encodeURIComponent(id)}/reservation`,
+    { expectedVersion, resolutionNote: note, confirmation: 'RESOLVE_DELIVERY_NOTE_RESERVATION' },
+    noRetry,
+  ));
+};
 
-  const url = resolvePath(baseDeliveryUrl || '', `/delivery-notes/projects/${trimmedProjectId}`);
-  return request<DeliveryNoteRecord[]>(url, { method: 'GET' });
+export const downloadDeliveryNotePdf = (deliveryNoteId: string, includePrices = false, orientation: 'portrait' | 'landscape' = 'portrait', paper: 'digital' | 'letterhead' = 'digital') => {
+  const id = deliveryNoteId?.trim();
+  if (!id) throw new Error('deliveryNoteId is required.');
+  const params = new URLSearchParams({ orientation, paper });
+  if (includePrices) params.set('includePrices', 'true');
+  return apiClient.get<Blob>(`/delivery/${encodeURIComponent(id)}/pdf?${params.toString()}`, noRetry);
 };

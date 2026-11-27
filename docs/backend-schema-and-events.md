@@ -1,5 +1,11 @@
 ﻿# Backend Schema & Event Contracts
 
+> **Historischer Schemaentwurf.** Die folgenden SQL-Beispiele sind keine
+> auszufuehrende Migration und bilden den heutigen Datenbankstand nicht ab.
+> Massgeblich sind [Prisma-Schema](../backend/prisma/schema.prisma),
+> [Migrationen](../backend/prisma/migrations) und [Datenbankleitfaden](backend-database.md).
+> Einordnung: [Dokumentation](README.md).
+
 ## Database Schema (Initial)
 
 ```sql

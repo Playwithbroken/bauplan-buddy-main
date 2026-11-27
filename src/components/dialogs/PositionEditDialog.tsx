@@ -8,6 +8,7 @@ import { MultiWindowDialog } from '../ui/dialog';
 import { Calculator, Package } from 'lucide-react';
 import { InvoicePosition } from '../forms/InvoiceCreationForm';
 import { DialogFrame } from '../ui/dialog-frame';
+import { DialogCancelButton } from '../ui/dialog-safety';
 
 interface PositionEditDialogProps {
   position: InvoicePosition | null;
@@ -98,11 +99,13 @@ export const PositionEditDialog: React.FC<PositionEditDialogProps> = ({
           </span>
         }
         description={isNewPosition ? 'Fügen Sie eine neue Position zur Rechnung hinzu' : 'Bearbeiten Sie die ausgewählte Position'}
-        defaultFullscreen
+        width="max-w-3xl"
+        storageKey="invoice-position-editor-layout"
+        autosave={false}
         showFullscreenToggle
         footer={
           <div className="flex-shrink-0">
-            <Button variant="outline" onClick={handleCancel}>Abbrechen</Button>
+            <DialogCancelButton variant="outline" onCancel={handleCancel}>Abbrechen</DialogCancelButton>
             <Button onClick={handleSave} disabled={!formData.description.trim() || isCalculating}>
               {isCalculating ? (
                 <>

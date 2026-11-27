@@ -1,17 +1,12 @@
 /**
- * QuickActionsMenu - Floating action menu for quick access to common tasks
- * Accessible via Ctrl+K or clicking the floating button
+ * Schnellaktionen - floating action menu for common local tasks.
+ * Accessible from its floating button when the component is mounted.
  */
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   MultiWindowDialog,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
 } from "@/components/ui/dialog";
 import { DialogFrame } from "@/components/ui/dialog-frame";
 import { Button } from "@/components/ui/button";
@@ -24,7 +19,6 @@ import {
   UserPlus,
   Calendar,
   Search,
-  Zap,
 } from "lucide-react";
 
 interface QuickAction {
@@ -41,8 +35,8 @@ export const QuickActionsMenu: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const navigate = useNavigate();
 
-  // Quick actions configuration
-  const actions: QuickAction[] = [
+  // Schnellaktionen configuration
+  const actions = React.useMemo<QuickAction[]>(() => [
     {
       id: "create-quote",
       label: "Neues Angebot erstellen",
@@ -83,15 +77,7 @@ export const QuickActionsMenu: React.FC = () => {
       keywords: ["kalender", "calendar", "termine"],
       category: "navigate",
     },
-    {
-      id: "view-analytics",
-      label: "Analytics ansehen",
-      icon: <Zap className="h-4 w-4" />,
-      action: () => navigate("/analytics"),
-      keywords: ["analytics", "statistik", "auswertung"],
-      category: "navigate",
-    },
-  ];
+  ], [navigate]);
 
   // Filter actions based on search
   const filteredActions = React.useMemo(() => {
@@ -103,25 +89,7 @@ export const QuickActionsMenu: React.FC = () => {
         action.label.toLowerCase().includes(query) ||
         action.keywords.some((keyword) => keyword.includes(query))
     );
-  }, [searchQuery]);
-
-  // Keyboard shortcut listener
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Ctrl+K or Cmd+K
-      if ((e.ctrlKey || e.metaKey) && e.key === "k") {
-        e.preventDefault();
-        setOpen((prev) => !prev);
-      }
-      // Escape to close
-      if (e.key === "Escape" && open) {
-        setOpen(false);
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [open]);
+  }, [actions, searchQuery]);
 
   const handleActionClick = (action: QuickAction) => {
     action.action();
@@ -131,16 +99,16 @@ export const QuickActionsMenu: React.FC = () => {
 
   return (
     <>
-      {/* Floating Action Button */}
+      {/* Floating action button */}
       <Button
         onClick={() => setOpen(true)}
         className="fixed bottom-6 right-6 h-14 w-14 rounded-full shadow-lg z-40 hover:scale-110 transition-transform"
-        title="Quick Actions (Ctrl+K)"
+        title="Schnellaktionen"
       >
         <Plus className="h-6 w-6" />
       </Button>
 
-      {/* Quick Actions Dialog */}
+      {/* Schnellaktionen dialog */}
       <MultiWindowDialog open={open} onOpenChange={setOpen}>
         <DialogFrame
           title="Schnellaktionen"
@@ -148,15 +116,6 @@ export const QuickActionsMenu: React.FC = () => {
           width="max-w-2xl"
           modal={false}
           onClose={() => setOpen(false)}
-          footer={
-            <div className="text-xs text-gray-500 text-center w-full pt-2 border-t">
-              Tipp: Drücken Sie{" "}
-              <kbd className="px-2 py-1 bg-gray-100 dark:bg-gray-800 rounded">
-                Ctrl+K
-              </kbd>{" "}
-              um dieses Menü zu öffnen
-            </div>
-          }
         >
           <div className="space-y-4">
             {/* Search Input */}

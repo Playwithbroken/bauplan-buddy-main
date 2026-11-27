@@ -1,4 +1,6 @@
 import * as React from "react";
+import { useEffect } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   SidebarInset,
   SidebarProvider,
@@ -7,8 +9,6 @@ import {
 import { AppSidebar } from "@/components/AppSidebar";
 import { Separator } from "@/components/ui/separator";
 import NotificationBell from "@/components/NotificationBell";
-import SearchBar from "@/components/SearchBar";
-import { MaintenanceAlertBadge } from "@/components/resources/MaintenanceAlertBadge";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -25,16 +25,45 @@ interface LayoutWithSidebarProps {
     href?: string;
   }>;
   pageTitle?: string;
+  brand?: { name: string; logo: string };
 }
 
 export function LayoutWithSidebar({
   children,
   breadcrumbItems = [],
   pageTitle,
+  brand,
 }: LayoutWithSidebarProps) {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const searchParams = new URLSearchParams(window.location.search);
+  const isTearOff = searchParams.get("tearoff") === "true";
+  const tearOffRoute = searchParams.get("route");
+
+  useEffect(() => {
+    if (!isTearOff || !tearOffRoute || !tearOffRoute.startsWith("/")) {
+      return;
+    }
+
+    if (location.pathname === tearOffRoute) {
+      return;
+    }
+
+    navigate(`${tearOffRoute}?tearoff=true`, { replace: true });
+  }, [isTearOff, tearOffRoute, location.pathname, navigate]);
+
+  if (isTearOff) {
+    return (
+      <main id="main-content" tabIndex={-1} className="min-h-screen bg-transparent text-foreground overflow-hidden w-full flex items-center justify-center p-4">
+        {children}
+      </main>
+    );
+  }
+
   return (
     <SidebarProvider>
-      <AppSidebar />
+      <AppSidebar brand={brand} />
       <SidebarInset>
         <header className="flex h-16 shrink-0 items-center gap-2 transition-[width,height] ease-linear group-has-[[data-collapsible=icon]]/sidebar-wrapper:h-12">
           <div className="flex items-center gap-2 px-4 flex-1">
@@ -70,18 +99,21 @@ export function LayoutWithSidebar({
               )}
           </div>
 
-          {/* Search Bar */}
-          <div className="hidden md:block w-64 px-2">
-            <SearchBar />
-          </div>
-
           <div className="flex items-center gap-2 px-4 text-xs font-semibold">
-            <MaintenanceAlertBadge />
             <NotificationBell />
           </div>
         </header>
-        <div className="flex flex-1 flex-col gap-4 p-4 pt-0">{children}</div>
+
+          <div
+            key={location.pathname}
+            id="main-content"
+            tabIndex={-1}
+            className="flex flex-1 flex-col gap-4 p-4 pt-0"
+          >
+            {children}
+          </div>
       </SidebarInset>
+
     </SidebarProvider>
   );
 }

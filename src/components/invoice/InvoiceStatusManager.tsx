@@ -4,14 +4,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Input } from '../ui/input';
 import { Badge } from '../ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '../ui/dialog';
+import { Dialog } from '../ui/dialog';
+import { DialogFrame } from '../ui/dialog-frame';
 import {
   Table,
   TableBody,
@@ -440,11 +434,16 @@ export const InvoiceStatusManager: React.FC = () => {
       )}
 
       <Dialog open={showReminderDialog} onOpenChange={setShowReminderDialog}>
-        <DialogContent className="max-w-4xl">
-          <DialogHeader>
-            <DialogTitle>Erinnerungsmanagement</DialogTitle>
-            <DialogDescription>bersicht ber Erinnerungen und automatische Workflows</DialogDescription>
-          </DialogHeader>
+        <DialogFrame
+          title="Erinnerungsmanagement"
+          description="Uebersicht ueber Erinnerungen und automatische Workflows"
+          width="max-w-5xl"
+          minWidth={840}
+          onClose={() => setShowReminderDialog(false)}
+          footer={
+            <Button variant="outline" onClick={() => setShowReminderDialog(false)}>Schliessen</Button>
+          }
+        >
           <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <Card>
@@ -509,10 +508,7 @@ export const InvoiceStatusManager: React.FC = () => {
               </div>
             </div>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowReminderDialog(false)}>Schliessen</Button>
-          </DialogFooter>
-        </DialogContent>
+        </DialogFrame>
       </Dialog>
     </div>
   );

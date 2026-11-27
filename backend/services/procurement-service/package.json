@@ -1,0 +1,38 @@
+{
+  "name": "procurement-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "dist/services/procurement-service/src/server.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx watch src/server.ts",
+    "start": "node dist/services/procurement-service/src/server.js",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@bauplan/common": "workspace:^",
+    "@bauplan/database": "workspace:^",
+    "@napi-rs/canvas": "1.0.9",
+    "@tesseract.js-data/deu": "1.0.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "imapflow": "2.0.5",
+    "mailparser": "3.9.28",
+    "nodemailer": "^10.0.0",
+    "pdfjs-dist": "6.2.108",
+    "pdfkit": "^0.20.2",
+    "pino": "^8.11.0",
+    "pino-http": "^8.3.3",
+    "tesseract.js": "5.1.1"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/mailparser": "3.4.6",
+    "@types/nodemailer": "^8.0.1",
+    "@types/pdfkit": "^0.17.6",
+    "tsx": "^4.16.2",
+    "typescript": "^5.8.3"
+  }
+}

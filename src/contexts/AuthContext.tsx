@@ -6,13 +6,32 @@ import React, {
   useEffect,
   ReactNode,
 } from "react";
-import { getEnvVar } from "@/utils/env";
+import { getEnvVar, isProduction } from "@/utils/env";
 import { apiClient } from "@/services/apiClient";
 import SupabaseAuthService, {
   type SupabaseAuthUser,
 } from "@/services/supabaseAuthService";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { isDesktopRuntime } from "@/utils/runtime";
+import { canUseOfflineAuthentication, resolveTrustedApplicationRole, resolveTrustedOrganizationId } from "@/domain/authSecurity";
+import { organizationProfileApi, clearOrganizationPresentation } from "@/services/api/organizationProfile.api";
+import { AccountWorkspace } from './AccountWorkspace';
+import { AUTH_SESSION_BOUNDARY_KEY, acceptAuthSession, blockAuthSession, isAuthSessionBoundaryCurrent, readAuthSessionBoundary } from '@/domain/authSessionBoundary';
+
+async function requestAuth(url: string, options: RequestInit = {}, readJson = true) {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      (async () => {
+        const response = await fetch(url, { ...options, cache: 'no-store', signal: controller.signal });
+        const data = readJson ? await response.json().catch(() => null) : null;
+        return { ok: response.ok, status: response.status, contentType: response.headers?.get('content-type') ?? '', data };
+      })(),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new Error('Der Anmeldedienst antwortet nicht. Bitte die Verbindung prüfen und erneut versuchen.')); }, 10000); }),
+    ]);
+  } finally { if (timer !== undefined) clearTimeout(timer); }
+}
 
 export interface User {
   id: string;
@@ -27,18 +46,31 @@ export interface User {
   organizationId?: string;
 }
 
+function isActiveFirmUser(value: unknown): value is User {
+  if (!value || typeof value !== 'object') return false;
+  const user = value as Partial<User>;
+  return typeof user.id === 'string' && Boolean(user.id.trim()) &&
+    typeof user.organizationId === 'string' && Boolean(user.organizationId.trim()) &&
+    typeof user.email === 'string' && user.status === 'ACTIVE' &&
+    typeof user.role === 'string' && ['ADMIN', 'MANAGER', 'USER', 'GUEST'].includes(user.role) &&
+    (user.permissions === undefined || Array.isArray(user.permissions) && user.permissions.every(permission => typeof permission === 'string'));
+}
+
 export interface AuthContextType {
   user: User | null;
   accessToken: string | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  sessionNotice?: string | null;
+  loginError?: string | null;
   login: (email: string, password: string) => Promise<void>;
   register: (
     email: string,
     password: string,
+    companyName: string,
     firstName?: string,
     lastName?: string
-  ) => Promise<void>;
+  ) => Promise<{ requiresEmailConfirmation: boolean }>;
   logout: () => Promise<void>;
   refreshToken: () => Promise<boolean>;
   hasPermission: (permission: string) => boolean;
@@ -47,41 +79,139 @@ export interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const defaultAuthContext: AuthContextType = {
+  user: null,
+  accessToken: null,
+  isLoading: false,
+  isAuthenticated: false,
+  login: async () => undefined,
+  register: async () => ({ requiresEmailConfirmation: false }),
+  logout: async () => undefined,
+  refreshToken: async () => false,
+  hasPermission: () => false,
+  hasRole: () => false,
+};
+
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({
   children,
 }) => {
   const [user, setUser] = useState<User | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [authMode, setAuthMode] = useState<"supabase" | "api" | "offline">(
-    "offline"
-  );
+  const [workspaceSession, setWorkspaceSession] = useState(0);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const boundaryRevision = React.useRef<string | null>(null);
   const refreshIntervalRef = React.useRef<NodeJS.Timer | null>(null);
+  const logoutPending = React.useRef(false);
+  const loginPending = React.useRef(false);
   const configuredApiUrl = getEnvVar("VITE_API_URL")?.trim() || "";
   const isDesktopFileRuntime = isDesktopRuntime();
+  const configuredAuthMode = getEnvVar("VITE_AUTH_MODE")?.trim().toLowerCase();
+  const centralApiEnabled = getEnvVar("VITE_USE_API", "false") === "true";
+  const isLocalDevHost =
+    typeof window !== "undefined" &&
+    ["localhost", "127.0.0.1", ""].includes(window.location.hostname);
+  const preferOfflineAuth =
+    configuredAuthMode === "offline" ||
+    (!centralApiEnabled && (
+      isDesktopFileRuntime ||
+      (!configuredAuthMode && !isProduction() && isLocalDevHost)
+    ));
   const apiUrl = configuredApiUrl;
+  // Resolve before the first session check. Starting in "offline" briefly marked
+  // central users unauthenticated and redirected deep links during page reloads.
+  const authMode: "supabase" | "api" | "offline" = preferOfflineAuth ? "offline"
+    : isSupabaseConfigured ? "supabase" : apiUrl ? "api" : "offline";
   const supabaseAuth = SupabaseAuthService.getInstance();
 
-  // Determine auth mode on mount
   useEffect(() => {
-    if (isSupabaseConfigured) {
-      setAuthMode("supabase");
-      console.log("🔐 Auth Mode: Supabase");
-    } else if (apiUrl && !isDesktopFileRuntime) {
-      setAuthMode("api");
-      console.log("🔐 Auth Mode: API Backend");
-    } else {
-      setAuthMode("offline");
-      console.log("🔐 Auth Mode: Offline (localStorage only)");
+    if (authMode === 'offline') return;
+    boundaryRevision.current = readAuthSessionBoundary().revision;
+    const changed = () => {
+      const boundary = readAuthSessionBoundary();
+      if (boundaryRevision.current === boundary.revision) return;
+      boundaryRevision.current = boundary.revision;
+      apiClient.clearSession(); setUser(null); setAccessToken(null);
+      setWorkspaceSession(session => session + 1);
+      if (!logoutPending.current) setIsLoading(false);
+      setSessionNotice('Der Anmeldestatus wurde in einem anderen Fenster geändert. Bitte hier erneut anmelden.');
+      setLoginError(null);
+    };
+    const storage = (event: StorageEvent) => { if (event.key === AUTH_SESSION_BOUNDARY_KEY || event.key === null) changed(); };
+    window.addEventListener('storage', storage); window.addEventListener('focus', changed);
+    return () => { window.removeEventListener('storage', storage); window.removeEventListener('focus', changed); };
+  }, [authMode]);
+
+  const bootstrapCentralSession = useCallback(async (token: string) => {
+    if (!centralApiEnabled) return;
+    if (!apiUrl) throw new Error('Die zentrale Anmeldung ist nicht konfiguriert.');
+    const response = await requestAuth(`${apiUrl}/auth/session`, {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const payload = response.data;
+    if (!response.ok) throw new Error(payload?.error?.message || 'Das Firmenkonto konnte nicht abgeglichen werden.');
+  }, [apiUrl, centralApiEnabled]);
+
+  useEffect(() => {
+    let active = true;
+    const boundary = readAuthSessionBoundary();
+    const { data } = supabaseAuth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if (event === 'PASSWORD_RECOVERY') {
+        sessionStorage.setItem('bauplan_password_recovery_active', 'true');
+        window.location.hash = '/reset-password';
+      }
+      if (event === 'SIGNED_IN' && sessionStorage.getItem('bauplan_team_invite_active') === 'true') {
+        window.location.hash = '/accept-invite';
+      }
+      if (event === 'TOKEN_REFRESHED' && authMode === 'supabase' && user?.status === 'ACTIVE' &&
+        !loginPending.current && !logoutPending.current && !boundary.blocked && isAuthSessionBoundaryCurrent(boundary) &&
+        apiClient.getOrganizationId() === user.organizationId && typeof session?.access_token === 'string' && session.access_token.trim()) {
+        const renewed = session.user;
+        if (!renewed || renewed.id !== user.id || !user.organizationId ||
+          resolveTrustedOrganizationId(renewed.app_metadata) !== user.organizationId ||
+          resolveTrustedApplicationRole(renewed.app_metadata?.role) !== user.role) return;
+        // Stay synchronous: SDK calls from this callback can block its refresh lifecycle.
+        apiClient.setAccessToken(session.access_token);
+        setAccessToken(session.access_token);
+      }
+    });
+    return () => { active = false; data.subscription.unsubscribe(); };
+  }, [authMode, supabaseAuth, user]);
+
+  useEffect(() => {
+    apiClient.setAccessToken(accessToken);
+    apiClient.setOrganizationId(user?.organizationId ?? null);
+    if (user?.organizationId && (authMode === 'api' || accessToken && accessToken !== 'offline-dev-token')) {
+      if (localStorage.getItem('bauplan_organization_profile_owner') !== `org:${user.organizationId}`) {
+        try { clearOrganizationPresentation(); } catch { console.warn('Die vorige Firmendarstellung konnte nicht vollständig bereinigt werden.'); }
+      }
+      void organizationProfileApi.synchronize().catch((error) => console.warn('Mandantenprofil konnte nicht synchronisiert werden:', error));
     }
-  }, [apiUrl, isDesktopFileRuntime]);
+  }, [accessToken, user?.organizationId, authMode]);
 
   // Check if user is authenticated on mount
   useEffect(() => {
+    let active = true;
+    let restoreExpired = false;
+    const identityCurrent = apiClient.captureIdentity();
+    const boundary = readAuthSessionBoundary();
+    const current = () => !restoreExpired && identityCurrent() && (authMode === 'offline' || isAuthSessionBoundaryCurrent(boundary));
     const checkAuth = async () => {
+      if (authMode !== 'offline' && boundary.blocked) {
+        apiClient.clearSession(); setUser(null); setAccessToken(null); setIsLoading(false);
+        setSessionNotice(boundary.available ? 'Sie sind abgemeldet. Bitte melden Sie sich erneut an.' : 'Der Browserspeicher ist nicht verfügbar. Eine automatische Anmeldung ist gesperrt.');
+        return;
+      }
       const timeoutId = window.setTimeout(() => {
-        setIsLoading(false);
-        console.warn("Auth check timed out, falling back to offline mode");
+        if (active && current() && !logoutPending.current && !loginPending.current) {
+          restoreExpired = true;
+          setIsLoading(false);
+          setSessionNotice('Die gespeicherte Sitzung konnte nicht rechtzeitig bestätigt werden. Bitte melden Sie sich erneut an.');
+        }
       }, 2500);
 
       try {
@@ -90,6 +220,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
           try {
             const { user: supabaseUser } = await supabaseAuth.getCurrentUser();
             if (supabaseUser) {
+              const { session } = await supabaseAuth.getSession();
+              if (!session?.access_token) throw new Error('Supabase session token is missing');
+              if (!active || !current()) return;
+              await bootstrapCentralSession(session.access_token);
+              if (!active || !current()) return;
+              // Child workspaces run effects before this provider's effects.
+              // Publish the new identity to the client before rendering them.
+              apiClient.setAccessToken(session.access_token);
+              apiClient.setOrganizationId(supabaseUser.user_metadata?.organizationId ?? null);
               setUser({
                 id: supabaseUser.id,
                 email: supabaseUser.email,
@@ -99,7 +238,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
                 role: supabaseUser.role,
                 status: "ACTIVE",
                 permissions: [],
+                organizationId: supabaseUser.user_metadata?.organizationId,
               });
+              setAccessToken(session.access_token);
               setIsLoading(false);
               return;
             }
@@ -115,14 +256,18 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
         // Fallback to API backend
         if (authMode === "api") {
           try {
-            const response = await fetch(`${apiUrl}/auth/me`, {
+            const response = await requestAuth(`${apiUrl}/auth/me`, {
               credentials: "include",
+              cache: 'no-store',
             });
 
             if (response.ok) {
-              const contentType = response.headers.get("content-type");
+              const contentType = response.contentType;
               if (contentType && contentType.includes("application/json")) {
-                const userData = await response.json();
+                const userData = response.data;
+                if (!active || !current()) return;
+                if (!isActiveFirmUser(userData)) throw new Error('Die gespeicherte Sitzung enthält kein aktives Firmenkonto.');
+                apiClient.setOrganizationId(userData.organizationId ?? null);
                 setUser(userData);
                 setIsLoading(false);
                 return;
@@ -137,10 +282,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
           }
         }
 
-        // Always check localStorage for offline user
-        const storedUser = localStorage.getItem("bauplan_offline_user");
+        // Central mode must never silently reuse an offline identity.
+        const storedUser = centralApiEnabled
+          ? null
+          : localStorage.getItem("bauplan_offline_user");
         if (storedUser) {
           const parsedUser = JSON.parse(storedUser);
+          if (!active || !current()) return;
           setUser({
             ...parsedUser,
             permissions: parsedUser.permissions || [],
@@ -150,63 +298,78 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
         console.error("Auth check failed:", error);
       } finally {
         window.clearTimeout(timeoutId);
-        setIsLoading(false);
+        if (active && current() && !logoutPending.current && !loginPending.current) setIsLoading(false);
       }
     };
 
     checkAuth();
-  }, [apiUrl, authMode, supabaseAuth]);
+    return () => { active = false; };
+  }, [apiUrl, authMode, bootstrapCentralSession, centralApiEnabled, supabaseAuth]);
 
   const logout = useCallback(async () => {
+    if (logoutPending.current) return;
+    logoutPending.current = true;
+    setWorkspaceSession(session => session + 1);
+    let persisted = true;
+    if (authMode !== 'offline') {
+      persisted = blockAuthSession();
+      boundaryRevision.current = readAuthSessionBoundary().revision;
+    }
+    apiClient.clearSession(); setUser(null); setAccessToken(null); setIsLoading(true);
+    if (refreshIntervalRef.current) clearInterval(refreshIntervalRef.current as NodeJS.Timeout);
+    try { localStorage.removeItem('bauplan_offline_user'); if (centralApiEnabled) clearOrganizationPresentation(); }
+    catch { console.warn('Die lokale Firmendarstellung konnte nicht vollständig bereinigt werden.'); }
+    try { navigator.serviceWorker?.controller?.postMessage({ type: 'CLEAR_PRIVATE_CACHE' }); } catch { /* Cache cleanup cannot keep a session authenticated. */ }
     try {
       // Logout from Supabase
       if (authMode === "supabase") {
-        await supabaseAuth.signOut();
+        const result = await supabaseAuth.signOut();
+        if (result?.error) throw result.error;
       }
 
       // Logout from API
       if (authMode === "api") {
-        await fetch(`${apiUrl}/auth/logout`, {
-          method: "POST",
-          credentials: "include",
-        });
+        const response = await requestAuth(`${apiUrl}/auth/logout`, { method: 'POST', credentials: 'include' }, false);
+        if (!response.ok) throw new Error('logout_unconfirmed');
       }
 
       // Clear offline mode
       if (authMode === "offline") {
         localStorage.removeItem("bauplan_offline_user");
       }
+      setSessionNotice(persisted ? 'Sie sind abgemeldet. Bitte melden Sie sich erneut an.' : 'Die Server-Abmeldung ist bestätigt. Der lokale Abmeldestatus konnte nicht gespeichert werden.');
     } catch (error) {
       console.error("Logout request failed:", error);
+      setSessionNotice(persisted ? 'Sie sind in dieser App abgemeldet. Die Server-Abmeldung konnte nicht bestätigt werden. Bitte melden Sie sich bei Bedarf ausdrücklich erneut an.' : 'Die Server-Abmeldung und der gespeicherte Abmeldestatus konnten nicht bestätigt werden. Bitte dieses Fenster schließen und die Verbindung sowie den Browserspeicher prüfen.');
     } finally {
-      setUser(null);
-      setAccessToken(null);
-
-      // Clear token from apiClient
-      apiClient.setAccessToken(null);
-
-      if (refreshIntervalRef.current) {
-        clearInterval(refreshIntervalRef.current as NodeJS.Timeout);
-      }
+      logoutPending.current = false; setIsLoading(false);
     }
-  }, [apiUrl, authMode, supabaseAuth]);
+  }, [apiUrl, authMode, centralApiEnabled, supabaseAuth]);
 
   const refreshAccessToken = useCallback(async (): Promise<boolean> => {
     if (authMode !== "api") {
       return false;
     }
 
+    const identityCurrent = apiClient.captureIdentity();
+    const boundary = readAuthSessionBoundary();
+    const current = () => identityCurrent() && !boundary.blocked && isAuthSessionBoundaryCurrent(boundary);
+    if (!current()) return false;
     try {
-      const response = await fetch(`${apiUrl}/auth/refresh`, {
+      const response = await requestAuth(`${apiUrl}/auth/refresh`, {
         method: "POST",
         credentials: "include",
+        cache: 'no-store',
         headers: {
           "Content-Type": "application/json",
         },
       });
 
+      if (!current()) return false;
       if (response.ok) {
-        const { accessToken: newToken } = await response.json();
+        const { accessToken: newToken } = response.data ?? {};
+        if (!current()) return false;
+        if (typeof newToken !== 'string' || !newToken.trim()) throw new Error('Die Sitzung konnte nicht erneuert werden.');
         setAccessToken(newToken);
         apiClient.setAccessToken(newToken);
         return true;
@@ -218,6 +381,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
         console.warn("Token refresh failed with status:", response.status);
       }
     } catch (error) {
+      if (!current()) return false;
       console.error("Token refresh failed:", error);
       await logout();
     }
@@ -243,7 +407,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
   }, [user, accessToken, refreshAccessToken]);
 
   useEffect(() => {
-    if (authMode === "api") {
+    if (authMode === "api" && user?.id) {
       apiClient.setUnauthorizedHandler(async () => {
         const refreshed = await refreshAccessToken();
         return refreshed;
@@ -255,12 +419,22 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
     return () => {
       apiClient.setUnauthorizedHandler(undefined);
     };
-  }, [authMode, refreshAccessToken]);
+  }, [authMode, refreshAccessToken, user?.id, user?.organizationId]);
 
   const login = useCallback(
     async (email: string, password: string) => {
+      if (logoutPending.current) throw new Error('Die Abmeldung läuft noch. Bitte kurz warten und erneut anmelden.');
+      if (loginPending.current) throw new Error('Eine Anmeldung läuft bereits. Bitte kurz warten.');
+      loginPending.current = true;
+      setLoginError(null);
+      // Keep an anonymous login form mounted while checking credentials.
+      // Clearing a previously authenticated user still detaches its private workspace.
+      apiClient.clearSession(); setUser(null); setAccessToken(null);
+      const current = apiClient.captureIdentity();
+      const boundary = readAuthSessionBoundary();
       setIsLoading(true);
       try {
+        if (authMode !== 'offline' && !boundary.available) throw new Error('Der Browserspeicher ist nicht verfügbar. Bitte vor der Anmeldung prüfen.');
         // Try Supabase first
         if (authMode === "supabase") {
           try {
@@ -271,12 +445,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
             } = await supabaseAuth.signIn(email, password);
 
             if (error) {
-              console.warn(
-                "Supabase login failed, falling back to offline mode:",
-                error.message
-              );
-              // Don't throw - fallback to offline mode instead
+              throw error;
             } else if (supabaseUser && session) {
+              if (!current()) throw new Error('Die Firmensitzung hat gewechselt. Bitte erneut anmelden.');
+              if (!isAuthSessionBoundaryCurrent(boundary)) throw new Error('Der Anmeldestatus hat sich geändert. Bitte erneut anmelden.');
+              await bootstrapCentralSession(session.access_token);
+              if (!current()) throw new Error('Die Firmensitzung hat gewechselt. Bitte erneut anmelden.');
               const userData: User = {
                 id: supabaseUser.id,
                 email: supabaseUser.email,
@@ -286,34 +460,34 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
                 role: supabaseUser.role,
                 status: "ACTIVE",
                 permissions: [],
+                organizationId: supabaseUser.user_metadata?.organizationId,
               };
 
+              acceptAuthSession(boundary); boundaryRevision.current = readAuthSessionBoundary().revision; setSessionNotice(null);
+              apiClient.setAccessToken(session.access_token);
+              apiClient.setOrganizationId(userData.organizationId ?? null);
+              setWorkspaceSession(session => session + 1);
               setUser(userData);
               setAccessToken(session.access_token);
-
-              // Sync to localStorage as backup
-              localStorage.setItem(
-                "bauplan_offline_user",
-                JSON.stringify(userData)
-              );
 
               return;
             }
           } catch (supabaseError) {
             console.warn(
-              "Supabase connection failed, falling back to offline mode:",
+              "Supabase login failed:",
               supabaseError
             );
-            // Continue to offline fallback
+            throw supabaseError;
           }
         }
 
         // Fallback to API backend
         if (authMode === "api") {
           try {
-            const response = await fetch(`${apiUrl}/auth/login`, {
+            const response = await requestAuth(`${apiUrl}/auth/login`, {
               method: "POST",
               credentials: "include",
+              cache: 'no-store',
               headers: {
                 "Content-Type": "application/json",
               },
@@ -321,43 +495,38 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
             });
 
             if (!response.ok) {
-              const error = await response.json();
-              console.warn(
-                "API login failed, falling back to offline mode:",
-                error.error?.message
-              );
+              const error = response.data;
+              throw new Error(error?.error?.message || error?.message || 'Die Anmeldung wurde nicht bestätigt. Bitte E-Mail, Passwort und Verbindung prüfen.');
             } else {
               const { user: userData, accessToken: token } =
-                await response.json();
+                response.data ?? {};
+              if (!current()) throw new Error('Die Firmensitzung hat gewechselt. Bitte erneut anmelden.');
+              if (!isActiveFirmUser(userData) || token != null && (typeof token !== 'string' || !token.trim())) throw new Error('Die Anmeldung hat keine gültige Firmensitzung zurückgegeben.');
+              acceptAuthSession(boundary); boundaryRevision.current = readAuthSessionBoundary().revision; setSessionNotice(null);
+              setWorkspaceSession(session => session + 1);
               setUser(userData);
-              setAccessToken(token);
+              setAccessToken(token ?? null);
 
               // Update apiClient with new token
-              apiClient.setAccessToken(token);
-
-              // Sync to localStorage
-              localStorage.setItem(
-                "bauplan_offline_user",
-                JSON.stringify(userData)
-              );
+              apiClient.setAccessToken(token ?? null);
+              apiClient.setOrganizationId(userData.organizationId ?? null);
 
               return;
             }
           } catch (apiError) {
             console.warn(
-              "API connection failed, falling back to offline mode:",
+              "API login failed:",
               apiError
             );
-            // Continue to offline fallback
+            throw apiError;
           }
         }
 
         // ⚠️ OFFLINE MODE — Development Only
         // In production, Supabase or API must be configured. If neither is, we block login.
-        const isProduction = import.meta.env.PROD;
-        if (isProduction && !isDesktopFileRuntime) {
+        if (authMode !== 'offline' || !canUseOfflineAuthentication(centralApiEnabled, isProduction())) {
           throw new Error(
-            'Authentifizierung nicht konfiguriert. Bitte wenden Sie sich an den Administrator.'
+            'Die zentrale Anmeldung ist nicht verfügbar. Aus Sicherheitsgründen ist keine lokale Ersatzanmeldung erlaubt.'
           );
         }
 
@@ -389,6 +558,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
           permissions: [],
         };
 
+        setWorkspaceSession(session => session + 1);
         setUser(offlineUser);
         setAccessToken('offline-dev-token');
         localStorage.setItem(
@@ -397,91 +567,51 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
         );
       } catch (error) {
         console.error("Login error:", error);
+        setLoginError(error instanceof Error ? error.message : 'Die Anmeldung konnte nicht bestätigt werden.');
         throw error;
       } finally {
-        setIsLoading(false);
+        loginPending.current = false;
+        if (!logoutPending.current) setIsLoading(false);
       }
     },
-    [apiUrl, authMode, isDesktopFileRuntime, supabaseAuth]
+    [apiUrl, authMode, bootstrapCentralSession, centralApiEnabled, supabaseAuth]
   );
 
   const register = useCallback(
     async (
       email: string,
       password: string,
+      companyName: string,
       firstName?: string,
       lastName?: string
     ) => {
+      if (logoutPending.current) throw new Error('Die Abmeldung läuft noch. Bitte kurz warten und erneut anmelden.');
       setIsLoading(true);
       try {
-        // Try Supabase first
-        if (authMode === "supabase") {
-          const { user: supabaseUser, error } = await supabaseAuth.signUp(
-            email,
-            password,
-            {
-              name:
-                `${firstName || ""} ${lastName || ""}`.trim() ||
-                email.split("@")[0],
-            }
-          );
-
-          if (error) {
-            throw new Error(error.message);
-          }
-
-          if (supabaseUser) {
-            const userData: User = {
-              id: supabaseUser.id,
-              email: supabaseUser.email,
-              firstName: firstName || supabaseUser.name.split(" ")[0],
-              lastName: lastName || supabaseUser.name.split(" ")[1] || "",
-              name: supabaseUser.name,
-              role: supabaseUser.role,
-              status: "ACTIVE",
-              permissions: [],
-            };
-
-            setUser(userData);
-
-            // Sync to localStorage
-            localStorage.setItem(
-              "bauplan_offline_user",
-              JSON.stringify(userData)
-            );
-
-            return;
-          }
-        }
-
-        // Fallback to API backend
-        if (authMode === "api") {
-          const response = await fetch(`${apiUrl}/auth/register`, {
+        // Productive registration always runs through the gateway. Only that
+        // trusted server may create a tenant and assign the first ADMIN role.
+        if (centralApiEnabled || authMode !== "offline") {
+          if (!apiUrl) throw new Error('Die zentrale Registrierung ist nicht konfiguriert.');
+          const response = await requestAuth(`${apiUrl}/auth/register`, {
             method: "POST",
-            credentials: "include",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ email, password, firstName, lastName }),
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              companyName,
+              email,
+              password,
+              firstName,
+              lastName,
+              acceptTerms: true,
+              confirmation: 'CREATE_ORGANIZATION_AND_ADMIN',
+            }),
           });
-
+          const payload = response.data;
           if (!response.ok) {
-            const error = await response.json();
-            throw new Error(error.error?.message || "Registration failed");
+            throw new Error(payload?.error?.message || 'Die Firma konnte nicht angelegt werden.');
           }
-
-          const { user: userData, accessToken: token } = await response.json();
-          setUser(userData);
-          setAccessToken(token);
-
-          // Update apiClient with new token
-          apiClient.setAccessToken(token);
-
-          // Sync to localStorage
-          localStorage.setItem(
-            "bauplan_offline_user",
-            JSON.stringify(userData)
-          );
+          return {
+            requiresEmailConfirmation: payload?.data?.requiresEmailConfirmation !== false,
+          };
         }
 
         // Offline mode
@@ -494,22 +624,26 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
             name:
               `${firstName || ""} ${lastName || ""}`.trim() ||
               email.split("@")[0],
-            role: "USER",
+            role: "ADMIN",
             status: "ACTIVE",
             permissions: [],
+            organizationId: `offline-org-${crypto.randomUUID()}`,
           };
 
           setUser(offlineUser);
+          setAccessToken('offline-dev-token');
           localStorage.setItem(
             "bauplan_offline_user",
             JSON.stringify(offlineUser)
           );
+          return { requiresEmailConfirmation: false };
         }
+        throw new Error('Die Registrierung ist nicht verfügbar.');
       } finally {
         setIsLoading(false);
       }
     },
-    [apiUrl, authMode, supabaseAuth]
+    [apiUrl, authMode, centralApiEnabled]
   );
 
   // Permission checker
@@ -556,6 +690,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
     accessToken,
     isLoading,
     isAuthenticated: !!user, // In offline mode, only check if user exists
+    sessionNotice,
+    loginError,
     login,
     register,
     logout,
@@ -564,15 +700,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
     hasRole,
   };
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={value}><AccountWorkspace account={user} session={workspaceSession} mode={authMode}>{children}</AccountWorkspace></AuthContext.Provider>;
 };
 
-export const useAuth = (): AuthContextType => {
-  const context = useContext(AuthContext);
-  if (context === undefined) {
-    throw new Error("useAuth must be used within an AuthProvider");
-  }
-  return context;
-};
+export const useAuth = (): AuthContextType =>
+  useContext(AuthContext) ?? defaultAuthContext;
 
 export default AuthContext;

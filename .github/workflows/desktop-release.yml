@@ -9,8 +9,16 @@ on:
       publish:
         description: "Publish artifacts to GitHub Releases"
         required: true
-        default: true
+        default: false
         type: boolean
+      release_tag:
+        description: "Existing version tag to publish, for example v0.0.2-beta.17"
+        required: false
+        default: ""
+        type: string
+
+env:
+  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || github.event.inputs.release_tag }}
 
 permissions:
   contents: write
@@ -38,6 +46,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG || github.sha }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -48,11 +58,41 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Prepare pinned E-invoice validator runtime (Windows)
+        if: matrix.platform == 'win'
+        run: npm run prepare:einvoice-validator
+
+      - name: Run desktop beta quality gate
+        run: npm run quality:beta
+
+      - name: Setup pnpm for invoice regression gate
+        if: matrix.platform == 'win'
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.23.0
+
+      - name: Install invoice benchmark dependencies
+        if: matrix.platform == 'win'
+        run: pnpm --dir backend install --frozen-lockfile --ignore-scripts
+
+      - name: Validate pinned invoice regression corpus
+        if: matrix.platform == 'win'
+        run: pnpm --dir backend quality:einvoice-corpus:official
+
+      - name: Preserve invoice regression reports
+        if: always() && matrix.platform == 'win'
+        uses: actions/upload-artifact@v4
+        with:
+          name: einvoice-regression-report
+          path: backend/output/einvoice-validation-quality/*
+          if-no-files-found: warn
+
       - name: Preflight checks
         env:
           PUBLISH_ENABLED: ${{ github.event_name == 'push' || github.event.inputs.publish == 'true' }}
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          WINDOWS_SIGNING_CERT_SHA256: ${{ secrets.WINDOWS_SIGNING_CERT_SHA256 }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -60,19 +100,14 @@ jobs:
           node scripts/desktop-release-preflight.cjs
           --platform=${{ matrix.verify_platform }}
           --publish=${{ env.PUBLISH_ENABLED }}
+          --tag=${{ env.RELEASE_TAG }}
 
       - name: Build web bundle
         run: npm run build
 
       - name: Build desktop artifacts (no publish)
         if: (github.event_name != 'push' && github.event.inputs.publish != 'true') && matrix.platform == 'win'
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: >
-          npx electron-builder
-          --${{ matrix.platform }}
-          --config.${{ matrix.platform }}.target=${{ matrix.target }}
-          --publish never
+        run: npm run build:desktop:win:unsigned
 
       - name: Build desktop artifacts (no publish, mac multi-target)
         if: (github.event_name != 'push' && github.event.inputs.publish != 'true') && matrix.platform == 'mac'
@@ -88,6 +123,7 @@ jobs:
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          WINDOWS_SIGNING_CERT_SHA256: ${{ secrets.WINDOWS_SIGNING_CERT_SHA256 }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -95,19 +131,33 @@ jobs:
           npx electron-builder
           --${{ matrix.platform }}
           --config.${{ matrix.platform }}.target=${{ matrix.target }}
-          --publish always
+          --config.forceCodeSigning=true
+          --publish never
 
       - name: Build and publish desktop artifacts (mac multi-target)
         if: (github.event_name == 'push' || github.event.inputs.publish == 'true') && matrix.platform == 'mac'
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: >
           npx electron-builder
           --mac dmg zip
-          --publish always
+          --config.forceCodeSigning=true
+          --publish never
+
+      - name: Smoke check unsigned Windows release artifacts
+        if: (github.event_name != 'push' && github.event.inputs.publish != 'true') && matrix.platform == 'win'
+        run: npm run verify:desktop-release:win:unsigned
 
       - name: Smoke check release artifacts
-        run: node scripts/verify-desktop-release.cjs --platform=${{ matrix.verify_platform }} --dir=release
+        if: (github.event_name == 'push' || github.event.inputs.publish == 'true') || matrix.platform != 'win'
+        env:
+          WINDOWS_SIGNING_CERT_SHA256: ${{ secrets.WINDOWS_SIGNING_CERT_SHA256 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: node scripts/verify-desktop-release.cjs --platform=${{ matrix.verify_platform }} --dir=release --expectSigned=${{ github.event_name == 'push' || github.event.inputs.publish == 'true' }}
 
       - name: Upload release artifacts
         uses: actions/upload-artifact@v4
@@ -137,12 +187,12 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('manual-{0}', github.run_id) }}
-          name: ${{ github.ref_type == 'tag' && format('Desktop Release {0}', github.ref_name) || format('Manual Desktop Build {0}', github.run_id) }}
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: Desktop Release ${{ env.RELEASE_TAG }}
           body: |
             Desktop build published by GitHub Actions.
 
-            Tag: `${{ github.ref_type == 'tag' && github.ref_name || format('manual-{0}', github.run_id) }}`
+            Tag: `${{ env.RELEASE_TAG }}`
             Commit: `${{ github.sha }}`
             Run: `${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}`
           files: |
@@ -152,5 +202,5 @@ jobs:
             release-artifacts/*.yml
             release-artifacts/*.blockmap
           draft: false
-          prerelease: ${{ github.ref_type != 'tag' || contains(github.ref_name, '-') }}
+          prerelease: ${{ contains(env.RELEASE_TAG, '-') }}
           fail_on_unmatched_files: true

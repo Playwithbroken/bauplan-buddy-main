@@ -14,6 +14,7 @@ import {
   DialogDescription,
 } from '../ui/dialog';
 import { DialogFrame } from '../ui/dialog-frame';
+import { DialogCancelButton } from '../ui/dialog-safety';
 import {
   Plus,
   Trash2,
@@ -35,8 +36,15 @@ import QuoteTemplatesService, { QuoteTemplate } from '../../services/quoteTempla
 import { QuoteTemplatesManager } from '../templates/QuoteTemplatesManager';
 import QuoteRevisionService from '../../services/quoteRevisionService';
 import { QuoteRevisionManager } from '../revisions/QuoteRevisionManager';
+import { BusinessPartnerCustomerSelect } from '../business-partner/BusinessPartnerCustomerSelect';
+import { formatBusinessPartnerAddress } from '../../domain/businessPartnerAddress';
+import { CompanyPositionPicker } from '@/components/position-catalog/CompanyPositionPicker';
+import { quotePositionDraftFromCompanyTemplate } from '@/components/quote/companyTemplateQuoteItem';
+import { getEnvVar } from '@/utils/env';
+import { quoteDraftRowAmounts } from '@/domain/quoteDraft';
 
 export interface QuotePosition {
+  title?: string;
   id: string;
   position: number;
   description: string;
@@ -49,6 +57,8 @@ export interface QuotePosition {
   discount?: number; // Percentage discount
 }
 
+import DocumentTemplateOverrideEditor from '@/components/settings/DocumentTemplateOverrideEditor';
+
 export interface Customer {
   id: string;
   name: string;
@@ -59,6 +69,7 @@ export interface Customer {
 }
 
 export interface QuoteFormData {
+  documentTemplate?: import('@/domain/documentTemplates').DocumentTemplate;
   customer: Customer | null;
   projectName: string;
   projectAddress: string;
@@ -86,6 +97,8 @@ export const UNITS = [
   { value: 'm3', label: 'Kubikmeter' },
   { value: 'kg', label: 'Kilogramm' },
   { value: 't', label: 'Tonne' },
+  { value: 'l', label: 'Liter' },
+  { value: 'km', label: 'Kilometer' },
   { value: 'h', label: 'Stunde' },
   { value: 'tag', label: 'Tag' },
   { value: 'pauschal', label: 'Pauschal' }
@@ -105,7 +118,7 @@ export const CATEGORIES = [
 ];
 
 interface EnhancedQuoteCreationProps {
-  onQuoteCreated?: (quote: QuoteFormData & { id: string; number: string }) => void;
+  onQuoteCreated?: (quote: QuoteFormData & { id: string; number: string; status?: 'draft' | 'sent' }) => void | Promise<void>;
   initialData?: Partial<QuoteFormData>;
   editMode?: boolean;
   quoteId?: string; // For revision tracking
@@ -190,7 +203,7 @@ export const EnhancedQuoteCreation: React.FC<EnhancedQuoteCreationProps> = ({
   }, [formData.validUntil]);
 
   const handleAddPosition = () => {
-    if (!newPosition.description || !newPosition.quantity || !newPosition.unitPrice) {
+    if (!newPosition.description?.trim() || newPosition.description.length > 4000 || (newPosition.title?.trim().length ?? 0) > 150 || !Number.isFinite(newPosition.quantity) || Number(newPosition.quantity) <= 0 || !Number.isFinite(newPosition.unitPrice) || Number(newPosition.unitPrice) < 0) {
       toast({
         title: "Fehlende Angaben",
         description: "Bitte füllen Sie alle Pflichtfelder aus",
@@ -202,9 +215,12 @@ export const EnhancedQuoteCreation: React.FC<EnhancedQuoteCreationProps> = ({
     const quantity = Number(newPosition.quantity) || 0;
     const unitPrice = Number(newPosition.unitPrice) || 0;
     const discount = Number(newPosition.discount) || 0;
-    const baseTotal = quantity * unitPrice;
-    const discountAmount = (baseTotal * discount) / 100;
-    const total = baseTotal - discountAmount;
+    const amounts = quoteDraftRowAmounts({ quantity: String(quantity), baseUnitPrice: String(unitPrice), adjustmentType: discount ? 'discount' : 'none', percent: String(discount) });
+    if (!amounts) {
+      toast({ title: 'Preise prüfen', description: 'Einzelpreis: höchstens vier Nachkommastellen. Nachlass: 0–100 % mit höchstens zwei Nachkommastellen.', variant: 'destructive' });
+      return;
+    }
+    const total = amounts.total;
 
     const position: QuotePosition = {
       id: editingPositionId || `pos_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
@@ -212,6 +228,7 @@ export const EnhancedQuoteCreation: React.FC<EnhancedQuoteCreationProps> = ({
         formData.positions.find(p => p.id === editingPositionId)?.position || 0 :
         formData.positions.length + 1,
       description: newPosition.description || '',
+      ...(newPosition.title?.trim() ? { title: newPosition.title.trim() } : {}),
       quantity,
       unit: newPosition.unit || 'stk',
       unitPrice,
@@ -235,6 +252,7 @@ export const EnhancedQuoteCreation: React.FC<EnhancedQuoteCreationProps> = ({
 
     // Reset form
     setNewPosition({
+      title: '',
       description: '',
       quantity: 1,
       unit: 'stk',
@@ -328,8 +346,6 @@ export const EnhancedQuoteCreation: React.FC<EnhancedQuoteCreationProps> = ({
           summary
         };
         
-        // Create initial revision
-        revisionService.createInitialRevision(quote, summary);
       } else {
         // Update existing quote
         quote = {
@@ -341,27 +357,20 @@ export const EnhancedQuoteCreation: React.FC<EnhancedQuoteCreationProps> = ({
           summary
         };
         
-        // Create new revision
-        revisionService.createRevision(
-          quoteId,
-          quote,
-          summary,
-          'Quote updated',
-          false // Minor change by default
-        );
       }
 
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
+      await onQuoteCreated?.(quote);
+
+      if (isNewQuote) {
+        revisionService.createInitialRevision(quote, summary);
+      } else {
+        revisionService.createRevision(quoteId, quote, summary, 'Angebot aktualisiert', false);
+      }
+
       toast({
-        title: action === 'send' ? "Angebot versendet" : "Angebot gespeichert",
-        description: `Angebot ${quote.number} wurde erfolgreich ${action === 'send' ? 'versendet' : 'als Entwurf gespeichert'}`,
+        title: action === 'send' ? "Angebot als versendet markiert" : "Angebot gespeichert",
+        description: `Angebot ${quote.number} wurde erfolgreich ${action === 'send' ? 'gespeichert und als versendet markiert' : 'als Entwurf gespeichert'}`,
       });
-
-      if (onQuoteCreated) {
-        onQuoteCreated(quote);
-      }
 
     } catch (error) {
       toast({
@@ -429,26 +438,25 @@ export const EnhancedQuoteCreation: React.FC<EnhancedQuoteCreationProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="customer">Kunde auswählen</Label>
-                  <Select onValueChange={(value) => {
-                    // In real app, this would fetch customer data
-                    const mockCustomer: Customer = {
-                      id: value,
-                      name: value === 'mueller' ? 'Familie Müller' : value === 'techcorp' ? 'TechCorp GmbH' : 'Hausverwaltung Nord',
-                      email: `${value}@example.com`,
-                      phone: '+49 123 456789',
-                      address: 'Musterstraße 1, 12345 Musterstadt'
-                    };
-                    setFormData(prev => ({ ...prev, customer: mockCustomer }));
-                  }}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Kunde auswählen..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="mueller">Familie Müller</SelectItem>
-                      <SelectItem value="techcorp">TechCorp GmbH</SelectItem>
-                      <SelectItem value="hausverwaltung">Hausverwaltung Nord</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <BusinessPartnerCustomerSelect
+                    value={formData.customer?.id}
+                    disabled={isSubmitting}
+                    onChange={(partner) => {
+                      const contact = partner.contacts[0];
+                      setFormData(prev => ({
+                        ...prev,
+                        documentTemplate: prev.customer?.id === partner.id ? prev.documentTemplate : undefined,
+                        customer: {
+                          id: partner.id,
+                          name: partner.displayName || partner.legalName,
+                          company: partner.legalName,
+                          email: partner.email || contact?.email || '',
+                          phone: partner.phone || contact?.phone || '',
+                          address: formatBusinessPartnerAddress(partner),
+                        },
+                      }));
+                    }}
+                  />
                 </div>
                 
                 {formData.customer && (
@@ -506,6 +514,7 @@ export const EnhancedQuoteCreation: React.FC<EnhancedQuoteCreationProps> = ({
             </CardContent>
           </Card>
 
+          <DocumentTemplateOverrideEditor kind="quote" customerId={formData.customer?.id} value={formData.documentTemplate} onChange={documentTemplate => setFormData(prev => ({ ...prev, documentTemplate }))} />
           {/* Positions */}
           <Card>
             <CardHeader>
@@ -545,7 +554,8 @@ export const EnhancedQuoteCreation: React.FC<EnhancedQuoteCreationProps> = ({
                               </Badge>
                             )}
                           </div>
-                          <h4 className="font-medium">{position.description}</h4>
+                          {position.title ? <h4 className="font-semibold">{position.title}</h4> : null}
+                          <p className="whitespace-pre-wrap text-sm">{position.description}</p>
                           <p className="text-sm text-muted-foreground">
                             {position.quantity} {position.unit} × €{position.unitPrice.toLocaleString()} = €{position.total.toLocaleString()}
                           </p>
@@ -559,6 +569,7 @@ export const EnhancedQuoteCreation: React.FC<EnhancedQuoteCreationProps> = ({
                             variant="ghost"
                             size="sm"
                             onClick={() => handleMovePosition(position.id, 'up')}
+                            aria-label={`Position ${position.position} nach oben verschieben`}
                             disabled={index === 0}
                           >
                             <ArrowUp className="h-4 w-4" />
@@ -567,6 +578,7 @@ export const EnhancedQuoteCreation: React.FC<EnhancedQuoteCreationProps> = ({
                             variant="ghost"
                             size="sm"
                             onClick={() => handleMovePosition(position.id, 'down')}
+                            aria-label={`Position ${position.position} nach unten verschieben`}
                             disabled={index === formData.positions.length - 1}
                           >
                             <ArrowDown className="h-4 w-4" />
@@ -575,6 +587,7 @@ export const EnhancedQuoteCreation: React.FC<EnhancedQuoteCreationProps> = ({
                             variant="ghost"
                             size="sm"
                             onClick={() => handleDuplicatePosition(position)}
+                            aria-label={`Position ${position.position} duplizieren`}
                           >
                             <Copy className="h-4 w-4" />
                           </Button>
@@ -582,6 +595,7 @@ export const EnhancedQuoteCreation: React.FC<EnhancedQuoteCreationProps> = ({
                             variant="ghost"
                             size="sm"
                             onClick={() => handleEditPosition(position)}
+                            aria-label={`Position ${position.position} bearbeiten`}
                           >
                             <Settings className="h-4 w-4" />
                           </Button>
@@ -589,6 +603,7 @@ export const EnhancedQuoteCreation: React.FC<EnhancedQuoteCreationProps> = ({
                             variant="ghost"
                             size="sm"
                             onClick={() => handleDeletePosition(position.id)}
+                            aria-label={`Position ${position.position} löschen`}
                             className="text-destructive"
                           >
                             <Trash2 className="h-4 w-4" />
@@ -669,14 +684,14 @@ export const EnhancedQuoteCreation: React.FC<EnhancedQuoteCreationProps> = ({
                 className="w-full"
               >
                 <Send className="h-4 w-4 mr-2" />
-                {isSubmitting ? 'Senden...' : 'Angebot versenden'}
+                {isSubmitting ? 'Speichern...' : 'Speichern und als versendet markieren'}
               </Button>
 
               {!formData.customer && (
                 <Alert>
                   <AlertCircle className="h-4 w-4" />
                   <AlertDescription>
-                    Wählen Sie einen Kunden aus, um das Angebot zu versenden.
+                    Wählen Sie einen Kunden aus, um das Angebot als versendet zu markieren.
                   </AlertDescription>
                 </Alert>
               )}
@@ -706,23 +721,34 @@ export const EnhancedQuoteCreation: React.FC<EnhancedQuoteCreationProps> = ({
           preventOutsideClose={true}
           footer={
             <div className="flex justify-between w-full">
-              <Button variant="outline" onClick={() => setShowPositionDialog(false)}>
+              <DialogCancelButton variant="outline" onCancel={() => setShowPositionDialog(false)}>
                 Abbrechen
-              </Button>
+              </DialogCancelButton>
               <Button onClick={handleAddPosition}>
                 {editingPositionId ? 'Position aktualisieren' : 'Position hinzufügen'}
               </Button>
             </div>
           }
         >
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-2">
+          <div className="grid grid-cols-1 dialog-md:grid-cols-2 gap-4">
+            {showPositionDialog && getEnvVar('VITE_USE_API', 'false') === 'true' ? <div className="dialog-md:col-span-2"><CompanyPositionPicker onSelect={template => {
+              const draft = quotePositionDraftFromCompanyTemplate(template, formData.taxRate);
+              if (!draft) { toast({ title: 'Steuersatz prüfen', description: 'Diese Vorlage hat einen anderen Steuersatz als das Angebot. Bitte die steuerliche Behandlung zuerst prüfen; der Angebotssteuersatz wird nicht automatisch verändert.', variant: 'destructive' }); return; }
+              setNewPosition(prev => ({ ...prev, ...draft }));
+            }} /></div> : null}
+            <div className="space-y-2 dialog-md:col-span-2">
+              <Label htmlFor="position-title">Positionsüberschrift (optional)</Label>
+              <Input id="position-title" maxLength={150} value={newPosition.title || ''} onChange={e => setNewPosition(prev => ({ ...prev, title: e.target.value }))} placeholder="Zum Beispiel: Stahlgeländer, feuerverzinkt" />
+            </div>
+            <div className="space-y-2 dialog-md:col-span-2">
               <Label htmlFor="description">Beschreibung *</Label>
-              <Input
+              <Textarea
                 id="description"
+                maxLength={4000}
+                rows={5}
                 value={newPosition.description}
                 onChange={(e) => setNewPosition(prev => ({ ...prev, description: e.target.value }))}
-                placeholder="Beschreibung der Leistung"
+                placeholder="Ausführlicher Langtext unter der Überschrift, einschließlich Ausführung und Leistungsumfang"
               />
             </div>
             
@@ -736,6 +762,7 @@ export const EnhancedQuoteCreation: React.FC<EnhancedQuoteCreationProps> = ({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
+                  {newPosition.category && !CATEGORIES.some(cat => cat.value === newPosition.category) ? <SelectItem value={newPosition.category}>{newPosition.category}</SelectItem> : null}
                   {CATEGORIES.map(cat => (
                     <SelectItem key={cat.value} value={cat.value}>
                       {cat.label}
@@ -767,6 +794,7 @@ export const EnhancedQuoteCreation: React.FC<EnhancedQuoteCreationProps> = ({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
+                  {newPosition.unit && !UNITS.some(unit => unit.value === newPosition.unit) ? <SelectItem value={newPosition.unit}>{newPosition.unit}</SelectItem> : null}
                   {UNITS.map(unit => (
                     <SelectItem key={unit.value} value={unit.value}>
                       {unit.label}
@@ -784,7 +812,7 @@ export const EnhancedQuoteCreation: React.FC<EnhancedQuoteCreationProps> = ({
                 value={newPosition.unitPrice}
                 onChange={(e) => setNewPosition(prev => ({ ...prev, unitPrice: Number(e.target.value) }))}
                 min="0"
-                step="0.01"
+                step="0.0001"
               />
             </div>
             

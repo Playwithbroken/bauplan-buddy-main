@@ -1,21 +1,36 @@
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
-import { popVariants } from "@/lib/animations";
-import { useDialogManager } from "@/contexts/DialogManagerContext";
+import { Maximize2, Minimize2, Minus, X } from "lucide-react";
+import { DialogLayerContext, useDialogManager } from "@/contexts/DialogManagerContext";
+import { DialogSafetyProvider, useDialogSafety } from './dialog-safety';
+import { useDialogFieldSafety } from '@/hooks/useDialogFieldSafety';
+import { fitDialogGeometry } from '@/domain/dialogWindowGeometry';
 
 import { cn } from "@/lib/utils";
 
-const Dialog = DialogPrimitive.Root;
-
-// Multi-window wrapper that allows multiple dialogs to be open simultaneously
-const MultiWindowDialog = ({
+const Dialog = ({
   modal = false,
+  dirty,
+  busy,
+  confirmClose,
+  onOpenChange,
   ...props
 }: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Root> & {
   modal?: boolean;
-}) => <DialogPrimitive.Root modal={modal} {...props} />;
+  dirty?: boolean;
+  busy?: boolean;
+  confirmClose?: boolean;
+}) => {
+  const [internalOpen, setInternalOpen] = React.useState(props.defaultOpen ?? false);
+  const open = props.open ?? internalOpen;
+  const changeOpen = React.useCallback((next: boolean) => { if (props.open === undefined) setInternalOpen(next); onOpenChange?.(next); }, [onOpenChange, props.open]);
+  return <DialogSafetyProvider open={open} dirty={dirty} busy={busy} confirmClose={confirmClose} onOpenChange={changeOpen}>
+    {change => <DialogPrimitive.Root modal={modal} {...props} open={open} onOpenChange={change} />}
+  </DialogSafetyProvider>;
+};
+
+// Multi-window wrapper that allows multiple dialogs to be open simultaneously
+const MultiWindowDialog = Dialog;
 
 const DialogTrigger = DialogPrimitive.Trigger;
 
@@ -44,7 +59,6 @@ const MIN_DIALOG_WIDTH = 320;
 const MIN_DIALOG_HEIGHT = 240;
 const DEFAULT_MAX_WIDTH = 1920;
 const DEFAULT_MAX_HEIGHT = 1200;
-
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
@@ -55,6 +69,8 @@ const DialogContent = React.forwardRef<
     initialPosition?: DialogContentPosition;
     disableMotionTransform?: boolean;
     modal?: boolean;
+    autosave?: boolean;
+    autosaveKey?: string;
   }
 >(
   (
@@ -68,8 +84,12 @@ const DialogContent = React.forwardRef<
       initialPosition,
       disableMotionTransform,
       onMouseDown,
+      onFocusCapture,
+      onEscapeKeyDown,
       style,
       modal,
+      autosave = true,
+      autosaveKey,
       ...props
     },
     ref
@@ -84,11 +104,13 @@ const DialogContent = React.forwardRef<
     } = useDialogManager();
 
     const isActive = activeDialogId === dialogId;
+    const [contentMounted, setContentMounted] = React.useState(false);
 
     React.useEffect(() => {
+      if (!contentMounted) return;
       registerDialog(dialogId);
       return () => unregisterDialog(dialogId);
-    }, [dialogId, registerDialog, unregisterDialog]);
+    }, [contentMounted, dialogId, registerDialog, unregisterDialog]);
 
     const zIndex = getZIndex(dialogId);
 
@@ -99,6 +121,9 @@ const DialogContent = React.forwardRef<
       width?: number;
       height?: number;
     }>({});
+    const [windowState, setWindowState] = React.useState<
+      "normal" | "minimized" | "maximized"
+    >("normal");
     const [interactionMode, setInteractionMode] = React.useState<
       "drag" | "resize" | null
     >(null);
@@ -113,10 +138,34 @@ const DialogContent = React.forwardRef<
       direction: "se",
     });
     const contentRef = React.useRef<HTMLDivElement | null>(null);
+    const fieldSafety = useDialogFieldSafety(contentRef, contentMounted, autosave, autosaveKey);
+    const { requestClose } = useDialogSafety();
+    React.useEffect(() => {
+      if (!isActive) return;
+      const escape = () => {
+        const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+        onEscapeKeyDown?.(event);
+        if (!event.defaultPrevented) requestClose();
+      };
+      window.addEventListener('bauplan:close-active-dialog', escape);
+      return () => window.removeEventListener('bauplan:close-active-dialog', escape);
+    }, [isActive, onEscapeKeyDown, requestClose]);
+    const previousWindowRef = React.useRef<{
+      width?: number;
+      height?: number;
+      x: number;
+      y: number;
+    }>({
+      width: undefined,
+      height: undefined,
+      x: 0,
+      y: 0,
+    });
 
     const setRefs = React.useCallback(
       (node: HTMLDivElement | null) => {
         contentRef.current = node;
+        setContentMounted(Boolean(node));
         if (typeof ref === "function") {
           ref(node);
         } else if (ref) {
@@ -130,7 +179,8 @@ const DialogContent = React.forwardRef<
       if (initialPosition) {
         setPosition(initialPosition);
       }
-    }, [initialPosition?.x, initialPosition?.y]);
+    }, [initialPosition]);
+
 
     const startDrag = React.useCallback(
       (event: React.MouseEvent) => {
@@ -172,10 +222,12 @@ const DialogContent = React.forwardRef<
         if (interactionMode === "drag" && draggable) {
           const deltaX = event.screenX - dragOriginRef.current.screenX;
           const deltaY = event.screenY - dragOriginRef.current.screenY;
-          setPosition({
+          const rect = contentRef.current?.getBoundingClientRect();
+          const fitted = fitDialogGeometry({ width: rect?.width || MIN_DIALOG_WIDTH, height: rect?.height || MIN_DIALOG_HEIGHT,
             x: dragOriginRef.current.x + deltaX,
             y: dragOriginRef.current.y + deltaY,
-          });
+          }, { width: window.innerWidth, height: window.innerHeight });
+          setPosition({ x: fitted.x, y: fitted.y });
           return;
         }
 
@@ -233,8 +285,9 @@ const DialogContent = React.forwardRef<
             nextY = positionY - heightDelta / 2;
           }
 
-          setDimensions({ width: nextWidth, height: nextHeight });
-          setPosition({ x: nextX, y: nextY });
+          const fitted = fitDialogGeometry({ width: nextWidth, height: nextHeight, x: nextX, y: nextY }, { width: window.innerWidth, height: window.innerHeight });
+          setDimensions({ width: fitted.width, height: fitted.height });
+          setPosition({ x: fitted.x, y: fitted.y });
         }
       };
 
@@ -269,6 +322,7 @@ const DialogContent = React.forwardRef<
         onMouseDown?.(event);
         if (event.defaultPrevented || !draggable) return;
         const target = event.target as HTMLElement;
+        if (target.closest('button, input, textarea, select, a, [role="button"], [data-dialog-drag-ignore]')) return;
         const handle = target?.closest("[data-dialog-drag-handle]");
         const isDialogBackground = target === event.currentTarget;
 
@@ -283,6 +337,8 @@ const DialogContent = React.forwardRef<
       disableMotionTransform || draggable || resizable;
 
     const isDefaultPosition = position.x === 0 && position.y === 0;
+    const isMaximized = windowState === "maximized";
+    const isMinimized = windowState === "minimized";
 
     const transformValue = isDefaultPosition
       ? "translate(-50%, -50%)"
@@ -290,60 +346,161 @@ const DialogContent = React.forwardRef<
 
     const combinedStyle: React.CSSProperties = {
       ...(style ?? {}),
-      ...((draggable || resizable) && !disableMotionTransform
+      // Generic enter keyframes also animate transform and otherwise override
+      // the centered/manual geometry during the first frame of an opening window.
+      ...(shouldDisableTransformAnimation ? { animation: 'none' } : {}),
+      ...((draggable || resizable || isMaximized) && !disableMotionTransform
         ? {
-            transform: transformValue,
+            transform: isMaximized ? "translate(-50%, -50%)" : transformValue,
           }
         : {}),
-      ...(resizable && typeof dimensions.width === "number"
+      ...(isMaximized
+        ? {
+            width: "100vw",
+            height: "100dvh",
+            maxWidth: "100vw",
+            maxHeight: "100dvh",
+          }
+        : {}),
+      ...(isMinimized
+        ? {
+            height: "72px",
+            maxHeight: "72px",
+          }
+        : {}),
+      ...(resizable && !isMaximized && typeof dimensions.width === "number"
         ? { width: `${dimensions.width}px` }
         : {}),
-      ...(resizable && typeof dimensions.height === "number"
+      ...(resizable && !isMaximized && !isMinimized && typeof dimensions.height === "number"
         ? { height: `${dimensions.height}px` }
         : {}),
     };
 
+    const toggleMaximize = () => {
+      if (isMaximized) {
+        setWindowState("normal");
+        setPosition({
+          x: previousWindowRef.current.x,
+          y: previousWindowRef.current.y,
+        });
+        setDimensions({
+          width: previousWindowRef.current.width,
+          height: previousWindowRef.current.height,
+        });
+        return;
+      }
+
+      previousWindowRef.current = {
+        width: dimensions.width,
+        height: dimensions.height,
+        x: position.x,
+        y: position.y,
+      };
+      setWindowState("maximized");
+    };
+
+    const toggleMinimize = () => {
+      setWindowState((current) =>
+        current === "minimized" ? "normal" : "minimized",
+      );
+    };
+
+    React.useEffect(() => {
+      if (!contentMounted || disableMotionTransform) return;
+      const keepVisible = () => {
+        if (!contentRef.current || windowState !== 'normal') return;
+        const rect = contentRef.current.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const fitted = fitDialogGeometry({ width: rect.width, height: rect.height, x: position.x, y: position.y }, { width: window.innerWidth, height: window.innerHeight });
+        setPosition(current => current.x === fitted.x && current.y === fitted.y ? current : { x: fitted.x, y: fitted.y });
+        if (rect.width > fitted.width || rect.height > fitted.height) setDimensions({ width: fitted.width, height: fitted.height });
+      };
+      keepVisible();
+      window.addEventListener('resize', keepVisible);
+      return () => window.removeEventListener('resize', keepVisible);
+    }, [contentMounted, disableMotionTransform, position.x, position.y, windowState]);
+
     return (
-      <DialogPortal>
+      <DialogLayerContext.Provider value={zIndex}><DialogPortal>
         {modal && <DialogOverlay />}
         <DialogPrimitive.Content
           ref={setRefs}
+          data-dialog-id={dialogId}
           className={cn(
-            "fixed left-1/2 z-[101] grid w-[95vw] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-0 rounded-[calc(var(--radius)*1.5)] border border-border/50 bg-card/95 backdrop-blur-xl shadow-layered-xl transition-all duration-300 ease-out max-h-[95vh] overflow-hidden",
+            // Geometry must settle immediately: viewport clamping must never capture an animated intermediate size.
+            "dialog-container fixed left-1/2 z-[101] grid w-[95vw] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-0 rounded-[calc(var(--radius)*1.5)] border border-border bg-card text-card-foreground shadow-layered-xl transition-[box-shadow,border-color,background-color] duration-300 ease-out max-h-[95vh] overflow-hidden",
             isActive
               ? "border-primary/50 ring-1 ring-primary/20 shadow-primary/10"
-              : "opacity-90 grayscale-[0.2]",
-            shouldDisableTransformAnimation ? "top-1/2" : "top-[40%]",
+              : "shadow-lg",
+            shouldDisableTransformAnimation || isMaximized ? "top-1/2" : "top-[40%]",
             shouldDisableTransformAnimation
               ? "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0"
               : "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=open]:slide-in-from-top-[38%] data-[state=closed]:slide-out-to-top-[38%]",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background motion-reduce:transition-none sm:max-w-xl sm:rounded-[calc(var(--radius)*1.5)]",
+            isMaximized && "w-screen max-w-none max-h-none rounded-none",
+            isMinimized && "max-h-[72px]",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background motion-reduce:transition-none sm:rounded-[calc(var(--radius)*1.5)]",
             interactionMode && "transition-none",
             className
           )}
           onInteractOutside={
             preventOutsideClose ? (e) => e.preventDefault() : undefined
           }
-          onEscapeKeyDown={
-            preventOutsideClose ? (e) => e.preventDefault() : undefined
-          }
+          onEscapeKeyDown={event => {
+            if (isActive) onEscapeKeyDown?.(event);
+            else { event.preventDefault(); window.dispatchEvent(new Event('bauplan:close-active-dialog')); }
+          }}
           onMouseDown={(e) => {
             handleContentMouseDown(e);
             focusDialog(dialogId);
           }}
+          onFocusCapture={(e) => {
+            focusDialog(dialogId);
+            onFocusCapture?.(e);
+          }}
           style={{ ...combinedStyle, zIndex }}
           {...props}
         >
+          {fieldSafety.available && <div role="status" className="border-b bg-muted p-3 text-sm" data-dialog-drag-ignore>
+            <p>Ein Zwischenentwurf ist in dieser Sitzung vorhanden. Wiederherstellen ersetzt passende Eingabefelder; Dateien und Unterschriften sind nicht enthalten.</p>
+            <div className="mt-2 flex flex-wrap gap-3"><button type="button" className="underline" onClick={fieldSafety.restore}>Zwischenentwurf wiederherstellen</button><button type="button" className="underline" onClick={fieldSafety.discard}>Zwischenentwurf verwerfen</button></div>
+          </div>}
+          {fieldSafety.status && <p role="status" className="px-4 py-2 text-xs text-muted-foreground">{fieldSafety.status === 'failed' ? 'Zwischensicherung fehlgeschlagen. Fenster offen lassen und Eingaben regulär speichern.' : fieldSafety.status === 'restored' ? 'Zwischenentwurf wiederhergestellt – bitte vor dem Speichern prüfen.' : 'Eingabefelder in dieser Sitzung zwischengesichert.'}</p>}
           {children}
           {!hideDefaultClose && (
-            <DialogPrimitive.Close
-              aria-label="Dialog schliessen"
-              className="absolute right-4 top-4 rounded-[var(--radius)] border border-transparent p-1.5 text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-1 focus:ring-offset-background disabled:pointer-events-none"
+            <div
+              className="absolute right-3 top-3 z-20 flex items-center gap-1"
               data-dialog-drag-ignore
             >
-              <X className="h-4 w-4" aria-hidden="true" />
-              <span className="sr-only">Schliessen</span>
-            </DialogPrimitive.Close>
+              <button
+                type="button"
+                aria-label={isMinimized ? "Fenster wiederherstellen" : "Fenster minimieren"}
+                className="rounded-[var(--radius)] border border-transparent p-1.5 text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground"
+                onClick={toggleMinimize}
+              >
+                <Minus className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-label={isMaximized ? "Fenster wiederherstellen" : "Fenster maximieren"}
+                className="rounded-[var(--radius)] border border-transparent p-1.5 text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground"
+                onClick={toggleMaximize}
+              >
+                {isMaximized ? (
+                  <Minimize2 className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => requestClose()}
+                aria-label="Dialog schliessen"
+                className="rounded-[var(--radius)] border border-transparent p-1.5 text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-1 focus:ring-offset-background disabled:pointer-events-none"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+                <span className="sr-only">Schliessen</span>
+              </button>
+            </div>
           )}
 
           {resizable && (
@@ -423,39 +580,41 @@ const DialogContent = React.forwardRef<
             </>
           )}
         </DialogPrimitive.Content>
-      </DialogPortal>
+      </DialogPortal></DialogLayerContext.Provider>
     );
   }
 );
 DialogContent.displayName = DialogPrimitive.Content.displayName;
 
-const DialogHeader = ({
+const DialogHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(({
   className,
   ...props
-}: React.HTMLAttributes<HTMLDivElement>) => (
+}, ref) => (
   <div
+    ref={ref}
     className={cn(
-      "flex flex-col space-y-1.5 text-center sm:text-left cursor-move",
+      "flex flex-col space-y-1.5 border-b border-border/50 bg-background/50 px-4 pb-3 pt-4 pr-24 text-center sm:px-6 sm:text-left cursor-move",
       className
     )}
     data-dialog-drag-handle
     {...props}
   />
-);
+));
 DialogHeader.displayName = "DialogHeader";
 
-const DialogFooter = ({
+const DialogFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(({
   className,
   ...props
-}: React.HTMLAttributes<HTMLDivElement>) => (
+}, ref) => (
   <div
+    ref={ref}
     className={cn(
-      "flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2",
+      "dialog-footer flex flex-col-reverse gap-2 border-t border-border/50 bg-muted/20 px-4 pb-4 pt-4 dialog-sm:flex-row dialog-sm:flex-wrap dialog-sm:justify-end dialog-sm:px-6",
       className
     )}
     {...props}
   />
-);
+));
 DialogFooter.displayName = "DialogFooter";
 
 const DialogTitle = React.forwardRef<

@@ -6,33 +6,24 @@ import {
   FolderOpen,
   FileText,
   Receipt,
-  CheckCircle,
   Calendar,
   Users,
   FileImage,
-  Users2,
-  BarChart3,
-  HardHat,
   Settings,
   LogOut,
   ChevronUp,
   User2,
-  Truck,
-  MessageCircle,
   Keyboard,
-  HelpCircle,
-  Warehouse,
   Sun,
   Moon,
   Monitor,
   Palette,
   Contrast,
   Check,
-  Calculator,
+  ShoppingCart,
 } from "lucide-react";
 
 import LanguageSelector from "@/components/LanguageSelector";
-import { TeamPresence } from "@/components/realtime";
 import { SearchForm } from "@/components/search-form";
 import { KeyboardShortcutsPanel } from "@/components/ui/keyboard-shortcuts-panel";
 import {
@@ -56,21 +47,36 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { useMobileUI } from "@/hooks/useMobileUI";
 import { useTheme } from "@/hooks/useTheme";
 import { useToast } from "@/hooks/use-toast";
+import { getEnvVar } from '@/utils/env';
 
-export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
+function readWorkspaceBrand() {
+  try { return { name: localStorage.getItem('bauplan_company_name') || 'Bauplan Buddy', logo: localStorage.getItem('bauplan_company_logo') || '' }; }
+  catch { return { name: 'Bauplan Buddy', logo: '' }; }
+}
+
+export function AppSidebar({ brand, ...props }: React.ComponentProps<typeof Sidebar> & { brand?: { name: string; logo: string } }) {
   const location = useLocation();
   const { t } = useLanguage();
   const { user, logout } = useAuth();
   const { isMobile, triggerHapticFeedback } = useMobileUI();
+  const { setOpenMobile } = useSidebar();
   const { theme, isHighContrast, setTheme, toggleHighContrast } = useTheme();
   const { toast } = useToast();
   const [isShortcutsOpen, setIsShortcutsOpen] = React.useState(false);
+  const [storedBrand, setStoredBrand] = React.useState(readWorkspaceBrand);
+  React.useEffect(() => {
+    const refresh = () => setStoredBrand(readWorkspaceBrand());
+    window.addEventListener('bauplan:organization-profile-updated', refresh);
+    return () => window.removeEventListener('bauplan:organization-profile-updated', refresh);
+  }, []);
+  const workspaceBrand = brand || storedBrand;
 
   const handleLogout = () => {
     triggerHapticFeedback(10);
@@ -80,6 +86,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const handleNavigation = () => {
     if (isMobile) {
       triggerHapticFeedback(10);
+      setOpenMobile(false);
     }
   };
 
@@ -106,22 +113,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           description: t("navigation.quotesDesc"),
         },
         {
-          title: "Auftragsbestätigungen",
-          url: "/order-confirmations",
-          icon: CheckCircle,
-          description: "Verwaltung und Übersicht aller Auftragsbestätigungen",
-        },
-        {
           title: t("navigation.invoices"),
           url: "/invoices",
           icon: Receipt,
           description: t("navigation.invoicesDesc"),
-        },
-        {
-          title: "Lieferscheine",
-          url: "/delivery-notes",
-          icon: Truck,
-          description: "Verwaltung und Übersicht aller Lieferscheine",
         },
       ],
     },
@@ -134,12 +129,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           icon: Calendar,
           description: t("navigation.calendarDesc"),
         },
-        {
-          title: "Team-Chat",
-          url: "/chat",
-          icon: MessageCircle,
-          description: "Echtzeitchat für Teams und Projektkoordination",
-        },
+        { title: 'Einkauf & Lieferungen', url: '/operations', icon: ShoppingCart, description: 'Bestellungen, Wareneingang und Eingangsrechnungen' },
         {
           title: t("navigation.customers"),
           url: "/customers",
@@ -147,66 +137,17 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           description: t("navigation.customersDesc"),
         },
         {
-          title: t("navigation.suppliers"),
-          url: "/suppliers",
-          icon: Truck,
-          description: t("navigation.suppliersDesc"),
-        },
-        {
           title: t("navigation.documents"),
           url: "/documents",
           icon: FileImage,
           description: t("navigation.documentsDesc"),
         },
-        {
-          title: t("navigation.teams"),
-          url: "/teams",
-          icon: Users2,
-          description: t("navigation.teamsDesc"),
-        },
-      ],
-    },
-    {
-      title: t("navigation.analysis"),
-      items: [
-        {
-          title: t("navigation.analytics"),
-          url: "/analytics",
-          icon: BarChart3,
-          description: t("navigation.analyticsDesc"),
-        },
-        {
-          title: "BWA",
-          url: "/bwa",
-          icon: Calculator,
-          description: "Betriebswirtschaftliche Auswertung",
-        },
-        {
-          title: t("navigation.procurement"),
-          url: "/procurement",
-          icon: Warehouse,
-          description: t("navigation.procurementDesc"),
-        },
-        {
-          title: t("navigation.fieldService"),
-          url: "/field",
-          icon: HardHat,
-          description: t("navigation.fieldServiceDesc"),
-        },
-      ],
-    },
-    {
-      title: "Support",
-      items: [
-        {
-          title: "Dokumentation",
-          url: "/documentation",
-          icon: HelpCircle,
-          description: "Hilfe und Anleitungen für Bauplan Buddy",
-        },
       ],
     },
   ];
+  if (user?.role === 'ADMIN' || user?.role === 'MANAGER') navigationItems.push({ title: 'Firma', items: [
+    { title: 'Team & Benutzer', url: '/team', icon: Users, description: 'Mitarbeiter, Einladungen und zentrale Rollen' },
+  ] });
 
   return (
     <Sidebar variant="inset" {...props}>
@@ -214,25 +155,23 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild>
-              <Link to="/">
+              <Link to="/" className="button">
                 <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-                  <Building className="size-4" />
+                  {workspaceBrand.logo ? <img src={workspaceBrand.logo} alt="Firmenlogo" className="size-full rounded-lg bg-white object-contain" /> : <Building className="size-4" />}
                 </div>
                 <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-semibold">Bauplan Buddy</span>
+                  <span className="truncate font-semibold">{workspaceBrand.name}</span>
                 </div>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
 
-        <div className="flex items-center gap-2 px-4 py-2">
-          <TeamPresence />
-        </div>
-        <SearchForm />
+        <SearchForm label="Suchen" placeholder="Suchen" allowedUrls={[...navigationItems.flatMap(group => group.items.map(item => item.url)), "/settings"]} onNavigate={handleNavigation}
+          centralIdentity={getEnvVar('VITE_USE_API', 'false') === 'true' && user?.organizationId && user.id ? `${user.organizationId}:${user.id}` : undefined} />
       </SidebarHeader>
 
-      <SidebarContent>
+      <SidebarContent role="navigation" aria-label="Hauptnavigation">
         {navigationItems.map((group) => (
           <SidebarGroup key={group.title}>
             <SidebarGroupLabel>{group.title}</SidebarGroupLabel>
@@ -248,7 +187,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                         tooltip={item.description}
                         className={isMobile ? "mobile-button touch-target" : ""}
                       >
-                        <Link to={item.url} onClick={() => handleNavigation()}>
+                        <Link to={item.url} aria-current={isActive ? 'page' : undefined} className="button" onClick={() => handleNavigation()}>
                           <item.icon />
                           <span>{item.title}</span>
                         </Link>
@@ -283,10 +222,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     <span className="truncate font-semibold">
                       {user?.firstName
                         ? `${user.firstName} ${user.lastName || ""}`
-                        : (user as any)?.name || t("common.user")}
+                        : user?.name || t("common.user")}
                     </span>
                     <span className="truncate text-xs">
-                      {user?.email || "admin@bauplan-buddy.de"}
+                      {user?.email || ""}
                     </span>
                   </div>
                   <ChevronUp className="ml-auto size-4" />
@@ -301,7 +240,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 <DropdownMenuItem asChild>
                   <Link
                     to="/settings"
-                    className="flex w-full items-center"
+                    className="button flex w-full items-center"
                     onClick={handleNavigation}
                   >
                     <Settings className="mr-2 size-4" />

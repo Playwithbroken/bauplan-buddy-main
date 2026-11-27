@@ -1,0 +1,9 @@
+node_modules/
+.build/
+.cache/
+.wrangler/
+.env*
+.dev.vars*
+*.local.json
+*.local.env
+*.log

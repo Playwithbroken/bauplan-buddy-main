@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React from "react";
 import { LayoutWithSidebar } from "@/components/LayoutWithSidebar";
 import {
   Card,
@@ -25,15 +25,12 @@ import {
   Tooltip,
   ResponsiveContainer,
   Legend,
-  LineChart,
-  Line,
   PieChart,
   Pie,
   Cell,
 } from "recharts";
 import {
   TrendingUp,
-  TrendingDown,
   DollarSign,
   Download,
   Filter,
@@ -42,60 +39,32 @@ import {
   Calculator,
   PieChart as PieChartIcon,
 } from "lucide-react";
-import financialReportingService from "@/services/financialReportingService";
+import { useBwaPageState } from "@/components/finance/useBwaPageState";
 import { BWAStatement } from "@/components/finance/BWAStatement";
+import { PageHeaderCard } from "@/components/ui/page-patterns";
 
 const COLORS = ["#0088FE", "#00C49F", "#FFBB28", "#FF8042", "#8884d8"];
+const MONTH_LABELS = ["Januar", "Februar", "März", "April", "Mai"];
 
 export const BWA: React.FC = () => {
-  const [year, setYear] = useState("2024");
-  const [month, setMonth] = useState("3"); // April (0-indexed)
+  const {
+    year,
+    setYear,
+    month,
+    setMonth,
+    data,
+    chartData,
+    expenseBreakdown,
+  } = useBwaPageState();
 
-  const period = useMemo(
-    () =>
-      financialReportingService.createMonthlyPeriod(
-        parseInt(year),
-        parseInt(month)
-      ),
-    [year, month]
-  );
-
-  const data = useMemo(
-    () => financialReportingService.generateProfitLossStatement(period),
-    [period]
-  );
-
-  const ratios = useMemo(
-    () => financialReportingService.generateFinancialRatios(period),
-    [period]
-  );
-
-  const chartData = useMemo(
-    () => [
-      { name: "Umsatz", amount: data.revenue.totalRevenue },
-      { name: "Aufwand", amount: data.expenses.totalExpenses },
-      { name: "Rohertrag", amount: data.profit.grossProfit },
-      { name: "Ergebnis", amount: data.profit.netProfit },
-    ],
-    [data]
-  );
-
-  const expenseBreakdown = useMemo(
-    () =>
-      Object.entries(data.expenses.expensesByCategory).map(([name, value]) => ({
-        name: name.charAt(0).toUpperCase() + name.slice(1),
-        value,
-      })),
-    [data]
-  );
-
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("de-DE", {
+  const formatCurrency = (amount: number) =>
+    new Intl.NumberFormat("de-DE", {
       style: "currency",
       currency: "EUR",
       maximumFractionDigits: 0,
     }).format(amount);
-  };
+
+  const periodLabel = `${MONTH_LABELS[Number(month)] ?? "Zeitraum"} ${year}`;
 
   return (
     <LayoutWithSidebar
@@ -105,63 +74,61 @@ export const BWA: React.FC = () => {
         { label: "BWA" },
       ]}
     >
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b pb-6">
-          <div>
-            <p className="text-muted-foreground">
-              Strategische Finanzübersicht für die Geschäftsführung
-            </p>
-          </div>
-          <div className="flex gap-2 bg-slate-100 dark:bg-slate-900 p-1 rounded-lg border">
-            <Select value={year} onValueChange={setYear}>
-              <SelectTrigger className="w-[100px] border-none bg-transparent shadow-none focus:ring-0">
-                <SelectValue placeholder="Jahr" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="2024">2024</SelectItem>
-                <SelectItem value="2023">2023</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={month} onValueChange={setMonth}>
-              <SelectTrigger className="w-[130px] border-none bg-transparent shadow-none focus:ring-0">
-                <SelectValue placeholder="Monat" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="0">Januar</SelectItem>
-                <SelectItem value="1">Februar</SelectItem>
-                <SelectItem value="2">März</SelectItem>
-                <SelectItem value="3">April</SelectItem>
-                <SelectItem value="4">Mai</SelectItem>
-              </SelectContent>
-            </Select>
-            <Button variant="ghost" size="sm" className="h-9 px-2">
-              <Download className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
+        <PageHeaderCard
+          eyebrow="Finanzen"
+          title="BWA"
+          description="Strategische Finanz??bersicht f??r die Gesch??ftsf??hrung mit Ertrags-, Kosten- und Ergebnisentwicklung je Zeitraum."
+          actions={
+            <div className="flex flex-col gap-2 rounded-lg border bg-slate-100 p-2 dark:bg-slate-900 sm:flex-row">
+              <Select value={year} onValueChange={setYear}>
+                <SelectTrigger className="h-10 w-full border-none bg-transparent shadow-none focus:ring-0 sm:w-[110px]">
+                  <SelectValue placeholder="Jahr" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="2024">2024</SelectItem>
+                  <SelectItem value="2023">2023</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select value={month} onValueChange={setMonth}>
+                <SelectTrigger className="h-10 w-full border-none bg-transparent shadow-none focus:ring-0 sm:w-[150px]">
+                  <SelectValue placeholder="Monat" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="0">Januar</SelectItem>
+                  <SelectItem value="1">Februar</SelectItem>
+                  <SelectItem value="2">M??rz</SelectItem>
+                  <SelectItem value="3">April</SelectItem>
+                  <SelectItem value="4">Mai</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button variant="ghost" size="sm" className="h-10 px-3">
+                <Download className="h-4 w-4" />
+              </Button>
+            </div>
+          }
+        />
 
-        {/* Global KPIs */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card className="border-none shadow-sm bg-gradient-to-br from-blue-500 to-blue-600 text-white">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <Card className="border-none bg-gradient-to-br from-blue-500 to-blue-600 text-white shadow-sm">
             <CardContent className="pt-6">
-              <div className="flex justify-between items-start">
+              <div className="flex items-start justify-between">
                 <div className="space-y-1">
-                  <p className="text-sm font-medium opacity-80 uppercase tracking-wider">
+                  <p className="text-sm font-medium uppercase tracking-wider opacity-80">
                     Umsatzerlöse
                   </p>
                   <p className="text-2xl font-bold">
                     {formatCurrency(data.revenue.totalRevenue)}
                   </p>
                 </div>
-                <div className="bg-white/20 p-2 rounded-lg backdrop-blur-sm">
+                <div className="rounded-lg bg-white/20 p-2 backdrop-blur-sm">
                   <DollarSign className="h-5 w-5" />
                 </div>
               </div>
               <div className="mt-4 flex items-center gap-1 text-xs font-medium">
                 <Badge
                   variant="secondary"
-                  className="bg-white/20 hover:bg-white/30 border-none text-white gap-1"
+                  className="gap-1 border-none bg-white/20 text-white hover:bg-white/30"
                 >
                   <ArrowUpRight className="h-3 w-3" /> 12.5%
                 </Badge>
@@ -170,54 +137,54 @@ export const BWA: React.FC = () => {
             </CardContent>
           </Card>
 
-          <Card className="border-none shadow-sm bg-gradient-to-br from-emerald-500 to-emerald-600 text-white">
+          <Card className="border-none bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-sm">
             <CardContent className="pt-6">
-              <div className="flex justify-between items-start">
+              <div className="flex items-start justify-between">
                 <div className="space-y-1">
-                  <p className="text-sm font-medium opacity-80 uppercase tracking-wider">
+                  <p className="text-sm font-medium uppercase tracking-wider opacity-80">
                     Rohertrag
                   </p>
                   <p className="text-2xl font-bold">
                     {formatCurrency(data.profit.grossProfit)}
                   </p>
                 </div>
-                <div className="bg-white/20 p-2 rounded-lg backdrop-blur-sm">
+                <div className="rounded-lg bg-white/20 p-2 backdrop-blur-sm">
                   <TrendingUp className="h-5 w-5" />
                 </div>
               </div>
               <div className="mt-4 flex items-center gap-1 text-xs font-medium">
                 <Badge
                   variant="secondary"
-                  className="bg-white/20 hover:bg-white/30 border-none text-white gap-1"
+                  className="gap-1 border-none bg-white/20 text-white hover:bg-white/30"
                 >
                   <ArrowUpRight className="h-3 w-3" /> 8.2%
                 </Badge>
                 <span className="opacity-70">
-                  Margin: {data.profit.profitMargin.toFixed(1)}%
+                  Marge: {data.profit.profitMargin.toFixed(1)}%
                 </span>
               </div>
             </CardContent>
           </Card>
 
-          <Card className="border-none shadow-sm bg-gradient-to-br from-indigo-500 to-purple-600 text-white">
+          <Card className="border-none bg-gradient-to-br from-indigo-500 to-purple-600 text-white shadow-sm">
             <CardContent className="pt-6">
-              <div className="flex justify-between items-start">
+              <div className="flex items-start justify-between">
                 <div className="space-y-1">
-                  <p className="text-sm font-medium opacity-80 uppercase tracking-wider">
+                  <p className="text-sm font-medium uppercase tracking-wider opacity-80">
                     EBIT
                   </p>
                   <p className="text-2xl font-bold">
                     {formatCurrency(data.profit.operatingProfit)}
                   </p>
                 </div>
-                <div className="bg-white/20 p-2 rounded-lg backdrop-blur-sm">
+                <div className="rounded-lg bg-white/20 p-2 backdrop-blur-sm">
                   <Calculator className="h-5 w-5" />
                 </div>
               </div>
               <div className="mt-4 flex items-center gap-1 text-xs font-medium">
                 <Badge
                   variant="secondary"
-                  className="bg-white/20 hover:bg-white/30 border-none text-white gap-1"
+                  className="border-none bg-white/20 text-white hover:bg-white/30"
                 >
                   Stabil
                 </Badge>
@@ -226,25 +193,25 @@ export const BWA: React.FC = () => {
             </CardContent>
           </Card>
 
-          <Card className="border-none shadow-sm bg-gradient-to-br from-amber-500 to-orange-600 text-white">
+          <Card className="border-none bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-sm">
             <CardContent className="pt-6">
-              <div className="flex justify-between items-start">
+              <div className="flex items-start justify-between">
                 <div className="space-y-1">
-                  <p className="text-sm font-medium opacity-80 uppercase tracking-wider">
+                  <p className="text-sm font-medium uppercase tracking-wider opacity-80">
                     Netto Cashflow
                   </p>
                   <p className="text-2xl font-bold">
                     {formatCurrency(data.profit.netProfit * 0.9)}
                   </p>
                 </div>
-                <div className="bg-white/20 p-2 rounded-lg backdrop-blur-sm">
+                <div className="rounded-lg bg-white/20 p-2 backdrop-blur-sm">
                   <Filter className="h-5 w-5" />
                 </div>
               </div>
               <div className="mt-4 flex items-center gap-1 text-xs font-medium">
                 <Badge
                   variant="destructive"
-                  className="bg-white/20 hover:bg-white/30 border-none text-white gap-1"
+                  className="gap-1 border-none bg-white/20 text-white hover:bg-white/30"
                 >
                   <ArrowDownRight className="h-3 w-3" /> 2.1%
                 </Badge>
@@ -254,13 +221,12 @@ export const BWA: React.FC = () => {
           </Card>
         </div>
 
-        {/* Charts Section */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
           <Card>
             <CardHeader>
               <CardTitle>Ertrags- & Kostenstruktur</CardTitle>
               <CardDescription>
-                Vergleich der Hauptkennzahlen für {period.name}
+                Vergleich der Hauptkennzahlen für {periodLabel}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -292,10 +258,10 @@ export const BWA: React.FC = () => {
                             entry.amount < 0
                               ? "#EF4444"
                               : index === 0
-                              ? "#3B82F6"
-                              : index === 3
-                              ? "#10B981"
-                              : "#6366F1"
+                                ? "#3B82F6"
+                                : index === 3
+                                  ? "#10B981"
+                                  : "#6366F1"
                           }
                         />
                       ))}
@@ -308,7 +274,7 @@ export const BWA: React.FC = () => {
 
           <Card>
             <CardHeader>
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-3">
                 <div>
                   <CardTitle>Aufwand nach Kategorien</CardTitle>
                   <CardDescription>
@@ -331,16 +297,14 @@ export const BWA: React.FC = () => {
                       paddingAngle={5}
                       dataKey="value"
                     >
-                      {expenseBreakdown.map((entry, index) => (
+                      {expenseBreakdown.map((_, index) => (
                         <Cell
                           key={`cell-${index}`}
                           fill={COLORS[index % COLORS.length]}
                         />
                       ))}
                     </Pie>
-                    <Tooltip
-                      formatter={(value: number) => formatCurrency(value)}
-                    />
+                    <Tooltip formatter={(value: number) => formatCurrency(value)} />
                     <Legend />
                   </PieChart>
                 </ResponsiveContainer>
@@ -349,7 +313,6 @@ export const BWA: React.FC = () => {
           </Card>
         </div>
 
-        {/* Detailed Statement */}
         <BWAStatement data={data} />
       </div>
     </LayoutWithSidebar>

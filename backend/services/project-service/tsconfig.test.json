@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["src", "test", "../../scripts/test-project-details-isolated.ts"],
+  "compilerOptions": { "noEmit": true }
+}

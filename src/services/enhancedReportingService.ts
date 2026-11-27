@@ -1,7 +1,7 @@
 import { AnalyticsService, AnalyticsMetric, ChartData, ReportTemplate, ReportSection } from './analyticsService';
 import { FinancialReportingService, ProfitLossStatement, FinancialRatio, FinancialPeriod } from './financialReportingService';
 import jsPDF from 'jspdf';
-import { utils as XLSXUtils, writeFile as writeXLSXFile } from 'xlsx';
+import { utils as XLSXUtils, writeFile as writeXLSXFile } from '@e965/xlsx';
 
 export interface ProjectProfitabilityReport {
   projectId: string;
@@ -259,7 +259,7 @@ export class EnhancedReportingService {
 
   // Private helper methods
   private async processSectionContent(section: ReportSection): Promise<Record<string, unknown> | AnalyticsMetric[] | ProjectProfitabilityReport[] | ChartData> {
-    switch (section.type) {
+    switch (section.type as string) {
       case 'metrics':
         return await AnalyticsService.getKPIs();
       case 'chart':

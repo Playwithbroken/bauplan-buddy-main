@@ -49,7 +49,7 @@ const themeOptions: Array<{
   {
     label: "Dunkel",
     value: "dark",
-    description: "Dunkles Erscheinungsbild fuer wenig Licht.",
+    description: "Dunkles Erscheinungsbild für wenig Licht.",
   },
   {
     label: "Hoher Kontrast (Hell)",
@@ -65,9 +65,7 @@ const themeOptions: Array<{
 
 const TAB_KEYS = [
   "appearance",
-  "notifications",
   "shortcuts",
-  "advanced",
 ] as const;
 type TabKey = (typeof TAB_KEYS)[number];
 
@@ -108,14 +106,14 @@ const SettingsDialog: React.FC<SettingsDialogProps> = ({
     <MultiWindowDialog open={open} onOpenChange={onOpenChange}>
       <DialogFrame
         title="Einstellungen"
-        description="Globale Einstellungen fuer Erscheinungsbild, Tastaturkuerzel und Benachrichtigungen."
+        description="Globale Einstellungen für Erscheinungsbild und Tastaturkürzel."
         width="max-w-4xl"
         modal={false}
         onClose={() => onOpenChange(false)}
         footer={
           <div className="flex justify-end pt-2 border-t w-full">
             <Button variant="outline" onClick={() => onOpenChange(false)}>
-              Schliessen
+              Schließen
             </Button>
           </div>
         }
@@ -127,9 +125,7 @@ const SettingsDialog: React.FC<SettingsDialogProps> = ({
         >
           <TabsList className="flex w-full gap-2 overflow-x-auto">
             <TabsTrigger value="appearance">Erscheinungsbild</TabsTrigger>
-            <TabsTrigger value="notifications">Benachrichtigungen</TabsTrigger>
-            <TabsTrigger value="shortcuts">Tastaturkuerzel</TabsTrigger>
-            <TabsTrigger value="advanced">Erweitert</TabsTrigger>
+            <TabsTrigger value="shortcuts">Tastaturkürzel</TabsTrigger>
           </TabsList>
 
           <div className="overflow-y-auto max-h-[60vh] mt-4 pr-1">
@@ -138,7 +134,7 @@ const SettingsDialog: React.FC<SettingsDialogProps> = ({
                 <div>
                   <h3 className="text-lg font-medium">Erscheinungsbild</h3>
                   <p className="text-sm text-muted-foreground">
-                    Waehlen Sie das bevorzugte Theme und passen Sie Kontraste
+                    Wählen Sie das bevorzugte Theme und passen Sie Kontraste
                     oder Animationen an.
                   </p>
                 </div>
@@ -151,9 +147,9 @@ const SettingsDialog: React.FC<SettingsDialogProps> = ({
                   >
                     <SelectTrigger
                       id="theme-select"
-                      aria-label="Theme auswaehlen"
+                      aria-label="Theme auswählen"
                     >
-                      <SelectValue placeholder="Theme auswaehlen" />
+                      <SelectValue placeholder="Theme auswählen" />
                     </SelectTrigger>
                     <SelectContent>
                       {themeOptions.map((option) => (
@@ -174,8 +170,8 @@ const SettingsDialog: React.FC<SettingsDialogProps> = ({
                   <div>
                     <p className="text-sm font-medium">Hoher Kontrast</p>
                     <p className="text-xs text-muted-foreground">
-                      Aktivieren Sie den Kontrastmodus ueber die Schaltflaeche
-                      unten rechts oder per Tastaturkuerzel.
+                      Aktivieren Sie den Kontrastmodus über die Schaltfläche
+                      unten rechts oder per Tastaturkürzel.
                     </p>
                   </div>
                   <Switch
@@ -187,65 +183,12 @@ const SettingsDialog: React.FC<SettingsDialogProps> = ({
               </section>
             </TabsContent>
 
-            <TabsContent value="notifications" className="space-y-4 m-0">
-              <section className="space-y-4">
-                <div>
-                  <h3 className="text-lg font-medium">Benachrichtigungen</h3>
-                  <p className="text-sm text-muted-foreground">
-                    Steuern Sie, wann und wie Sie benachrichtigt werden.
-                  </p>
-                </div>
-
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between rounded-lg border p-4">
-                    <div>
-                      <p className="text-sm font-medium">
-                        Desktop-Benachrichtigungen
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        Zeigt System-Benachrichtigungen fuer wichtige Ereignisse
-                        an.
-                      </p>
-                    </div>
-                    <Switch aria-label="Desktop-Benachrichtigungen aktivieren" />
-                  </div>
-
-                  <div className="flex items-center justify-between rounded-lg border p-4">
-                    <div>
-                      <p className="text-sm font-medium">
-                        Sound-Benachrichtigungen
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        Spielt einen Ton bei neuen Benachrichtigungen ab.
-                      </p>
-                    </div>
-                    <Switch aria-label="Sound-Benachrichtigungen aktivieren" />
-                  </div>
-
-                  <div className="flex items-center justify-between rounded-lg border p-4">
-                    <div>
-                      <p className="text-sm font-medium">
-                        E-Mail-Benachrichtigungen
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        Sendet wichtige Updates zusaetzlich per E-Mail.
-                      </p>
-                    </div>
-                    <Switch
-                      aria-label="E-Mail-Benachrichtigungen aktivieren"
-                      defaultChecked
-                    />
-                  </div>
-                </div>
-              </section>
-            </TabsContent>
-
             <TabsContent value="shortcuts" className="space-y-4 m-0">
               <section className="space-y-4">
                 <div>
-                  <h3 className="text-lg font-medium">Tastaturkuerzel</h3>
+                  <h3 className="text-lg font-medium">Tastaturkürzel</h3>
                   <p className="text-sm text-muted-foreground">
-                    Steuern Sie globale Tastenkuerzel und kontextuelle Hinweise.
+                    Steuern Sie globale Tastenkürzel und kontextuelle Hinweise.
                   </p>
                 </div>
 
@@ -253,15 +196,15 @@ const SettingsDialog: React.FC<SettingsDialogProps> = ({
                   <div className="flex items-center justify-between rounded-lg border p-4">
                     <div>
                       <p className="text-sm font-medium">
-                        Shortcuts aktivieren
+                        Tastaturkürzel aktivieren
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        Aktiviert globale Tastenkuerzel fuer Navigation und
+                        Aktiviert globale Tastenkürzel für Navigation und
                         Aktionen.
                       </p>
                     </div>
                     <Switch
-                      aria-label="Tastaturkuerzel aktivieren"
+                      aria-label="Tastaturkürzel aktivieren"
                       checked={shortcutsEnabled}
                       onCheckedChange={setShortcutsEnabled}
                     />
@@ -274,7 +217,7 @@ const SettingsDialog: React.FC<SettingsDialogProps> = ({
                       </p>
                       <p className="text-xs text-muted-foreground">
                         Blendet Hinweise in Tooltips oder Buttons ein, sofern
-                        verfuegbar.
+                        verfügbar.
                       </p>
                     </div>
                     <Switch
@@ -292,42 +235,12 @@ const SettingsDialog: React.FC<SettingsDialogProps> = ({
                       onRequestShortcuts?.();
                     }}
                   >
-                    Tastaturkuerzel verwalten
+                    Tastaturkürzel verwalten
                   </Button>
                 </div>
               </section>
             </TabsContent>
 
-            <TabsContent value="advanced" className="space-y-4 m-0">
-              <section className="space-y-4">
-                <div>
-                  <h3 className="text-lg font-medium">
-                    Erweiterte Einstellungen
-                  </h3>
-                  <p className="text-sm text-muted-foreground">
-                    Verwalten Sie Integrationen, Datenexporte und
-                    Sicherheitsvorgaben.
-                  </p>
-                </div>
-
-                <div className="space-y-3">
-                  <div className="rounded-lg border p-4">
-                    <p className="text-sm font-medium">Integrationen</p>
-                    <p className="text-xs text-muted-foreground">
-                      API-Schluessel und Webhooks konfigurieren Sie im Bereich
-                      &ldquo;Deployment&rdquo;.
-                    </p>
-                  </div>
-                  <div className="rounded-lg border p-4">
-                    <p className="text-sm font-medium">Datensicherung</p>
-                    <p className="text-xs text-muted-foreground">
-                      Exportieren Sie Projekte, Dokumente und Finanzdaten fuer
-                      Backups oder Berichte.
-                    </p>
-                  </div>
-                </div>
-              </section>
-            </TabsContent>
           </div>
         </Tabs>
       </DialogFrame>

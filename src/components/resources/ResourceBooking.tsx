@@ -16,13 +16,9 @@ import {
 } from 'lucide-react';
 import {
   Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { DialogFrame } from '@/components/ui/dialog-frame';
 import ResourceBookingService, {
   Resource,
   ResourceBooking,
@@ -293,13 +289,23 @@ const ResourceBookingComponent: React.FC<ResourceBookingProps> = ({ className })
                 Add Resource
               </Button>
             </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Create New Resource</DialogTitle>
-                <DialogDescription>
-                  Add a new resource that can be booked
-                </DialogDescription>
-              </DialogHeader>
+            <DialogFrame
+              title="Create New Resource"
+              description="Add a new resource that can be booked"
+              width="max-w-2xl"
+              minWidth={700}
+              onClose={() => setIsCreatingResource(false)}
+              footer={
+                <>
+                  <Button variant="outline" onClick={() => setIsCreatingResource(false)}>
+                    Cancel
+                  </Button>
+                  <Button onClick={handleCreateResource}>
+                    Create Resource
+                  </Button>
+                </>
+              }
+            >
               <div className="space-y-4">
                 <div>
                   <Label htmlFor="resource-name">Name *</Label>
@@ -379,15 +385,7 @@ const ResourceBookingComponent: React.FC<ResourceBookingProps> = ({ className })
                   />
                 </div>
               </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setIsCreatingResource(false)}>
-                  Cancel
-                </Button>
-                <Button onClick={handleCreateResource}>
-                  Create Resource
-                </Button>
-              </DialogFooter>
-            </DialogContent>
+            </DialogFrame>
           </Dialog>
 
           <Dialog open={isBookingResource} onOpenChange={setIsBookingResource}>
@@ -397,13 +395,23 @@ const ResourceBookingComponent: React.FC<ResourceBookingProps> = ({ className })
                 Book Resource
               </Button>
             </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Book Resource</DialogTitle>
-                <DialogDescription>
-                  Reserve a resource for your project or task
-                </DialogDescription>
-              </DialogHeader>
+            <DialogFrame
+              title="Book Resource"
+              description="Reserve a resource for your project or task"
+              width="max-w-2xl"
+              minWidth={700}
+              onClose={() => setIsBookingResource(false)}
+              footer={
+                <>
+                  <Button variant="outline" onClick={() => setIsBookingResource(false)}>
+                    Cancel
+                  </Button>
+                  <Button onClick={handleCreateBooking}>
+                    Create Booking
+                  </Button>
+                </>
+              }
+            >
               <div className="space-y-4">
                 <div>
                   <Label htmlFor="booking-resource">Resource *</Label>
@@ -465,15 +473,7 @@ const ResourceBookingComponent: React.FC<ResourceBookingProps> = ({ className })
                   </div>
                 </div>
               </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setIsBookingResource(false)}>
-                  Cancel
-                </Button>
-                <Button onClick={handleCreateBooking}>
-                  Create Booking
-                </Button>
-              </DialogFooter>
-            </DialogContent>
+            </DialogFrame>
           </Dialog>
         </div>
       </div>

@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, useEffect } from 'react';
 import { AppointmentService, StoredAppointment } from '../services/appointmentService';
 import { AppointmentAPI, AppointmentFilters } from '../services/appointmentAPI';
-import { AppointmentFormData } from '../components/AppointmentDialog';
+import type { AppointmentFormData } from '@/types/appointment';
 import { offlineSync, SyncStatus } from '../services/offlineSyncService';
 import { ConflictDetectionService } from '../services/conflictDetectionService';
 import { getEnvVar } from '@/utils/env';
@@ -21,22 +21,23 @@ export const appointmentQueryKeys = {
 /**
  * Hook for fetching all appointments with optional filtering
  */
-export function useAppointments(filters?: AppointmentFilters) {
+export function useAppointments(filters?: AppointmentFilters, enabled = true) {
   const queryClient = useQueryClient();
-  const filtersKey = filters ? JSON.stringify(filters) : 'all';
 
   useEffect(() => {
+    if (!enabled) return;
     const handleSync = () => {
       queryClient.invalidateQueries({ queryKey: appointmentQueryKeys.all });
     };
 
     window.addEventListener('syncCompleted', handleSync);
     return () => window.removeEventListener('syncCompleted', handleSync);
-  }, [queryClient]);
+  }, [queryClient, enabled]);
 
   return useQuery({
     queryKey: appointmentQueryKeys.list(filters),
     queryFn: () => AppointmentService.getAllAppointments(filters),
+    enabled,
     staleTime: 5 * 60 * 1000,
   });
 }
@@ -100,7 +101,7 @@ export function useConflictCheck() {
     }) => {
       if (!USE_API_CONFLICTS || !navigator.onLine) {
         const appointments = await AppointmentService.getAllAppointments();
-        return ConflictDetectionService.detectConflicts(conflictData, appointments as any, {
+        return ConflictDetectionService.detectConflicts(conflictData, appointments, {
           excludeAppointmentId: conflictData.excludeAppointmentId,
           bufferMinutes: 15,
           checkTeamMembers: true,
@@ -113,7 +114,7 @@ export function useConflictCheck() {
       } catch (error) {
         console.warn('API conflict check failed, using local detection:', error);
         const appointments = await AppointmentService.getAllAppointments();
-        return ConflictDetectionService.detectConflicts(conflictData, appointments as any, {
+        return ConflictDetectionService.detectConflicts(conflictData, appointments, {
           excludeAppointmentId: conflictData.excludeAppointmentId,
           bufferMinutes: 15,
           checkTeamMembers: true,

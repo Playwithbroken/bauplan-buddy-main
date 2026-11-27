@@ -8,7 +8,7 @@ export interface Invoice {
   projectId?: string;
   projectName?: string;
   amount: number;
-  status: 'draft' | 'sent' | 'paid' | 'overdue' | 'cancelled';
+  status: 'draft' | 'released' | 'sent' | 'paid' | 'overdue' | 'cancelled';
   date: string;
   dueDate: string;
   paidDate?: string;
@@ -86,8 +86,13 @@ export const invoicesApi = {
   /**
    * Send invoice to customer
    */
-  send: async (id: string, email: string) => {
-    return apiClient.post<void>(`/invoices/${id}/send`, { email });
+  send: async (id: string, email: string, orientation?: 'portrait' | 'landscape') => {
+    return apiClient.post<void>(`/invoices/${id}/email-dispatches`, {
+      recipient: email,
+      orientation,
+      idempotencyKey: crypto.randomUUID(),
+      confirmation: 'SEND_INVOICE_EMAIL',
+    });
   },
 
   /**

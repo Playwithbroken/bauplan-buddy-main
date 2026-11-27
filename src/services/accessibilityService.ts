@@ -33,6 +33,7 @@ export class AccessibilityService {
   private settings: AccessibilitySettings;
   private observers: MutationObserver[] = [];
   private announcer: HTMLElement | null = null;
+  private skipLink: HTMLAnchorElement | null = null;
 
   static getInstance(): AccessibilityService {
     if (!AccessibilityService.instance) {
@@ -95,9 +96,6 @@ export class AccessibilityService {
     // Skip links for main content
     this.addSkipLinks();
     
-    // Focus management
-    this.setupFocusManagement();
-    
     // Keyboard shortcuts
     this.setupAccessibilityShortcuts();
   }
@@ -105,95 +103,77 @@ export class AccessibilityService {
   private addSkipLinks(): void {
     const skipLink = document.createElement('a');
     skipLink.href = '#main-content';
-    skipLink.textContent = 'Skip to main content';
+    skipLink.textContent = 'Zum Hauptinhalt springen';
     skipLink.className = 'skip-link';
-    skipLink.style.cssText = `
-      position: absolute;
-      top: -40px;
-      left: 6px;
-      background: #000;
-      color: #fff;
-      padding: 8px;
-      text-decoration: none;
-      z-index: 10000;
-      border-radius: 4px;
-    `;
-    
-    skipLink.addEventListener('focus', () => {
-      skipLink.style.top = '6px';
+
+    skipLink.addEventListener('click', (event) => {
+      // This application uses hash routes. A native fragment jump would leave
+      // the current page instead of simply moving keyboard focus.
+      event.preventDefault();
+      this.focusMainContent();
     });
-    
-    skipLink.addEventListener('blur', () => {
-      skipLink.style.top = '-40px';
-    });
-    
+
+    this.skipLink = skipLink;
     document.body.insertBefore(skipLink, document.body.firstChild);
   }
 
-  private setupFocusManagement(): void {
-    let lastFocusedElement: HTMLElement | null = null;
-    
-    document.addEventListener('focusin', (event) => {
-      if (this.settings.focusVisible) {
-        const target = event.target as HTMLElement;
-        target.classList.add('focus-visible');
-        lastFocusedElement = target;
-      }
-    });
-
-    document.addEventListener('focusout', (event) => {
-      const target = event.target as HTMLElement;
-      target.classList.remove('focus-visible');
-    });
-
-    // Trap focus in modals
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Tab') {
-        const modal = document.querySelector('[role="dialog"][aria-modal="true"]');
-        if (modal) {
-          this.trapFocus(event, modal as HTMLElement);
-        }
-      }
-    });
+  private focusMainContent(): boolean {
+    const main = document.getElementById('main-content')
+      ?? document.querySelector<HTMLElement>('main, [role="main"]')
+      ?? document.getElementById('root');
+    return this.focusLandmark(main);
   }
 
-  private trapFocus(event: KeyboardEvent, container: HTMLElement): void {
-    const focusableElements = container.querySelectorAll(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-    );
-    const firstFocusable = focusableElements[0] as HTMLElement;
-    const lastFocusable = focusableElements[focusableElements.length - 1] as HTMLElement;
-
-    if (event.shiftKey) {
-      if (document.activeElement === firstFocusable) {
-        lastFocusable.focus();
-        event.preventDefault();
-      }
-    } else {
-      if (document.activeElement === lastFocusable) {
-        firstFocusable.focus();
-        event.preventDefault();
-      }
+  private isAvailable(element: HTMLElement): boolean {
+    if (!element.isConnected || element.closest('[hidden], [inert], [aria-hidden="true"], [data-state="closed"], [data-state="collapsed"][data-collapsible="offcanvas"]')) return false;
+    const visibility = window.getComputedStyle(element).visibility;
+    if (visibility === 'hidden' || visibility === 'collapse') return false;
+    for (let ancestor: HTMLElement | null = element; ancestor; ancestor = ancestor.parentElement) {
+      if (window.getComputedStyle(ancestor).display === 'none') return false;
     }
+    return true;
+  }
+
+  private focusLandmark(target: HTMLElement | null): boolean {
+    // Dialog and alert-dialog focus scopes own navigation while a modal is
+    // open. Do not compete with them or escape behind a confirmation window.
+    const modals = document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]');
+    if (Array.from(modals).some(modal => this.isAvailable(modal))) return false;
+    if (!target || !this.isAvailable(target)) return false;
+
+    if (!target.hasAttribute('tabindex') && target.tabIndex < 0) {
+      target.setAttribute('tabindex', '-1');
+      target.addEventListener('blur', () => {
+        if (target.getAttribute('tabindex') === '-1') target.removeAttribute('tabindex');
+      }, { once: true });
+    }
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'start' });
+    return document.activeElement === target;
   }
 
   private setupAccessibilityShortcuts(): void {
     document.addEventListener('keydown', (event) => {
+      if (event.defaultPrevented || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
       // Alt + 1: Skip to main content
-      if (event.altKey && event.key === '1') {
-        const main = document.getElementById('main-content');
-        if (main) {
-          main.focus();
-          this.announce('Navigated to main content');
+      if (event.key === '1') {
+        event.preventDefault();
+        if (this.focusMainContent()) {
+          this.announce('Zum Hauptinhalt gewechselt');
         }
       }
       
       // Alt + 2: Skip to navigation
-      if (event.altKey && event.key === '2') {
-        const nav = document.querySelector('nav');
-        if (nav) {
-          nav.focus();
-          this.announce('Navigated to navigation');
+      if (event.key === '2') {
+        event.preventDefault();
+        const candidates = [
+          ...document.querySelectorAll<HTMLElement>('[data-sidebar="sidebar"]'),
+          ...document.querySelectorAll<HTMLElement>('[data-sidebar="trigger"]'),
+          ...document.querySelectorAll<HTMLElement>('nav, [role="navigation"]'),
+        ];
+        const nav = candidates.find(candidate => this.isAvailable(candidate)) ?? null;
+        if (this.focusLandmark(nav)) {
+          this.announce('Zur Navigation gewechselt');
         }
       }
     });
@@ -254,8 +234,9 @@ export class AccessibilityService {
       }
       
       /* Focus indicators */
-      .focus-visible {
-        outline: 3px solid #005fcc !important;
+      :focus-visible:not([data-sidebar-search] input),
+      [data-sidebar-search]:has(input:focus-visible) {
+        outline: 3px solid hsl(var(--ring)) !important;
         outline-offset: 2px !important;
       }
       
@@ -286,7 +267,8 @@ export class AccessibilityService {
       }
       
       /* Improved button accessibility */
-      button, [role="button"] {
+      button:not(:where([role="checkbox"], [role="radio"], [role="switch"])),
+      [role="button"]:not(:where([role="checkbox"], [role="radio"], [role="switch"])) {
         min-height: 44px;
         min-width: 44px;
         cursor: pointer;
@@ -307,15 +289,11 @@ export class AccessibilityService {
         font-size: 0.875rem;
       }
       
-      /* Link accessibility */
-      a:not(.button) {
+      /* Keep ordinary text links recognizable; navigation owns its styling. */
+      a:not(.button):not(.skip-link):not(.skip-to-content):not([data-sidebar]):not([role^="menuitem"]):not([role="tab"]):not([role="button"]) {
         text-decoration: underline;
       }
       
-      a:focus {
-        outline: 3px solid #005fcc;
-        outline-offset: 2px;
-      }
     `;
     document.head.appendChild(style);
   }
@@ -496,6 +474,9 @@ export class AccessibilityService {
   public cleanup(): void {
     this.observers.forEach(observer => observer.disconnect());
     this.observers = [];
+
+    this.skipLink?.remove();
+    this.skipLink = null;
     
     if (this.announcer) {
       document.body.removeChild(this.announcer);

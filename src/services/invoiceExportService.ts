@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import * as XLSX from 'xlsx';
+import * as XLSX from '@e965/xlsx';
 
 export interface InvoiceExportData {
   id: string;

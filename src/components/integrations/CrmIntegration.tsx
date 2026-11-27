@@ -14,13 +14,9 @@ import {
 } from 'lucide-react';
 import {
   Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { DialogFrame } from '@/components/ui/dialog-frame';
 import CrmIntegrationService, {
   CrmProvider,
   CrmContact,
@@ -228,13 +224,23 @@ const CrmIntegration: React.FC<CrmIntegrationProps> = ({ className }) => {
               Connect CRM
             </Button>
           </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Connect CRM Provider</DialogTitle>
-              <DialogDescription>
-                Connect your CRM system to sync customer data automatically
-              </DialogDescription>
-            </DialogHeader>
+          <DialogFrame
+            title="Connect CRM Provider"
+            description="Connect your CRM system to sync customer data automatically"
+            width="max-w-2xl"
+            minWidth={640}
+            onClose={() => setIsConnecting(false)}
+            footer={
+              <>
+                <Button variant="outline" onClick={() => setIsConnecting(false)}>
+                  Cancel
+                </Button>
+                <Button onClick={handleConnectProvider}>
+                  Connect
+                </Button>
+              </>
+            }
+          >
             <div className="space-y-4">
               <div>
                 <Label htmlFor="provider-select">CRM Provider *</Label>
@@ -305,15 +311,7 @@ const CrmIntegration: React.FC<CrmIntegrationProps> = ({ className }) => {
                 </div>
               )}
             </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setIsConnecting(false)}>
-                Cancel
-              </Button>
-              <Button onClick={handleConnectProvider}>
-                Connect
-              </Button>
-            </DialogFooter>
-          </DialogContent>
+          </DialogFrame>
         </Dialog>
       </div>
 

@@ -35,6 +35,7 @@ export interface DeliveryNote {
   deliveredAt?: string;
   deliveryMethod?: string;
   signature?: string;
+  version?: number;
 }
 
 export interface DeliveryNoteFormData {

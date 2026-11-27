@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React from "react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -18,26 +18,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import {
   EmployeeProfileDialog,
-  type Employee as EmployeeDialogType,
 } from "@/components/teams/EmployeeProfileDialog";
-import {
-  SkillMatrixDialog,
-  type EmployeeSkillData,
-} from "@/components/teams/SkillMatrixDialog";
+import { SkillMatrixDialog } from "@/components/teams/SkillMatrixDialog";
 import {
   EquipmentProfileDialog,
-  type Equipment as EquipmentDlgType,
 } from "@/components/resources/EquipmentProfileDialog";
 import { MaintenanceScheduleDialog } from "@/components/resources/MaintenanceScheduleDialog";
 import {
@@ -78,249 +65,58 @@ import {
   Activity,
 } from "lucide-react";
 import { LayoutWithSidebar } from "@/components/LayoutWithSidebar";
-
-interface Employee {
-  id: string;
-  name: string;
-  role: string;
-  department: string;
-  phone: string;
-  email: string;
-  skills: Array<{ name: string; level: string }>;
-  availability: "available" | "busy" | "vacation" | "sick";
-  currentProject?: string;
-  hourlyRate: number;
-  workingHours: { start: string; end: string };
-  location?: string;
-  startDate?: string;
-  notes?: string;
-}
-
 import {
-  resourceService,
-  Equipment as EquipmentType,
-} from "@/services/ResourceService";
-import { teamService, TeamMember } from "@/services/TeamService";
+  getAvailabilityColor,
+  getEquipmentIcon,
+  getTeamStatusText,
+} from "@/components/team/teamPageHelpers";
+import { useTeamsPageState } from "@/components/team/useTeamsPageState";
+import { PageHeaderCard, PageKpiGrid } from "@/components/ui/page-patterns";
 
 const Teams = () => {
-  const [activeTab, setActiveTab] = useState("employees");
-  const [searchTerm, setSearchTerm] = useState("");
-  const [departmentFilter, setDepartmentFilter] = useState<string>("all");
-  const [availabilityFilter, setAvailabilityFilter] = useState<string>("all");
-  const [equipmentCategoryFilter, setEquipmentCategoryFilter] =
-    useState<string>("all");
-  const [equipmentStatusFilter, setEquipmentStatusFilter] =
-    useState<string>("all");
-
-  // Loading states
-  const [isLoading, setIsLoading] = useState(true);
-  const [inventory, setInventory] = useState<EquipmentType[]>([]);
-  const [employees, setEmployees] = useState<TeamMember[]>([]);
-
-  useEffect(() => {
-    const load = async () => {
-      setIsLoading(true);
-      const [eq, members] = await Promise.all([
-        resourceService.refresh(),
-        teamService.listMembers(),
-      ]);
-      setInventory(resourceService.listEquipment());
-      setEmployees(members);
-      setIsLoading(false);
-    };
-    load();
-  }, []);
-
-  // Employee dialog state
-  const [isEmployeeDialogOpen, setIsEmployeeDialogOpen] = useState(false);
-  const [selectedEmployee, setSelectedEmployee] = useState<
-    EmployeeDialogType | undefined
-  >();
-
-  // Skill Matrix dialog state
-  const [isSkillMatrixOpen, setIsSkillMatrixOpen] = useState(false);
-
-  // Equipment dialog state
-  const [isEquipmentDialogOpen, setIsEquipmentDialogOpen] = useState(false);
-  const [selectedEquipment, setSelectedEquipment] = useState<
-    EquipmentDlgType | undefined
-  >();
-
-  // Maintenance Schedule dialog state
-  const [isMaintenanceDialogOpen, setIsMaintenanceDialogOpen] = useState(false);
-
-  // Filters and state removed logic
-  const allEquipment = inventory;
-
-  const getAvailabilityColor = (availability: string) => {
-    const colors = {
-      available:
-        "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300",
-      busy: "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300",
-      vacation: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300",
-      sick: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300",
-    };
-    return (
-      colors[availability as keyof typeof colors] || "bg-gray-100 text-gray-800"
-    );
-  };
-
-  const getStatusText = (status: string) => {
-    const texts = {
-      available: "Verfügbar",
-      busy: "Beschäftigt",
-      vacation: "Urlaub",
-      sick: "Krank",
-      "in-use": "Im Einsatz",
-      maintenance: "Wartung",
-      broken: "Defekt",
-    };
-    return texts[status as keyof typeof texts] || status;
-  };
-
-  const getEquipmentIcon = (category: string) => {
-    const icons = {
-      vehicle: <Truck className="h-6 w-6" />,
-      tool: <Hammer className="h-6 w-6" />,
-      machinery: <Construction className="h-6 w-6" />,
-      safety: <HardHat className="h-6 w-6" />,
-    };
-    return (
-      icons[category as keyof typeof icons] || <Package className="h-6 w-6" />
-    );
-  };
-
-  const filteredEmployees = employees.filter((emp) => {
-    const matchesSearch =
-      emp.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      emp.role.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      emp.department.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesDepartment =
-      departmentFilter === "all" || emp.department === departmentFilter;
-    const matchesAvailability =
-      availabilityFilter === "all" || emp.availability === availabilityFilter;
-
-    return matchesSearch && matchesDepartment && matchesAvailability;
-  });
-
-  const filteredEquipment = allEquipment.filter((eq) => {
-    const matchesSearch =
-      eq.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      eq.type.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesCategory =
-      equipmentCategoryFilter === "all" ||
-      eq.category === equipmentCategoryFilter;
-    const matchesStatus =
-      equipmentStatusFilter === "all" || eq.status === equipmentStatusFilter;
-
-    return matchesSearch && matchesCategory && matchesStatus;
-  });
-
-  // Get unique departments for filter
-  const departments = Array.from(new Set(employees.map((e) => e.department)));
-
-  // Handler functions
-  const handleAddEmployee = () => {
-    setSelectedEmployee(undefined);
-    setIsEmployeeDialogOpen(true);
-  };
-
-  const handleEditEmployee = (employee: Employee) => {
-    setSelectedEmployee(employee);
-    setIsEmployeeDialogOpen(true);
-  };
-
-  const handleEmployeeSuccess = () => {
-    // TODO: Refresh employee list from API
-    console.log("Employee saved successfully");
-  };
-
-  const handleOpenSkillMatrix = () => {
-    setIsSkillMatrixOpen(true);
-  };
-
-  const handleAddEquipment = () => {
-    setSelectedEquipment(undefined);
-    setIsEquipmentDialogOpen(true);
-  };
-
-  const handleEditEquipment = (eq: EquipmentType) => {
-    // Convert EquipmentType to EquipmentDlgType
-    const equipmentData: EquipmentDlgType = {
-      id: eq.id,
-      name: eq.name,
-      type: eq.type,
-      category: eq.category,
-      status: eq.status,
-      location: eq.location,
-      manufacturer: eq.manufacturer || "",
-      model: eq.model || "",
-      serialNumber: eq.serialNumber || "",
-      purchasePrice: eq.purchasePrice || 0,
-      currentValue: eq.currentValue || 0,
-      maintenanceInterval: eq.maintenanceInterval || 30,
-      assignedTo: eq.assignedTo || "",
-      currentProject: eq.currentProject || "",
-      purchaseDate: eq.purchaseDate
-        ? eq.purchaseDate.toISOString().split("T")[0]
-        : "",
-      lastMaintenanceDate: eq.lastMaintenanceDate
-        ? eq.lastMaintenanceDate.toISOString().split("T")[0]
-        : "",
-      nextMaintenanceDate: eq.nextMaintenanceDate
-        ? eq.nextMaintenanceDate.toISOString().split("T")[0]
-        : "",
-      notes: eq.notes || "",
-    };
-    setSelectedEquipment(equipmentData);
-    setIsEquipmentDialogOpen(true);
-  };
-
-  const handleEquipmentSuccess = () => {
-    // TODO: Refresh equipment list from API
-    console.log("Equipment saved successfully");
-  };
-
-  const handleOpenMaintenanceSchedule = () => {
-    setIsMaintenanceDialogOpen(true);
-  };
-
-  // Convert employees to EmployeeSkillData format for skill matrix
-  const employeesForSkillMatrix: EmployeeSkillData[] = employees.map((emp) => ({
-    id: emp.id,
-    name: emp.name,
-    department: emp.department,
-    role: emp.role,
-    skills: emp.skills
-      .filter((s) =>
-        ["beginner", "intermediate", "advanced", "expert"].includes(s.level)
-      )
-      .map((s) => ({
-        name: s.name,
-        level: s.level as "beginner" | "intermediate" | "advanced" | "expert",
-      })),
-  }));
-
-  const availableEmployees = employees.filter(
-    (e) => e.availability === "available"
-  ).length;
-  const busyEmployees = employees.filter(
-    (e) => e.availability === "busy"
-  ).length;
-  const availableEquipment = allEquipment.filter(
-    (e) => e.status === "available"
-  ).length;
-  const equipmentInUse = allEquipment.filter(
-    (e) => e.status === "in-use"
-  ).length;
-
-  // Simulate data loading (remove this when connecting to real API)
-  React.useEffect(() => {
-    const timer = setTimeout(() => {
-      setIsLoading(false);
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, []);
+  const {
+    activeTab,
+    setActiveTab,
+    searchTerm,
+    setSearchTerm,
+    departmentFilter,
+    setDepartmentFilter,
+    availabilityFilter,
+    setAvailabilityFilter,
+    equipmentCategoryFilter,
+    setEquipmentCategoryFilter,
+    equipmentStatusFilter,
+    setEquipmentStatusFilter,
+    isLoading,
+    employees,
+    allEquipment,
+    filteredEmployees,
+    filteredEquipment,
+    departments,
+    isEmployeeDialogOpen,
+    setIsEmployeeDialogOpen,
+    selectedEmployee,
+    isSkillMatrixOpen,
+    setIsSkillMatrixOpen,
+    isEquipmentDialogOpen,
+    setIsEquipmentDialogOpen,
+    selectedEquipment,
+    isMaintenanceDialogOpen,
+    setIsMaintenanceDialogOpen,
+    employeesForSkillMatrix,
+    availableEmployees,
+    busyEmployees,
+    availableEquipment,
+    equipmentInUse,
+    handleAddEmployee,
+    handleEditEmployee,
+    handleEmployeeSuccess,
+    handleOpenSkillMatrix,
+    handleAddEquipment,
+    handleEditEquipment,
+    handleEquipmentSuccess,
+    handleOpenMaintenanceSchedule,
+  } = useTeamsPageState();
 
   // Show loading skeleton while data is being fetched
   if (isLoading) {
@@ -335,28 +131,28 @@ const Teams = () => {
       ]}
       pageTitle="Teams"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Page Header */}
-        <div className="mb-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div>
-            <p className="text-sm text-muted-foreground">
-              Mitarbeiterplanung, Geräteverwaltung und Verfügbarkeitskalender
-            </p>
-          </div>
-          <div className="flex gap-2 w-full sm:w-auto justify-end sm:justify-start">
-            <Button onClick={handleOpenSkillMatrix} variant="outline" size="lg">
-              <Award className="h-5 w-5 mr-2" />
-              Skill Matrix
-            </Button>
-            <Button onClick={handleAddEmployee} size="lg">
-              <Plus className="h-5 w-5 mr-2" />
-              Mitarbeiter hinzufügen
-            </Button>
-          </div>
-        </div>
+      <div className="mx-auto min-h-screen w-full max-w-7xl flex-1 space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+        <PageHeaderCard
+          className="mb-8"
+          eyebrow="Ressourcen & Team"
+          title="Teams"
+          description="Mitarbeiterplanung, Geraeteverwaltung und Verfuegbarkeitskalender in einer gemeinsamen Einsatzuebersicht."
+          actions={
+            <>
+              <Button onClick={handleOpenSkillMatrix} variant="outline" size="lg">
+                <Award className="h-5 w-5 mr-2" />
+                Skill Matrix
+              </Button>
+              <Button onClick={handleAddEmployee} size="lg">
+                <Plus className="h-5 w-5 mr-2" />
+                Mitarbeiter hinzufuegen
+              </Button>
+            </>
+          }
+        />
 
         {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+        <PageKpiGrid className="mb-8">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">Mitarbeiter</CardTitle>
@@ -406,7 +202,7 @@ const Teams = () => {
               <p className="text-xs text-muted-foreground">Geräte aktiv</p>
             </CardContent>
           </Card>
-        </div>
+        </PageKpiGrid>
 
         {/* Main Content */}
         <Tabs
@@ -414,34 +210,34 @@ const Teams = () => {
           onValueChange={setActiveTab}
           className="space-y-6"
         >
-          <TabsList className="grid w-full grid-cols-5 h-14 p-2 bg-muted/50 rounded-lg">
+          <TabsList className="grid h-auto w-full grid-cols-2 gap-2 rounded-lg bg-muted/50 p-2 md:grid-cols-3 xl:grid-cols-5">
             <TabsTrigger
               value="employees"
-              className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+              className="rounded-md px-4 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
               Mitarbeiter
             </TabsTrigger>
             <TabsTrigger
               value="equipment"
-              className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+              className="rounded-md px-4 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
               Ausrüstung
             </TabsTrigger>
             <TabsTrigger
               value="schedule"
-              className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+              className="rounded-md px-4 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
               Einsatzplanung
             </TabsTrigger>
             <TabsTrigger
               value="availability"
-              className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+              className="rounded-md px-4 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
               Verfügbarkeit
             </TabsTrigger>
             <TabsTrigger
               value="analytics"
-              className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+              className="rounded-md px-4 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
               Analytics
             </TabsTrigger>
@@ -451,13 +247,13 @@ const Teams = () => {
             {/* Search and Filters */}
             <Card>
               <CardContent className="pt-6">
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
                   <div className="md:col-span-2">
                     <Label htmlFor="search" className="sr-only">
                       Suchen
                     </Label>
                     <div className="relative">
-                      <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
+                      <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 transform text-gray-400" />
                       <Input
                         id="search"
                         placeholder="Mitarbeiter durchsuchen..."
@@ -565,7 +361,7 @@ const Teams = () => {
                                     employee.availability
                                   )}
                                 >
-                                  {getStatusText(employee.availability)}
+                                  {getTeamStatusText(employee.availability)}
                                 </Badge>
                               </div>
                               <p className="text-sm text-muted-foreground mb-2">
@@ -627,13 +423,13 @@ const Teams = () => {
             {/* Equipment Search and Filters */}
             <Card>
               <CardContent className="pt-6">
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
                   <div className="md:col-span-2">
                     <Label htmlFor="equipment-search" className="sr-only">
                       Suchen
                     </Label>
                     <div className="relative">
-                      <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
+                      <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 transform text-gray-400" />
                       <Input
                         id="equipment-search"
                         placeholder="Ausrüstung durchsuchen..."
@@ -752,7 +548,7 @@ const Teams = () => {
                                 <Badge
                                   className={getAvailabilityColor(item.status)}
                                 >
-                                  {getStatusText(item.status)}
+                                  {getTeamStatusText(item.status)}
                                 </Badge>
                               </div>
                               <p className="text-sm text-muted-foreground mb-2">
@@ -915,7 +711,7 @@ const Teams = () => {
                               employee.availability
                             )}
                           >
-                            {getStatusText(employee.availability)}
+                            {getTeamStatusText(employee.availability)}
                           </Badge>
                         </div>
                       ))}
@@ -944,7 +740,7 @@ const Teams = () => {
                             </div>
                           </div>
                           <Badge className={getAvailabilityColor(item.status)}>
-                            {getStatusText(item.status)}
+                            {getTeamStatusText(item.status)}
                           </Badge>
                         </div>
                       ))}
@@ -956,85 +752,155 @@ const Teams = () => {
           </TabsContent>
 
           <TabsContent value="analytics" className="space-y-6">
-            {isLoading ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                <StatsCardSkeleton />
-                <StatsCardSkeleton />
-                <StatsCardSkeleton />
-                <StatsCardSkeleton />
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-sm">Auslastung</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-2xl font-bold">
-                      {Math.round((busyEmployees / employees.length) * 100)}%
+            {/* KPI Row */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              {[
+                {
+                  label: "Auslastung",
+                  value: employees.length > 0 ? `${Math.round((busyEmployees / employees.length) * 100)}%` : "—",
+                  sub: `${busyEmployees} von ${employees.length} aktiv`,
+                  gradient: "from-blue-500 to-blue-700",
+                  icon: <Activity className="h-5 w-5 text-white" />,
+                  progress: employees.length > 0 ? (busyEmployees / employees.length) * 100 : 0,
+                },
+                {
+                  label: "Ø Stundensatz",
+                  value: employees.length > 0 ? `€${Math.round(employees.reduce((s, e) => s + e.hourlyRate, 0) / employees.length)}/h` : "—",
+                  sub: "pro Mitarbeiter",
+                  gradient: "from-emerald-500 to-emerald-700",
+                  icon: <BarChart3 className="h-5 w-5 text-white" />,
+                  progress: 70,
+                },
+                {
+                  label: "Ausrüstungswert",
+                  value: `€${Math.round(allEquipment.reduce((s, e) => s + (e.currentValue || 0), 0) / 1000)}k`,
+                  sub: `${allEquipment.length} Geräte insgesamt`,
+                  gradient: "from-orange-500 to-orange-700",
+                  icon: <Target className="h-5 w-5 text-white" />,
+                  progress: 85,
+                },
+                {
+                  label: "Geräte verfügbar",
+                  value: allEquipment.length > 0 ? `${Math.round((availableEquipment / allEquipment.length) * 100)}%` : "—",
+                  sub: `${availableEquipment} von ${allEquipment.length}`,
+                  gradient: "from-purple-500 to-purple-700",
+                  icon: <CheckCircle className="h-5 w-5 text-white" />,
+                  progress: allEquipment.length > 0 ? (availableEquipment / allEquipment.length) * 100 : 0,
+                },
+              ].map((kpi) => (
+                <div key={kpi.label} className="rounded-2xl border bg-card p-5 shadow-sm hover:shadow-md transition-shadow">
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="text-sm font-medium text-muted-foreground">{kpi.label}</span>
+                    <div className={`w-9 h-9 rounded-xl bg-gradient-to-br ${kpi.gradient} flex items-center justify-center shadow`}>
+                      {kpi.icon}
                     </div>
-                    <Progress
-                      value={(busyEmployees / employees.length) * 100}
-                      className="mt-2"
-                    />
-                  </CardContent>
-                </Card>
+                  </div>
+                  <div className="text-2xl font-bold mb-1">{kpi.value}</div>
+                  <p className="text-xs text-muted-foreground mb-2">{kpi.sub}</p>
+                  <Progress value={kpi.progress} className="h-1.5" />
+                </div>
+              ))}
+            </div>
 
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-sm">
-                      Durchschn. Stundensatz
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-2xl font-bold">
-                      €
-                      {Math.round(
-                        employees.reduce((sum, e) => sum + e.hourlyRate, 0) /
-                          employees.length
-                      )}
+            {/* Charts Row */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Employee Workload Chart */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Mitarbeiter-Auslastung</CardTitle>
+                  <CardDescription>Verfügbarkeit nach Mitarbeiter</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {employees.length === 0 ? (
+                    <div className="text-center py-10 text-muted-foreground text-sm">Keine Mitarbeiterdaten</div>
+                  ) : (
+                    <div className="space-y-3">
+                      {employees.slice(0, 8).map((emp) => {
+                        const pct = emp.availability === "busy" ? 85 : emp.availability === "vacation" ? 0 : emp.availability === "sick" ? 0 : 100;
+                        const color = emp.availability === "busy" ? "bg-blue-500" : emp.availability === "vacation" ? "bg-sky-400" : emp.availability === "sick" ? "bg-amber-400" : "bg-emerald-500";
+                        return (
+                          <div key={emp.id} className="flex items-center gap-3">
+                            <div className="w-24 text-xs text-muted-foreground truncate">{emp.name.split(" ")[0]}</div>
+                            <div className="flex-1 bg-muted rounded-full h-2.5 overflow-hidden">
+                              <div className={`h-full rounded-full ${color} transition-all`} style={{ width: `${pct}%` }} />
+                            </div>
+                            <div className="w-8 text-right text-xs font-medium">{pct}%</div>
+                          </div>
+                        );
+                      })}
                     </div>
-                    <p className="text-xs text-muted-foreground">pro Stunde</p>
-                  </CardContent>
-                </Card>
+                  )}
+                </CardContent>
+              </Card>
 
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-sm">Ausrüstungswert</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-2xl font-bold">
-                      €
-                      {Math.round(
-                        allEquipment.reduce(
-                          (sum, e) => sum + (e.currentValue || 0),
-                          0
-                        ) / 1000
-                      )}
-                      k
+              {/* Department Distribution */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Abteilungsverteilung</CardTitle>
+                  <CardDescription>Mitarbeiter pro Abteilung</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {employees.length === 0 ? (
+                    <div className="text-center py-10 text-muted-foreground text-sm">Keine Daten</div>
+                  ) : (
+                    <div className="space-y-3">
+                      {Array.from(
+                        employees.reduce((map, emp) => {
+                          map.set(emp.department, (map.get(emp.department) || 0) + 1);
+                          return map;
+                        }, new Map<string, number>())
+                      ).sort((a, b) => b[1] - a[1]).map(([dept, count], i) => {
+                        const colors = ["bg-blue-500", "bg-emerald-500", "bg-purple-500", "bg-orange-500", "bg-pink-500", "bg-teal-500"];
+                        const pct = Math.round((count / employees.length) * 100);
+                        return (
+                          <div key={dept} className="flex items-center gap-3">
+                            <div className={`w-2.5 h-2.5 rounded-full ${colors[i % colors.length]}`} />
+                            <div className="flex-1 text-xs font-medium truncate">{dept}</div>
+                            <div className="flex-1 bg-muted rounded-full h-2 overflow-hidden">
+                              <div className={`h-full rounded-full ${colors[i % colors.length]} transition-all`} style={{ width: `${pct}%` }} />
+                            </div>
+                            <span className="text-xs text-muted-foreground w-12 text-right">{count} ({pct}%)</span>
+                          </div>
+                        );
+                      })}
                     </div>
-                    <p className="text-xs text-muted-foreground">Gesamtwert</p>
-                  </CardContent>
-                </Card>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
 
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-sm">Verfügbarkeit</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-2xl font-bold">
-                      {Math.round(
-                        (availableEquipment / allEquipment.length) * 100
-                      )}
-                      %
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      Geräte verfügbar
-                    </p>
-                  </CardContent>
-                </Card>
-              </div>
-            )}
+            {/* Equipment Status Chart */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Ausrüstungsstatus</CardTitle>
+                <CardDescription>Alle Geräte nach Verfügbarkeitsstatus</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {allEquipment.length === 0 ? (
+                  <div className="text-center py-10 text-muted-foreground text-sm">Keine Ausrüstungsdaten</div>
+                ) : (
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    {[
+                      { label: "Verfügbar", status: "available", color: "text-emerald-600", bg: "bg-emerald-50 dark:bg-emerald-950 border-emerald-200" },
+                      { label: "Im Einsatz", status: "in-use", color: "text-blue-600", bg: "bg-blue-50 dark:bg-blue-950 border-blue-200" },
+                      { label: "Wartung", status: "maintenance", color: "text-amber-600", bg: "bg-amber-50 dark:bg-amber-950 border-amber-200" },
+                      { label: "Defekt", status: "broken", color: "text-red-600", bg: "bg-red-50 dark:bg-red-950 border-red-200" },
+                    ].map((s) => {
+                      const count = allEquipment.filter((e) => e.status === s.status).length;
+                      return (
+                        <div key={s.status} className={`rounded-xl border p-4 ${s.bg}`}>
+                          <div className={`text-3xl font-bold ${s.color} mb-1`}>{count}</div>
+                          <div className="text-sm font-medium text-muted-foreground">{s.label}</div>
+                          <div className="text-xs text-muted-foreground mt-1">
+                            {allEquipment.length > 0 ? Math.round((count / allEquipment.length) * 100) : 0}%
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           </TabsContent>
         </Tabs>
 

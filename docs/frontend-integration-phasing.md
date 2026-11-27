@@ -1,5 +1,10 @@
 ﻿# Frontend Integration Phasing
 
+> **Historischer Integrationsplan.** Die genannten Sprints, Feature-Schalter
+> und Fallbacks sind damalige Vorschlaege, keine aktuelle Konfiguration.
+> Heutige Betriebsmodus-Grenzen und Umsetzung ueber [Produktumfang](BETA_PRODUCT_SCOPE.md)
+> und [Dokumentation](README.md) nachsehen.
+
 Align frontend workstreams with backend deliveries to reduce mocks and rework.
 
 ## Phase 1 – Quote → Project (Backend Sprint 2-3)

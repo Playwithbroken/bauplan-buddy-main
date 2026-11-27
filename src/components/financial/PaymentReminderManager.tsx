@@ -11,13 +11,9 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
   DialogTrigger,
-  DialogFooter,
 } from "@/components/ui/dialog";
+import { DialogFrame } from "@/components/ui/dialog-frame";
 import {
   Select,
   SelectContent,
@@ -529,19 +525,40 @@ export function PaymentReminderManager({
 
         {/* Send reminder dialog */}
         <Dialog open={sendDialogOpen} onOpenChange={setSendDialogOpen}>
-          <DialogContent className="sm:max-w-lg">
-            <DialogHeader>
-              <DialogTitle>Zahlungserinnerung senden</DialogTitle>
-              <DialogDescription>
-                {currentPayment && (
-                  <>
-                    Rechnung {currentPayment.invoiceNumber} an{" "}
-                    {currentPayment.clientName}
-                  </>
-                )}
-              </DialogDescription>
-            </DialogHeader>
-
+          <DialogFrame
+            title="Zahlungserinnerung senden"
+            description={
+              currentPayment
+                ? `Rechnung ${currentPayment.invoiceNumber} an ${currentPayment.clientName}`
+                : undefined
+            }
+            width="max-w-xl"
+            minWidth={540}
+            onClose={() => setSendDialogOpen(false)}
+            footer={
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() => setSendDialogOpen(false)}
+                >
+                  Abbrechen
+                </Button>
+                <Button onClick={handleSendReminder} disabled={isSending}>
+                  {isSending ? (
+                    <>
+                      <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                      Senden...
+                    </>
+                  ) : (
+                    <>
+                      <Send className="h-4 w-4 mr-2" />
+                      Mahnung senden
+                    </>
+                  )}
+                </Button>
+              </>
+            }
+          >
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div>
@@ -602,28 +619,7 @@ export function PaymentReminderManager({
               </div>
             </div>
 
-            <DialogFooter>
-              <Button
-                variant="outline"
-                onClick={() => setSendDialogOpen(false)}
-              >
-                Abbrechen
-              </Button>
-              <Button onClick={handleSendReminder} disabled={isSending}>
-                {isSending ? (
-                  <>
-                    <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                    Senden...
-                  </>
-                ) : (
-                  <>
-                    <Send className="h-4 w-4 mr-2" />
-                    Mahnung senden
-                  </>
-                )}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
+          </DialogFrame>
         </Dialog>
       </Card>
     </TooltipProvider>

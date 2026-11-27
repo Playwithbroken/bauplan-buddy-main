@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import {
   Dialog,
-  DialogContent,
-  DialogHeader,
 } from '@/components/ui/dialog';
+import { DialogFrame } from '@/components/ui/dialog-frame';
 import { Input } from '@/components/ui/input';
 import { Search, Clock, TrendingUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -33,8 +32,16 @@ export function MobileSearchDialog({ open, onOpenChange }: MobileSearchDialogPro
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-full h-full max-h-full p-0 gap-0">
-        <DialogHeader className="p-4 border-b">
+      <DialogFrame
+        title="Suche"
+        width="max-w-[98vw]"
+        minWidth={360}
+        minHeight={640}
+        bodyClassName="flex flex-1 flex-col overflow-hidden p-0"
+        onClose={() => onOpenChange(false)}
+        showMinimizeToggle={false}
+      >
+        <div className="border-b p-4">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
             <Input
@@ -45,7 +52,7 @@ export function MobileSearchDialog({ open, onOpenChange }: MobileSearchDialogPro
               autoFocus
             />
           </div>
-        </DialogHeader>
+        </div>
 
         <div className="flex-1 overflow-y-auto p-4">
           {/* Recent Searches */}
@@ -69,7 +76,7 @@ export function MobileSearchDialog({ open, onOpenChange }: MobileSearchDialogPro
                 </div>
               </div>
 
-              {/* Quick Actions */}
+              {/* Schnellzugriff */}
               <div>
                 <div className="flex items-center gap-2 mb-3">
                   <TrendingUp className="h-4 w-4 text-muted-foreground" />
@@ -104,7 +111,7 @@ export function MobileSearchDialog({ open, onOpenChange }: MobileSearchDialogPro
             </div>
           )}
         </div>
-      </DialogContent>
+      </DialogFrame>
     </Dialog>
   );
 }

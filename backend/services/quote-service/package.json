@@ -3,12 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "type": "commonjs",
-  "main": "dist/index.js",
+  "main": "dist/services/quote-service/src/server.js",
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev": "tsx watch src/server.ts",
-    "start": "node dist/server.js"
+    "start": "node dist/services/quote-service/src/server.js",
+    "test:quote-safety": "tsx --test test/quoteSafety.test.ts test/quotePipeline.test.ts test/quotePipelineAccess.test.ts test/quotePipelineMigration.test.ts test/quoteEmail.test.ts test/calculationHistory.test.ts test/calculationRecipes.test.ts test/quoteDraft.test.ts test/quoteDraftRoutes.test.ts test/quoteRevision.test.ts test/quoteRevisionRoutes.test.ts test/quotePresence.test.ts"
   },
   "dependencies": {
     "@bauplan/common": "workspace:^",
@@ -17,12 +18,16 @@
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
+    "nodemailer": "^10.0.0",
+    "pdfkit": "^0.17.2",
     "pino": "^8.11.0",
     "pino-http": "^8.3.3"
   },
   "devDependencies": {
     "tsx": "^4.16.2",
     "typescript": "^5.8.3",
-    "@types/express": "^4.17.21"
+    "@types/express": "^4.17.21",
+    "@types/nodemailer": "^8.0.1",
+    "@types/pdfkit": "^0.17.5"
   }
 }

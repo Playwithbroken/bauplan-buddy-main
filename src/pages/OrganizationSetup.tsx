@@ -1,6 +1,5 @@
-import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { useOrganization } from "@/contexts/OrganizationContext";
+import React from "react";
+import { useOrganizationSetupState } from "@/components/organization/useOrganizationSetupState";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,20 +13,12 @@ import {
 } from "@/components/ui/card";
 
 export default function OrganizationSetup() {
-  const [name, setName] = useState("");
-  const [slug, setSlug] = useState("");
-  const { createOrganization } = useOrganization();
-  const navigate = useNavigate();
-  const [loading, setLoading] = useState(false);
+  const { name, slug, loading, updateName, updateSlug, submitOrganization } =
+    useOrganizationSetupState();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
-    const result = await createOrganization(name, slug);
-    setLoading(false);
-    if (result.success) {
-      navigate("/dashboard");
-    }
+    await submitOrganization();
   };
 
   return (
@@ -46,12 +37,7 @@ export default function OrganizationSetup() {
               <Input
                 id="name"
                 value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  setSlug(
-                    e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-")
-                  );
-                }}
+                onChange={(e) => updateName(e.target.value)}
                 required
                 placeholder="Acme Construction"
               />
@@ -63,7 +49,7 @@ export default function OrganizationSetup() {
                 <Input
                   id="slug"
                   value={slug}
-                  onChange={(e) => setSlug(e.target.value)}
+                  onChange={(e) => updateSlug(e.target.value)}
                   required
                   placeholder="acme-construction"
                 />

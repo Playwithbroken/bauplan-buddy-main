@@ -17,13 +17,20 @@ export { DocumentApiService, documentApiService } from './documentApiService';
 
 export { startQuoteConversion, getQuoteConversionJob, getProjectById } from './quoteWorkflowApi';
 export type { QuoteConversionJob, QuoteConversionRequest, QuoteConversionStatus, ProjectSummary } from './quoteWorkflowApi';
-export { createDeliveryNote, updateDeliveryNoteStatus, getProjectDeliveryNotes } from './deliveryWorkflowApi';
+export { createDeliveryNote, updateDeliveryNoteDraft, updateDeliveryNoteStatus, resolveDeliveryNoteReservation, getDeliveryNotes, getProjectDeliveryNotes, getDeliveryNoteOptions, getDeliveryNoteHistory, downloadDeliveryNotePdf } from './deliveryWorkflowApi';
 export type {
   DeliveryNoteStatus,
+  DeliveryAcceptanceOutcome,
   DeliveryNoteItemInput,
   CreateDeliveryNoteRequest,
+  UpdateDeliveryNoteDraftRequest,
   DeliveryNoteItemRecord,
-  DeliveryNoteRecord
+  DeliveryNoteItemAcceptanceInput,
+  DeliveryNoteRecord,
+  DeliveryNoteOptions,
+  DeliveryNoteProjectOption,
+  DeliveryNoteHistory,
+  DeliveryNoteHistoryEntry,
 } from './deliveryWorkflowApi';
 export {
   createProjectInvoice,

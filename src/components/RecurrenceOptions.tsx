@@ -80,6 +80,12 @@ const RecurrenceOptions: React.FC<RecurrenceOptionsProps> = ({
         priority: 'medium',
         customerNotification: false,
         reminderTime: '15',
+        emailNotifications: {
+          enabled: false,
+          sendInvitations: false,
+          sendReminders: false,
+          recipients: []
+        },
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         recurrencePattern: pattern,

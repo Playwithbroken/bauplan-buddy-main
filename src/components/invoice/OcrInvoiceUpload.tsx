@@ -9,12 +9,8 @@ import { Alert, AlertDescription, AlertTitle } from '../ui/alert';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import {
   Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
 } from '../ui/dialog';
+import { DialogFrame } from '../ui/dialog-frame';
 import {
   Upload,
   FileText,
@@ -511,13 +507,18 @@ export const OcrInvoiceUpload: React.FC<OcrInvoiceUploadProps> = ({
 
       {/* Preview Dialog */}
       <Dialog open={showPreview} onOpenChange={setShowPreview}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-auto">
-          <DialogHeader>
-            <DialogTitle>Datenvorschau</DialogTitle>
-            <DialogDescription>
-              Überprüfen Sie die extrahierten Daten vor der Übernahme
-            </DialogDescription>
-          </DialogHeader>
+        <DialogFrame
+          title="Datenvorschau"
+          description="Ueberpruefen Sie die extrahierten Daten vor der Uebernahme"
+          width="max-w-5xl"
+          minWidth={860}
+          onClose={() => setShowPreview(false)}
+          footer={
+            <Button variant="outline" onClick={() => setShowPreview(false)}>
+              Schliessen
+            </Button>
+          }
+        >
 
           {previewData && (
             <div className="space-y-6">
@@ -642,12 +643,7 @@ export const OcrInvoiceUpload: React.FC<OcrInvoiceUploadProps> = ({
             </div>
           )}
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowPreview(false)}>
-              Schließen
-            </Button>
-          </DialogFooter>
-        </DialogContent>
+        </DialogFrame>
       </Dialog>
     </div>
   );

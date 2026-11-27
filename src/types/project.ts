@@ -1,2 +1,1 @@
-// Re-export from existing project template service
-export { Project } from '../services/projectTemplateService';
+export type { Project } from "../services/projectTemplateService";

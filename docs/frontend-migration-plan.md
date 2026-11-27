@@ -1,5 +1,10 @@
 ﻿# Frontend Migration Plan
 
+> **Historischer Migrationsentwurf.** Die folgende Aufgabenliste beschreibt
+> die fruehe Planung und erteilt keinen Auftrag zum Entfernen lokaler Firmendaten
+> oder zur Umstellung bestehender Installationen. Der [Produktumfang](BETA_PRODUCT_SCOPE.md)
+> trennt die heutigen lokalen und zentralen Betriebswege. Einstieg: [Dokumentation](README.md).
+
 ## Goals
 
 - Replace all LocalStorage-based services with API-backed data.

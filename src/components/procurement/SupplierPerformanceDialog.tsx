@@ -3,18 +3,17 @@ import { format } from 'date-fns';
 import { de } from 'date-fns/locale';
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
-  DialogHeader,
-  DialogTitle,
 } from '@/components/ui/dialog';
+import { DialogFrame } from '@/components/ui/dialog-frame';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from '@/components/ui/tabs';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -28,22 +27,22 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Progress } from '@/components/ui/progress';
-import { SupplierPerformance, ProcurementService } from '@/services/procurementService';
+import { SupplierPerformance } from '@/services/procurementService';
 import {
-  Factory,
-  TrendingUp,
-  TrendingDown,
-  Clock,
-  Star,
-  Package,
   AlertTriangle,
-  CheckCircle2,
-  Euro,
   Calendar,
-  Phone,
+  CheckCircle2,
+  Clock,
+  Euro,
+  ExternalLink,
+  Factory,
   Mail,
   MapPin,
-  ExternalLink,
+  Package,
+  Phone,
+  Star,
+  TrendingDown,
+  TrendingUp,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -53,7 +52,6 @@ interface SupplierPerformanceDialogProps {
   supplier: SupplierPerformance;
 }
 
-// Mock additional supplier data
 interface SupplierDetails {
   supplierId: string;
   name: string;
@@ -93,7 +91,7 @@ const mockSupplierDetails: Record<string, SupplierDetails> = {
     contactPerson: 'Herr Thomas Weber',
     email: 'thomas.weber@baustoff-weber.de',
     phone: '+49 89 1234567',
-    address: 'Industriestraße 45, 80331 München',
+    address: 'Industriestrasse 45, 80331 Muenchen',
     paymentTerms: '30 Tage netto',
     deliveryTerms: 'Frei Baustelle',
     certifications: ['ISO 9001', 'DIN EN 206', 'CE-Kennzeichnung'],
@@ -101,11 +99,11 @@ const mockSupplierDetails: Record<string, SupplierDetails> = {
   },
   'SUP-004': {
     supplierId: 'SUP-004',
-    name: 'Zementwerke Süd AG',
-    contactPerson: 'Frau Sabine Müller',
+    name: 'Zementwerke Sued AG',
+    contactPerson: 'Frau Sabine Mueller',
     email: 's.mueller@zementwerke-sued.de',
     phone: '+49 711 9876543',
-    address: 'Zementstraße 12, 70174 Stuttgart',
+    address: 'Zementstrasse 12, 70174 Stuttgart',
     paymentTerms: '14 Tage 2% Skonto, 30 Tage netto',
     deliveryTerms: 'Ab Werk',
     certifications: ['ISO 14001', 'Blauer Engel', 'EMAS'],
@@ -189,7 +187,7 @@ const mockQualityIssues: Record<string, QualityIssue[]> = {
     {
       date: '2024-11-25',
       orderId: 'PO-2024-142',
-      description: 'Teillieferung: 2 Stäbe mit leichter Rostbildung',
+      description: 'Teillieferung: 2 Staebe mit leichter Rostbildung',
       severity: 'low',
       resolved: true,
     },
@@ -198,23 +196,27 @@ const mockQualityIssues: Record<string, QualityIssue[]> = {
     {
       date: '2025-01-14',
       orderId: 'PO-2025-002',
-      description: 'Lieferverzögerung aufgrund Transportprobleme',
+      description: 'Lieferverzoegerung aufgrund Transportprobleme',
       severity: 'medium',
       resolved: true,
     },
   ],
 };
 
-export const SupplierPerformanceDialog: React.FC<SupplierPerformanceDialogProps> = ({
-  open,
-  onOpenChange,
-  supplier,
-}) => {
+export const SupplierPerformanceDialog: React.FC<
+  SupplierPerformanceDialogProps
+> = ({ open, onOpenChange, supplier }) => {
   const [activeTab, setActiveTab] = useState('overview');
 
   const details = mockSupplierDetails[supplier.supplierId];
-  const deliveryHistory = useMemo(() => mockDeliveryHistory[supplier.supplierId] || [], [supplier.supplierId]);
-  const qualityIssues = useMemo(() => mockQualityIssues[supplier.supplierId] || [], [supplier.supplierId]);
+  const deliveryHistory = useMemo(
+    () => mockDeliveryHistory[supplier.supplierId] || [],
+    [supplier.supplierId],
+  );
+  const qualityIssues = useMemo(
+    () => mockQualityIssues[supplier.supplierId] || [],
+    [supplier.supplierId],
+  );
 
   const eurFormatter = useMemo(
     () =>
@@ -223,7 +225,7 @@ export const SupplierPerformanceDialog: React.FC<SupplierPerformanceDialogProps>
         currency: 'EUR',
         maximumFractionDigits: 0,
       }),
-    []
+    [],
   );
 
   const getOnTimeColor = (rate: number) => {
@@ -240,45 +242,64 @@ export const SupplierPerformanceDialog: React.FC<SupplierPerformanceDialogProps>
 
   const deliveryStats = useMemo(() => {
     const total = deliveryHistory.length;
-    const onTime = deliveryHistory.filter((d) => d.status === 'on-time' || d.status === 'early').length;
+    const onTime = deliveryHistory.filter(
+      (d) => d.status === 'on-time' || d.status === 'early',
+    ).length;
     const late = deliveryHistory.filter((d) => d.status === 'late').length;
-    const early = deliveryHistory.filter((d) => d.status === 'early').length;
 
-    return { total, onTime, late, early };
+    return { total, onTime, late };
   }, [deliveryHistory]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w- max-h-[90vh] flex flex-col5xl max-h-[90vh]">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+      <DialogFrame
+        title={
+          <span className="flex items-center gap-2">
             <Factory className="h-5 w-5" />
             {supplier.supplierName}
-          </DialogTitle>
+          </span>
+        }
+        description={
           <DialogDescription>
             Detaillierte Leistungsmetriken und Lieferhistorie
           </DialogDescription>
-        </DialogHeader>
+        }
+        width="max-w-5xl"
+        minWidth={960}
+        minHeight={760}
+        bodyClassName="flex flex-1 flex-col overflow-hidden"
+        onClose={() => onOpenChange(false)}
+      >
 
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+        <Tabs
+          value={activeTab}
+          onValueChange={setActiveTab}
+          className="flex min-h-0 flex-1 flex-col"
+        >
           <TabsList className="grid w-full grid-cols-4">
-            <TabsTrigger value="overview">Übersicht</TabsTrigger>
+            <TabsTrigger value="overview">Uebersicht</TabsTrigger>
             <TabsTrigger value="performance">Performance</TabsTrigger>
             <TabsTrigger value="history">Historie</TabsTrigger>
             <TabsTrigger value="contact">Kontakt</TabsTrigger>
           </TabsList>
 
-          <ScrollArea className="flex-1 pr-4">
-            {/* Overview Tab */}
-            <TabsContent value="overview" className="space-y-4 mt-4">
+          <ScrollArea className="mt-4 flex-1 pr-4">
+            <TabsContent value="overview" className="space-y-4">
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                 <Card>
                   <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardDescription className="text-xs">On-Time Delivery</CardDescription>
+                    <CardDescription className="text-xs">
+                      On-Time Delivery
+                    </CardDescription>
                     <Clock className="h-4 w-4 text-muted-foreground" />
                   </CardHeader>
                   <CardContent>
-                    <div className={cn('text-2xl font-bold', getOnTimeColor(supplier.onTimeDeliveryRate))}>
+                    <div
+                      className={cn(
+                        'text-2xl font-bold',
+                        getOnTimeColor(supplier.onTimeDeliveryRate),
+                      )}
+                    >
                       {(supplier.onTimeDeliveryRate * 100).toFixed(0)}%
                     </div>
                     <Progress
@@ -290,11 +311,18 @@ export const SupplierPerformanceDialog: React.FC<SupplierPerformanceDialogProps>
 
                 <Card>
                   <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardDescription className="text-xs">Qualitätsbewertung</CardDescription>
+                    <CardDescription className="text-xs">
+                      Qualitaetsbewertung
+                    </CardDescription>
                     <Star className="h-4 w-4 text-muted-foreground" />
                   </CardHeader>
                   <CardContent>
-                    <div className={cn('text-2xl font-bold', getQualityColor(supplier.qualityScore))}>
+                    <div
+                      className={cn(
+                        'text-2xl font-bold',
+                        getQualityColor(supplier.qualityScore),
+                      )}
+                    >
                       {supplier.qualityScore.toFixed(1)} / 5.0
                     </div>
                     <Progress
@@ -306,14 +334,16 @@ export const SupplierPerformanceDialog: React.FC<SupplierPerformanceDialogProps>
 
                 <Card>
                   <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardDescription className="text-xs">Ø Lieferzeit</CardDescription>
+                    <CardDescription className="text-xs">
+                      Ø Lieferzeit
+                    </CardDescription>
                     <Package className="h-4 w-4 text-muted-foreground" />
                   </CardHeader>
                   <CardContent>
                     <div className="text-2xl font-bold">
                       {supplier.averageLeadTime} Tage
                     </div>
-                    <p className="text-xs text-muted-foreground mt-2">
+                    <p className="mt-2 text-xs text-muted-foreground">
                       Durchschnittliche Bearbeitungszeit
                     </p>
                   </CardContent>
@@ -321,21 +351,22 @@ export const SupplierPerformanceDialog: React.FC<SupplierPerformanceDialogProps>
 
                 <Card>
                   <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardDescription className="text-xs">Umsatz YTD</CardDescription>
+                    <CardDescription className="text-xs">
+                      Umsatz YTD
+                    </CardDescription>
                     <Euro className="h-4 w-4 text-muted-foreground" />
                   </CardHeader>
                   <CardContent>
                     <div className="text-2xl font-bold">
                       {eurFormatter.format(supplier.totalSpendYtd)}
                     </div>
-                    <p className="text-xs text-muted-foreground mt-2">
+                    <p className="mt-2 text-xs text-muted-foreground">
                       {supplier.openOrders} offene Bestellungen
                     </p>
                   </CardContent>
                 </Card>
               </div>
 
-              {/* Certifications */}
               {details && (
                 <Card>
                   <CardHeader>
@@ -344,7 +375,11 @@ export const SupplierPerformanceDialog: React.FC<SupplierPerformanceDialogProps>
                   <CardContent>
                     <div className="flex flex-wrap gap-2">
                       {details.certifications.map((cert) => (
-                        <Badge key={cert} variant="secondary" className="flex items-center gap-1">
+                        <Badge
+                          key={cert}
+                          variant="secondary"
+                          className="flex items-center gap-1"
+                        >
                           <CheckCircle2 className="h-3 w-3" />
                           {cert}
                         </Badge>
@@ -354,38 +389,49 @@ export const SupplierPerformanceDialog: React.FC<SupplierPerformanceDialogProps>
                 </Card>
               )}
 
-              {/* Quality Issues */}
               {qualityIssues.length > 0 && (
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-base">Qualitätsmeldungen</CardTitle>
+                    <CardTitle className="text-base">
+                      Qualitaetsmeldungen
+                    </CardTitle>
                     <CardDescription>Letzte Beanstandungen</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-3">
                     {qualityIssues.map((issue, idx) => (
-                      <div key={idx} className="flex items-start gap-3 rounded-lg border p-3">
+                      <div
+                        key={idx}
+                        className="flex items-start gap-3 rounded-lg border p-3"
+                      >
                         <AlertTriangle
                           className={cn(
-                            'h-5 w-5 mt-0.5',
+                            'mt-0.5 h-5 w-5',
                             issue.severity === 'high'
                               ? 'text-red-600'
                               : issue.severity === 'medium'
-                              ? 'text-amber-600'
-                              : 'text-blue-600'
+                                ? 'text-amber-600'
+                                : 'text-blue-600',
                           )}
                         />
                         <div className="flex-1 space-y-1">
                           <div className="flex items-center justify-between">
-                            <p className="text-sm font-medium">{issue.description}</p>
+                            <p className="text-sm font-medium">
+                              {issue.description}
+                            </p>
                             {issue.resolved && (
-                              <Badge variant="outline" className="text-green-600">
+                              <Badge
+                                variant="outline"
+                                className="text-green-600"
+                              >
                                 Behoben
                               </Badge>
                             )}
                           </div>
                           <p className="text-xs text-muted-foreground">
-                            {format(new Date(issue.date), 'dd.MM.yyyy', { locale: de })} - Bestellung:{' '}
-                            {issue.orderId}
+                            {format(new Date(issue.date), 'dd.MM.yyyy', {
+                              locale: de,
+                            })}{' '}
+                            - Bestellung: {issue.orderId}
                           </p>
                         </div>
                       </div>
@@ -395,8 +441,7 @@ export const SupplierPerformanceDialog: React.FC<SupplierPerformanceDialogProps>
               )}
             </TabsContent>
 
-            {/* Performance Tab */}
-            <TabsContent value="performance" className="space-y-4 mt-4">
+            <TabsContent value="performance" className="space-y-4">
               <Card>
                 <CardHeader>
                   <CardTitle className="text-base">Lieferstatistik</CardTitle>
@@ -414,22 +459,36 @@ export const SupplierPerformanceDialog: React.FC<SupplierPerformanceDialogProps>
 
                     <div className="space-y-2">
                       <div className="flex items-center justify-between text-sm">
-                        <span className="text-muted-foreground">Pünktlich/Früher</span>
-                        <span className="font-medium text-green-600">{deliveryStats.onTime}</span>
+                        <span className="text-muted-foreground">
+                          Puenktlich/Frueher
+                        </span>
+                        <span className="font-medium text-green-600">
+                          {deliveryStats.onTime}
+                        </span>
                       </div>
                       <Progress
-                        value={(deliveryStats.onTime / deliveryStats.total) * 100}
+                        value={
+                          deliveryStats.total > 0
+                            ? (deliveryStats.onTime / deliveryStats.total) * 100
+                            : 0
+                        }
                         className="[&>div]:bg-green-600"
                       />
                     </div>
 
                     <div className="space-y-2">
                       <div className="flex items-center justify-between text-sm">
-                        <span className="text-muted-foreground">Verspätet</span>
-                        <span className="font-medium text-red-600">{deliveryStats.late}</span>
+                        <span className="text-muted-foreground">Verspaetet</span>
+                        <span className="font-medium text-red-600">
+                          {deliveryStats.late}
+                        </span>
                       </div>
                       <Progress
-                        value={(deliveryStats.late / deliveryStats.total) * 100}
+                        value={
+                          deliveryStats.total > 0
+                            ? (deliveryStats.late / deliveryStats.total) * 100
+                            : 0
+                        }
                         className="[&>div]:bg-red-600"
                       />
                     </div>
@@ -444,29 +503,37 @@ export const SupplierPerformanceDialog: React.FC<SupplierPerformanceDialogProps>
                         {supplier.onTimeDeliveryRate >= 0.85 ? (
                           <>
                             <TrendingUp className="h-5 w-5 text-green-600" />
-                            <span className="text-sm text-green-600">Positiv</span>
+                            <span className="text-sm text-green-600">
+                              Positiv
+                            </span>
                           </>
                         ) : (
                           <>
                             <TrendingDown className="h-5 w-5 text-red-600" />
-                            <span className="text-sm text-red-600">Verbesserungspotenzial</span>
+                            <span className="text-sm text-red-600">
+                              Verbesserungspotenzial
+                            </span>
                           </>
                         )}
                       </div>
                     </div>
 
                     <div className="space-y-2">
-                      <h4 className="text-sm font-medium">Qualitätstrend</h4>
+                      <h4 className="text-sm font-medium">Qualitaetstrend</h4>
                       <div className="flex items-center gap-2">
                         {supplier.qualityScore >= 4.0 ? (
                           <>
                             <TrendingUp className="h-5 w-5 text-green-600" />
-                            <span className="text-sm text-green-600">Sehr gut</span>
+                            <span className="text-sm text-green-600">
+                              Sehr gut
+                            </span>
                           </>
                         ) : (
                           <>
                             <TrendingDown className="h-5 w-5 text-amber-600" />
-                            <span className="text-sm text-amber-600">Akzeptabel</span>
+                            <span className="text-sm text-amber-600">
+                              Akzeptabel
+                            </span>
                           </>
                         )}
                       </div>
@@ -482,35 +549,47 @@ export const SupplierPerformanceDialog: React.FC<SupplierPerformanceDialogProps>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Year-to-Date</span>
+                    <span className="text-sm text-muted-foreground">
+                      Year-to-Date
+                    </span>
                     <span className="text-lg font-bold">
                       {eurFormatter.format(supplier.totalSpendYtd)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Durchschn. Bestellwert</span>
+                    <span className="text-sm text-muted-foreground">
+                      Durchschn. Bestellwert
+                    </span>
                     <span className="text-lg font-medium">
                       {eurFormatter.format(
                         deliveryHistory.length > 0
-                          ? deliveryHistory.reduce((sum, d) => sum + d.amount, 0) / deliveryHistory.length
-                          : 0
+                          ? deliveryHistory.reduce(
+                              (sum, d) => sum + d.amount,
+                              0,
+                            ) / deliveryHistory.length
+                          : 0,
                       )}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Anzahl Bestellungen</span>
-                    <span className="text-lg font-medium">{deliveryHistory.length}</span>
+                    <span className="text-sm text-muted-foreground">
+                      Anzahl Bestellungen
+                    </span>
+                    <span className="text-lg font-medium">
+                      {deliveryHistory.length}
+                    </span>
                   </div>
                 </CardContent>
               </Card>
             </TabsContent>
 
-            {/* History Tab */}
-            <TabsContent value="history" className="space-y-4 mt-4">
+            <TabsContent value="history" className="space-y-4">
               <Card>
                 <CardHeader>
                   <CardTitle className="text-base">Lieferhistorie</CardTitle>
-                  <CardDescription>Chronologische Übersicht aller Bestellungen</CardDescription>
+                  <CardDescription>
+                    Chronologische Uebersicht aller Bestellungen
+                  </CardDescription>
                 </CardHeader>
                 <CardContent>
                   <Table>
@@ -521,38 +600,49 @@ export const SupplierPerformanceDialog: React.FC<SupplierPerformanceDialogProps>
                         <TableHead>Erwartet</TableHead>
                         <TableHead>Geliefert</TableHead>
                         <TableHead>Status</TableHead>
-                        <TableHead>Qualität</TableHead>
+                        <TableHead>Qualitaet</TableHead>
                         <TableHead className="text-right">Betrag</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {deliveryHistory.map((delivery) => (
                         <TableRow key={delivery.orderId}>
-                          <TableCell className="font-medium">{delivery.orderId}</TableCell>
-                          <TableCell>
-                            {format(new Date(delivery.orderDate), 'dd.MM.yyyy', { locale: de })}
+                          <TableCell className="font-medium">
+                            {delivery.orderId}
                           </TableCell>
                           <TableCell>
-                            {format(new Date(delivery.expectedDelivery), 'dd.MM.yyyy', {
+                            {format(new Date(delivery.orderDate), 'dd.MM.yyyy', {
                               locale: de,
                             })}
                           </TableCell>
                           <TableCell>
-                            {format(new Date(delivery.actualDelivery), 'dd.MM.yyyy', { locale: de })}
+                            {format(
+                              new Date(delivery.expectedDelivery),
+                              'dd.MM.yyyy',
+                              { locale: de },
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            {format(
+                              new Date(delivery.actualDelivery),
+                              'dd.MM.yyyy',
+                              { locale: de },
+                            )}
                           </TableCell>
                           <TableCell>
                             <Badge
                               variant={
-                                delivery.status === 'on-time' || delivery.status === 'early'
+                                delivery.status === 'on-time' ||
+                                delivery.status === 'early'
                                   ? 'default'
                                   : 'destructive'
                               }
                             >
                               {delivery.status === 'early'
-                                ? 'Früher'
+                                ? 'Frueher'
                                 : delivery.status === 'on-time'
-                                ? 'Pünktlich'
-                                : 'Verspätet'}
+                                  ? 'Puenktlich'
+                                  : 'Verspaetet'}
                             </Badge>
                           </TableCell>
                           <TableCell>
@@ -561,15 +651,15 @@ export const SupplierPerformanceDialog: React.FC<SupplierPerformanceDialogProps>
                                 delivery.quality === 'passed'
                                   ? 'default'
                                   : delivery.quality === 'partial'
-                                  ? 'secondary'
-                                  : 'destructive'
+                                    ? 'secondary'
+                                    : 'destructive'
                               }
                             >
                               {delivery.quality === 'passed'
                                 ? 'OK'
                                 : delivery.quality === 'partial'
-                                ? 'Teilweise'
-                                : 'Beanstandet'}
+                                  ? 'Teilweise'
+                                  : 'Beanstandet'}
                             </Badge>
                           </TableCell>
                           <TableCell className="text-right">
@@ -583,19 +673,20 @@ export const SupplierPerformanceDialog: React.FC<SupplierPerformanceDialogProps>
               </Card>
             </TabsContent>
 
-            {/* Contact Tab */}
-            <TabsContent value="contact" className="space-y-4 mt-4">
+            <TabsContent value="contact" className="space-y-4">
               {details && (
                 <>
                   <Card>
                     <CardHeader>
-                      <CardTitle className="text-base">Kontaktinformationen</CardTitle>
+                      <CardTitle className="text-base">
+                        Kontaktinformationen
+                      </CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-4">
                       <div className="grid gap-4 md:grid-cols-2">
                         <div className="space-y-3">
                           <div className="flex items-start gap-3">
-                            <Phone className="h-5 w-5 text-muted-foreground mt-0.5" />
+                            <Phone className="mt-0.5 h-5 w-5 text-muted-foreground" />
                             <div>
                               <p className="text-sm font-medium">Telefon</p>
                               <a
@@ -608,7 +699,7 @@ export const SupplierPerformanceDialog: React.FC<SupplierPerformanceDialogProps>
                           </div>
 
                           <div className="flex items-start gap-3">
-                            <Mail className="h-5 w-5 text-muted-foreground mt-0.5" />
+                            <Mail className="mt-0.5 h-5 w-5 text-muted-foreground" />
                             <div>
                               <p className="text-sm font-medium">E-Mail</p>
                               <a
@@ -621,28 +712,38 @@ export const SupplierPerformanceDialog: React.FC<SupplierPerformanceDialogProps>
                           </div>
 
                           <div className="flex items-start gap-3">
-                            <MapPin className="h-5 w-5 text-muted-foreground mt-0.5" />
+                            <MapPin className="mt-0.5 h-5 w-5 text-muted-foreground" />
                             <div>
                               <p className="text-sm font-medium">Adresse</p>
-                              <p className="text-sm text-muted-foreground">{details.address}</p>
+                              <p className="text-sm text-muted-foreground">
+                                {details.address}
+                              </p>
                             </div>
                           </div>
                         </div>
 
                         <div className="space-y-3">
                           <div className="flex items-start gap-3">
-                            <Calendar className="h-5 w-5 text-muted-foreground mt-0.5" />
+                            <Calendar className="mt-0.5 h-5 w-5 text-muted-foreground" />
                             <div>
-                              <p className="text-sm font-medium">Geschäftsbeziehung seit</p>
+                              <p className="text-sm font-medium">
+                                Geschaeftsbeziehung seit
+                              </p>
                               <p className="text-sm text-muted-foreground">
-                                {format(new Date(details.since), 'dd.MM.yyyy', { locale: de })}
+                                {format(new Date(details.since), 'dd.MM.yyyy', {
+                                  locale: de,
+                                })}
                               </p>
                             </div>
                           </div>
 
                           <div>
-                            <p className="text-sm font-medium mb-1">Ansprechpartner</p>
-                            <p className="text-sm text-muted-foreground">{details.contactPerson}</p>
+                            <p className="mb-1 text-sm font-medium">
+                              Ansprechpartner
+                            </p>
+                            <p className="text-sm text-muted-foreground">
+                              {details.contactPerson}
+                            </p>
                           </div>
                         </div>
                       </div>
@@ -656,12 +757,20 @@ export const SupplierPerformanceDialog: React.FC<SupplierPerformanceDialogProps>
                     <CardContent className="space-y-3">
                       <div className="grid gap-3 md:grid-cols-2">
                         <div>
-                          <p className="text-sm font-medium">Zahlungsbedingungen</p>
-                          <p className="text-sm text-muted-foreground">{details.paymentTerms}</p>
+                          <p className="text-sm font-medium">
+                            Zahlungsbedingungen
+                          </p>
+                          <p className="text-sm text-muted-foreground">
+                            {details.paymentTerms}
+                          </p>
                         </div>
                         <div>
-                          <p className="text-sm font-medium">Lieferbedingungen</p>
-                          <p className="text-sm text-muted-foreground">{details.deliveryTerms}</p>
+                          <p className="text-sm font-medium">
+                            Lieferbedingungen
+                          </p>
+                          <p className="text-sm text-muted-foreground">
+                            {details.deliveryTerms}
+                          </p>
                         </div>
                       </div>
                     </CardContent>
@@ -682,7 +791,7 @@ export const SupplierPerformanceDialog: React.FC<SupplierPerformanceDialogProps>
             </TabsContent>
           </ScrollArea>
         </Tabs>
-      </DialogContent>
+      </DialogFrame>
     </Dialog>
   );
 };

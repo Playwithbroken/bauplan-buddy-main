@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
 import { Plus, CreditCard, Calendar, DollarSign, FileText, Trash2, CheckCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -53,10 +53,8 @@ const PaymentTrackingDialog: React.FC<PaymentTrackingDialogProps> = ({
   );
 
   useEffect(() => {
-    const unsubscribe = featureFlags.subscribe((key, value) => {
-      if (key === 'ENABLE_API_INVOICES') {
-        setIsCloudInvoiceMode(value);
-      }
+    const unsubscribe = featureFlags.subscribe(() => {
+      setIsCloudInvoiceMode(featureFlags.isEnabled('ENABLE_API_INVOICES'));
     });
     return unsubscribe;
   }, []);

@@ -263,7 +263,7 @@ export class InvoiceService {
     
     pdf.setFontSize(10);
     pdf.setTextColor(textColor);
-    pdf.text('Construction Management', margin, 38);
+    pdf.text('Baustellenmanagement', margin, 38);
 
     // Company Address
     let yPos = 50;
@@ -434,7 +434,7 @@ export class InvoiceService {
     const footerY = pageHeight - 20;
     pdf.setFontSize(8);
     pdf.setTextColor(100, 100, 100);
-    pdf.text(`Erstellt am ${new Date().toLocaleDateString('de-DE')} | Bauplan Buddy Construction Management`, 
+    pdf.text(`Erstellt am ${new Date().toLocaleDateString('de-DE')} | Bauplan Buddy Baustellenmanagement`,
               pageWidth / 2, footerY, { align: 'center' });
 
     return pdf.output('blob');

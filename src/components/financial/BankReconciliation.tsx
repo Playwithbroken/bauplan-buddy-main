@@ -12,12 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
 } from "@/components/ui/dialog";
+import { DialogFrame } from "@/components/ui/dialog-frame";
 import {
   Select,
   SelectContent,
@@ -604,7 +600,25 @@ export function BankReconciliation({
 
         {/* Match dialog */}
         <Dialog open={matchDialogOpen} onOpenChange={setMatchDialogOpen}>
-          <DialogContent className="sm:max-w-lg">
+          <DialogFrame
+            title="Transaktion zuordnen"
+            description={
+              selectedTransaction
+                ? `${formatCurrency(selectedTransaction.amount)} - ${selectedTransaction.description}`
+                : undefined
+            }
+            width="max-w-xl"
+            minWidth={560}
+            onClose={() => setMatchDialogOpen(false)}
+            footer={
+              <Button
+                variant="outline"
+                onClick={() => setMatchDialogOpen(false)}
+              >
+                Abbrechen
+              </Button>
+            }
+          >
             <DialogHeader>
               <DialogTitle>Transaktion zuordnen</DialogTitle>
               <DialogDescription>
@@ -658,20 +672,34 @@ export function BankReconciliation({
                 )}
             </div>
 
-            <DialogFooter>
-              <Button
-                variant="outline"
-                onClick={() => setMatchDialogOpen(false)}
-              >
-                Abbrechen
-              </Button>
-            </DialogFooter>
-          </DialogContent>
+          </DialogFrame>
         </Dialog>
 
         {/* Ignore dialog */}
         <Dialog open={ignoreDialogOpen} onOpenChange={setIgnoreDialogOpen}>
-          <DialogContent>
+          <DialogFrame
+            title="Transaktion ignorieren"
+            description="Diese Transaktion wird bei der Abstimmung uebersprungen."
+            width="max-w-lg"
+            minWidth={480}
+            onClose={() => setIgnoreDialogOpen(false)}
+            footer={
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() => setIgnoreDialogOpen(false)}
+                >
+                  Abbrechen
+                </Button>
+                <Button onClick={handleIgnore} disabled={isProcessing}>
+                  {isProcessing ? (
+                    <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                  ) : null}
+                  Ignorieren
+                </Button>
+              </>
+            }
+          >
             <DialogHeader>
               <DialogTitle>Transaktion ignorieren</DialogTitle>
               <DialogDescription>
@@ -691,21 +719,7 @@ export function BankReconciliation({
               </div>
             </div>
 
-            <DialogFooter>
-              <Button
-                variant="outline"
-                onClick={() => setIgnoreDialogOpen(false)}
-              >
-                Abbrechen
-              </Button>
-              <Button onClick={handleIgnore} disabled={isProcessing}>
-                {isProcessing ? (
-                  <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                ) : null}
-                Ignorieren
-              </Button>
-            </DialogFooter>
-          </DialogContent>
+          </DialogFrame>
         </Dialog>
       </Card>
     </TooltipProvider>

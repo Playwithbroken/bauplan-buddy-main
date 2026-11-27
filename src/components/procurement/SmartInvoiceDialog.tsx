@@ -1,12 +1,6 @@
 import React, { useState, useEffect } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
+import { DialogFrame } from "@/components/ui/dialog-frame";
 import { Button } from "@/components/ui/button";
 import { SmartUpload } from "@/components/documents/SmartUpload";
 import { Input } from "@/components/ui/input";
@@ -35,14 +29,11 @@ export const SmartInvoiceDialog: React.FC<SmartInvoiceDialogProps> = ({
   onSuccess,
 }) => {
   const [step, setStep] = useState<"upload" | "review">("upload");
-  const [extractedData, setExtractedData] = useState<ExtractedData | null>(
-    null
-  );
-  const [projects, setProjects] = useState<any[]>([]);
+  const [extractedData, setExtractedData] = useState<ExtractedData | null>(null);
+  const [projects, setProjects] = useState<Array<{ id: string; name: string }>>([]);
   const [isSaving, setIsSaving] = useState(false);
   const { toast } = useToast();
 
-  // Form state
   const [formData, setFormData] = useState({
     invoiceNumber: "",
     vendorName: "",
@@ -53,15 +44,12 @@ export const SmartInvoiceDialog: React.FC<SmartInvoiceDialogProps> = ({
 
   useEffect(() => {
     if (open) {
-      loadProjects();
+      void loadProjects();
     }
   }, [open]);
 
   const loadProjects = async () => {
-    const { data } = await supabase
-      .getClient()
-      .from("projects")
-      .select("id, data");
+    const { data } = await supabase.getClient().from("projects").select("id, data");
     if (data) {
       setProjects(data.map((p) => ({ id: p.id, name: p.data?.name || p.id })));
     }
@@ -87,7 +75,9 @@ export const SmartInvoiceDialog: React.FC<SmartInvoiceDialogProps> = ({
       const client = supabase.getClient();
       const tenant = supabase.getCurrentTenant();
 
-      if (!tenant) throw new Error("Kein Tenant gefunden");
+      if (!tenant) {
+        throw new Error("Kein Tenant gefunden");
+      }
 
       const { error } = await client.from("invoices").insert({
         tenant_id: tenant.id,
@@ -101,7 +91,9 @@ export const SmartInvoiceDialog: React.FC<SmartInvoiceDialogProps> = ({
         raw_data: extractedData,
       });
 
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
 
       toast({
         title: "Rechnung gespeichert",
@@ -125,18 +117,39 @@ export const SmartInvoiceDialog: React.FC<SmartInvoiceDialogProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[600px]">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <FileText className="w-5 h-5 text-blue-600" />
+      <DialogFrame
+        title={
+          <span className="flex items-center gap-2">
+            <FileText className="h-5 w-5 text-blue-600" />
             KI-Rechnungsimport
-          </DialogTitle>
-          <DialogDescription>
-            Laden Sie eine Rechnung hoch. Unsere KI extrahiert automatisch alle
-            wichtigen Daten.
-          </DialogDescription>
-        </DialogHeader>
-
+          </span>
+        }
+        description="Laden Sie eine Rechnung hoch. Unsere KI extrahiert automatisch alle wichtigen Daten."
+        width="max-w-2xl"
+        minWidth={640}
+        onClose={() => onOpenChange(false)}
+        footer={
+          step === "review" ? (
+            <>
+              <Button variant="ghost" onClick={() => setStep("upload")}>
+                Zurueck
+              </Button>
+              <Button onClick={handleSave} disabled={isSaving}>
+                {isSaving ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <Save className="mr-2 h-4 w-4" />
+                )}
+                In System uebernehmen
+              </Button>
+            </>
+          ) : (
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              Schliessen
+            </Button>
+          )
+        }
+      >
         {step === "upload" ? (
           <div className="py-4">
             <SmartUpload onDataExtracted={handleDataExtracted} />
@@ -198,7 +211,7 @@ export const SmartInvoiceDialog: React.FC<SmartInvoiceDialogProps> = ({
                 }
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Projekt auswählen" />
+                  <SelectValue placeholder="Projekt auswaehlen" />
                 </SelectTrigger>
                 <SelectContent>
                   {projects.map((p) => (
@@ -210,33 +223,13 @@ export const SmartInvoiceDialog: React.FC<SmartInvoiceDialogProps> = ({
               </Select>
             </div>
 
-            <div className="flex items-center gap-2 p-3 bg-green-50 dark:bg-green-900/20 border border-green-100 dark:border-green-900/30 rounded-lg text-green-700 dark:text-green-400 text-sm">
-              <CheckCircle2 className="w-4 h-4" />
-              <span>
-                Daten erfolgreich extrahiert. Bitte prüfen Sie die Angaben.
-              </span>
+            <div className="flex items-center gap-2 rounded-lg border border-green-100 bg-green-50 p-3 text-sm text-green-700 dark:border-green-900/30 dark:bg-green-900/20 dark:text-green-400">
+              <CheckCircle2 className="h-4 w-4" />
+              <span>Daten erfolgreich extrahiert. Bitte pruefen Sie die Angaben.</span>
             </div>
           </div>
         )}
-
-        <DialogFooter>
-          {step === "review" && (
-            <>
-              <Button variant="ghost" onClick={() => setStep("upload")}>
-                Zurück
-              </Button>
-              <Button onClick={handleSave} disabled={isSaving}>
-                {isSaving ? (
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                ) : (
-                  <Save className="w-4 h-4 mr-2" />
-                )}
-                In System übernehmen
-              </Button>
-            </>
-          )}
-        </DialogFooter>
-      </DialogContent>
+      </DialogFrame>
     </Dialog>
   );
 };

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -11,7 +11,6 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -20,19 +19,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import AppointmentDialog, {
   AppointmentFormData,
 } from "@/components/AppointmentDialog";
 import { StoredAppointment } from "@/services/appointmentService";
+import { useProjects, useProjectStats, useInvalidateProjectCapacity, useInvalidateProjectHours } from "@/hooks/api/useProjects";
 import { useAppointments, useCreateAppointment } from "@/hooks/useAppointments";
-import { OfflineIndicator } from "@/components/OfflineIndicator";
-import SyncStatusIndicator from "@/components/SyncStatusIndicator";
 import { toast } from "@/hooks/use-toast";
 import {
   Building,
   Plus,
-  FolderOpen,
   Edit,
   Trash2,
   Users,
@@ -47,12 +44,9 @@ import {
   BarChart3,
   Target,
   AlertTriangle,
-  MessageSquare,
-  Archive,
   AlertCircle,
   TrendingUp,
   Activity,
-  Receipt,
   Star,
   UserPlus,
   Mail,
@@ -61,10 +55,31 @@ import {
 } from "lucide-react";
 import { LayoutWithSidebar } from "@/components/LayoutWithSidebar";
 import { InvoiceGenerationDialog } from "@/components/dialogs/InvoiceGenerationDialog";
-import { NachkalkulationView } from "@/components/project/NachkalkulationView";
-import { MultiWindowDialog, Dialog } from "@/components/ui/dialog";
+import CentralProjectCostView from "@/components/project/CentralProjectCostView";
+import CentralProjectSectionLaborView from "@/components/project/CentralProjectSectionLaborView";
+import CentralProjectRevenueView from "@/components/project/CentralProjectRevenueView";
+import CentralProjectAdjustmentView from "@/components/project/CentralProjectAdjustmentView";
+import CentralProjectSollIstView from "@/components/project/CentralProjectSollIstView";
+import CentralProjectLaborView from "@/components/project/CentralProjectLaborView";
+import CentralProjectTeam from "@/components/project/CentralProjectTeam";
+import CentralProjectTasks from "@/components/project/CentralProjectTasks";
+import CentralProjectDrawings from "@/components/project/CentralProjectDrawings";
+import CentralProjectHours from "@/components/project/CentralProjectHours";
+import { useAuth } from "@/contexts/AuthContext";
+import { ProjectCreationForm } from "@/components/project/ProjectCreationForm";
+import { ProjectDetailOverview, ProjectOverviewCard, ProjectStatusBadge } from "@/components/project/ProjectOverviewCard";
+import {
+  normalizeProjectOverview,
+  ProjectOverview,
+  ProjectTeamMember,
+} from "@/components/project/projectOverview";
+import { useProjectsPageState } from "@/components/project/useProjectsPageState";
+import { ProjectArchivePanel } from '@/components/project/ProjectArchivePanel';
+import { MultiWindowDialog } from "@/components/ui/dialog";
 import { DialogFrame } from "@/components/ui/dialog-frame";
-import { initializeSampleData } from "@/utils/sampleDataInit";
+import { DocumentDialog } from "@/components/invoice/DocumentDialog";
+import { getEnvVar } from "@/utils/env";
+import PersonalAgenda from "@/components/dashboard/PersonalAgenda";
 
 import DocumentDownloadList, {
   DocumentDownloadItem,
@@ -72,87 +87,53 @@ import DocumentDownloadList, {
 import ExcelSyncPanel from "@/components/project/ExcelSyncPanel";
 import { AdvancedDocumentManager } from "@/components/dialogs/AdvancedDocumentManager";
 import { ProjectProgressDashboard } from "@/components/project/ProjectProgressDashboard";
-
-type ProjectTaskStatus = "completed" | "in-progress" | "pending";
-type ProjectTaskPriority = "low" | "medium" | "high" | "critical";
-
-type ProjectOverviewMilestone = {
-  name: string;
-  date: string;
-  completed: boolean;
-  progress: number;
-};
-
-type ProjectOverviewTask = {
-  id: number;
-  name: string;
-  assignee: string;
-  status: ProjectTaskStatus;
-  priority: ProjectTaskPriority;
-  dueDate: string;
-  progress: number;
-};
-
-type ProjectOverviewRisk = {
-  level: "low" | "medium" | "high";
-  description: string;
-  impact: string;
-};
-
-type ProjectOverview = {
-  id: string;
-  name: string;
-  status: string;
-  progress: number;
-  budget: number;
-  spent: number;
-  team: number;
-  location: string;
-  phase: string;
-  startDate: string;
-  endDate: string;
-  customer: string;
-  customerId: string;
-  customerEmail?: string;
-  customerAddress?: string;
-  address: string;
-  description: string;
-  documents: string[];
-  milestones: ProjectOverviewMilestone[];
-  tasks: ProjectOverviewTask[];
-  risks: ProjectOverviewRisk[];
-  teamMembers?: ProjectTeamMember[];
-};
-
-interface ProjectTeamMember {
-  id: string;
-  name: string;
-  role: string;
-  email?: string;
-  phone?: string;
-  hourlyRate?: number;
-  isExternal: boolean;
-  joinedAt: string;
-}
+import {
+  PageHeaderCard,
+  PageKpiGrid,
+} from "@/components/ui/page-patterns";
 
 const currencyFormatter = new Intl.NumberFormat("de-DE", {
   style: "currency",
   currency: "EUR",
 });
 const formatCurrency = (value: number) => currencyFormatter.format(value);
+const emptyLegacyAppointments: StoredAppointment[] = [];
 
-import { ProjectService } from "@/services/projectService";
+function ProjectProgress({ central, value, className }: { central: boolean; value: number; className?: string }) {
+  if (central) return <p className="text-sm text-muted-foreground">Fortschritt nicht erfasst</p>;
+  return <div className={className}><span>{value}%</span><Progress value={value} /></div>;
+}
+
+export function CentralProjectSummary({ projectId }: { projectId: string }) {
+  const { user, isAuthenticated, isLoading } = useAuth();
+  const query = useProjectStats(projectId);
+  if (!isAuthenticated || isLoading || user?.status !== 'ACTIVE' || !['ADMIN', 'MANAGER', 'USER'].includes(user.role)) return <p role="alert">Aktive Firmenanmeldung für die Projektstatistik erforderlich.</p>;
+  if (query.isLoading) return <p role="status">Projektstatistik wird geladen …</p>;
+  const data = query.data;
+  if (query.error || !data || data.organizationId !== user?.organizationId || data.projectId !== projectId || data.scope !== (user?.role === 'USER' ? 'SELF' : 'PROJECT')) {
+    return <div role="alert"><p>Projektstatistik nicht verfügbar. Es werden keine Ersatzwerte angezeigt.</p><Button variant="outline" onClick={() => void query.refetch()}>Statistik erneut laden</Button></div>;
+  }
+  return <Card>
+    <CardHeader><CardTitle>Zentrale Projektnachweise</CardTitle><CardDescription>{data.scope === 'SELF' ? 'Ihre eigenen Arbeitszeiten und selbst erstellten oder Ihnen zugewiesenen Termine.' : 'Alle gespeicherten Termine und Arbeitszeiteinträge dieses Projekts.'}</CardDescription></CardHeader>
+    <CardContent className="dialog-container space-y-4">
+      <dl className="grid grid-cols-1 gap-4 dialog-sm:grid-cols-2">
+        <div><dt className="font-medium">Termine</dt><dd>{data.appointments.scheduled} geplant · {data.appointments.completed} erledigt · {data.appointments.cancelled} abgesagt</dd></div>
+        <div><dt className="font-medium">Arbeitszeiteinträge</dt><dd>{data.laborEntries.pending} offen · {data.laborEntries.approved} freigegeben · {data.laborEntries.cancelled} storniert</dd></div>
+        <div><dt className="font-medium">{data.scope === 'SELF' ? 'Meine aktive Teamzuordnung' : 'Aktive Teamzuordnungen'}</dt><dd>{data.teamMembers}</dd></div>
+        <div><dt className="font-medium">{data.scope === 'SELF' ? 'Meine Aufgaben' : 'Projektaufgaben'}</dt><dd>{data.completedTasks} von {data.totalTasks} erledigt · {data.overdueTasks} über geplantem Endtermin · {data.cancelledTasks} storniert</dd><dd>{data.taskCompletionPercent === null ? 'Noch keine aktive Aufgabenbasis' : `${data.taskCompletionPercent} % Aufgabenerledigung nach Anzahl`}</dd></div>
+      </dl>
+      <p className="text-sm text-muted-foreground">Baufortschritt ist nicht gemessen. Aufgabenerledigung zählt erledigte, nicht stornierte Aufgaben gleichgewichtet – keine Bauleistung oder Stundenbewertung. Planung und Puffer im Reiter Aufgaben, Teamzuordnungen im Reiter Team. Kosten und Stundenbeträge finden Sie in der berechtigten Nachkalkulation.</p>
+    </CardContent>
+  </Card>;
+}
 
 const Projects = () => {
-  const [projectsList, setProjectsList] = useState<ProjectOverview[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState("overview");
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const [compactView, setCompactView] = useState(false);
-  const location = useLocation();
+  const { user, isAuthenticated, isLoading: authLoading } = useAuth();
+  const centralMode = getEnvVar('VITE_USE_API', 'false') === 'true';
+  const mayReadProjectCosts = Boolean(user?.organizationId && ['ADMIN', 'MANAGER'].includes(user.role));
+  const mayArchiveProjects = Boolean(isAuthenticated && !authLoading && user?.id && user.organizationId && user.status === 'ACTIVE' && ['ADMIN', 'MANAGER'].includes(user.role));
   const navigate = useNavigate();
-  const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [showAppointmentDialog, setShowAppointmentDialog] = useState(false);
   const [selectedProject, setSelectedProject] = useState<string | undefined>(
     undefined,
@@ -161,13 +142,20 @@ const Projects = () => {
   const [activeProject, setActiveProject] = useState<ProjectOverview | null>(
     null,
   );
+  const [projectDetailTab, setProjectDetailTab] = useState('overview');
+  const activeProjectRef = React.useRef(activeProject);
+  activeProjectRef.current = activeProject;
+  const openProjectOverview = useCallback((project: ProjectOverview | null, tab = 'overview') => {
+    // There is one project window. Never replace a mounted task/time form from the background list.
+    if (project && activeProjectRef.current) {
+      toast({ title: 'Projektfenster bereits geöffnet', description: 'Bitte das geöffnete Projektfenster zuerst schließen. Eingaben und der gewählte Bereich bleiben erhalten.' });
+      return;
+    }
+    setProjectDetailTab(tab);
+    setActiveProject(project);
+  }, []);
   const [isProjectDialogFullscreen, setIsProjectDialogFullscreen] =
     useState(false);
-  const [newProjectName, setNewProjectName] = useState("");
-  const [newProjectStatus, setNewProjectStatus] = useState("active");
-  const [newProjectBudget, setNewProjectBudget] = useState(0);
-  const [newProjectProgress, setNewProjectProgress] = useState(0);
-  const [favoriteProjectIds, setFavoriteProjectIds] = useState<string[]>([]);
   const [selectedProjectForInvoice, setSelectedProjectForInvoice] = useState<{
     id: string;
     name: string;
@@ -199,154 +187,57 @@ const Projects = () => {
     isExternal: false,
   });
 
-  const openProjectCreation = useCallback(() => {
-    setActiveTab("create");
-    window.requestAnimationFrame(() => {
-      const projectNameInput = document.getElementById(
-        "projectName",
-      ) as HTMLInputElement | null;
-      projectNameInput?.focus();
-    });
-  }, [setActiveTab]);
-
-  const locationWantsCreate =
-    (location.state as { openCreate?: boolean } | undefined)?.openCreate ===
-    true;
-  const locationWantsProjectId = (
-    location.state as { openProjectId?: string } | undefined
-  )?.openProjectId;
-
-  const fetchProjects = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const projects = await ProjectService.getAll();
-      setProjectsList(projects as unknown as ProjectOverview[]);
-    } catch (error) {
-      console.error("Failed to fetch projects:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchProjects();
-  }, [fetchProjects]);
-
-  useEffect(() => {
-    initializeSampleData();
-  }, []);
-
-  useEffect(() => {
-    if (locationWantsCreate) {
-      openProjectCreation();
-      navigate(location.pathname, { replace: true });
-    }
-  }, [locationWantsCreate, location.pathname, navigate, openProjectCreation]);
-
   // API hooks for appointments
   const {
-    data: appointments = [],
+    data: localAppointments = emptyLegacyAppointments,
     isLoading: appointmentsLoading,
     error: appointmentsError,
-  } = useAppointments();
+  } = useAppointments(undefined, !centralMode);
+  const appointments = centralMode ? emptyLegacyAppointments : localAppointments;
   const createAppointmentMutation = useCreateAppointment();
-
-  // We'll use the projectsList state instead of mock data
-  const projects = projectsList;
-
-  useEffect(() => {
-    if (locationWantsProjectId) {
-      const project =
-        projects.find((p) => p.id === locationWantsProjectId) || null;
-      if (project) {
-        setActiveProject(project);
-      }
-      navigate(location.pathname, { replace: true });
-    }
-  }, [locationWantsProjectId, projects, location.pathname, navigate]);
-
-  useEffect(() => {
-    const handleNewProject = () => openProjectCreation();
-    window.addEventListener(
-      "app:new-project",
-      handleNewProject as EventListener,
-    );
-    return () => {
-      window.removeEventListener(
-        "app:new-project",
-        handleNewProject as EventListener,
-      );
-    };
-  }, [openProjectCreation]);
-
-  // Favorite functionality
-  const toggleFavoriteProject = useCallback((projectId: string) => {
-    setFavoriteProjectIds((prev) => {
-      if (prev.includes(projectId)) {
-        return prev.filter((id) => id !== projectId);
-      }
-      return [projectId, ...prev.filter((id) => id !== projectId)];
-    });
-  }, []);
-
-  const favoriteProjectIdSet = useMemo(
-    () => new Set(favoriteProjectIds),
-    [favoriteProjectIds],
+  const {
+    data: projectsData = [],
+    isLoading,
+    isFetching: projectsFetching,
+    error: projectsError,
+    refetch: refetchProjects,
+  } = useProjects({ archive: 'include' });
+  const projects = useMemo(
+    () => projectsData.map((project) => normalizeProjectOverview(project)),
+    [projectsData],
   );
-
-  const favoriteProjects = useMemo(() => {
-    const map = new Map(
-      projects.map((project) => [project.id, project] as const),
-    );
-    return favoriteProjectIds
-      .map((id) => map.get(id))
-      .filter((project): project is ProjectOverview => Boolean(project));
-  }, [favoriteProjectIds, projects]);
-
-  const visibleFavoriteProjects = useMemo(
-    () => favoriteProjects.slice(0, 6),
-    [favoriteProjects],
-  );
-  const hiddenFavoriteCount =
-    favoriteProjects.length - visibleFavoriteProjects.length;
-
-  const filteredProjects = useMemo(() => {
-    return projects.filter((project) => {
-      const matchesSearch =
-        (project.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (project.customer || "")
-          .toLowerCase()
-          .includes(searchTerm.toLowerCase()) ||
-        (project.location || "")
-          .toLowerCase()
-          .includes(searchTerm.toLowerCase()) ||
-        (project.id || "").toLowerCase().includes(searchTerm.toLowerCase());
-
-      const matchesStatus =
-        statusFilter === "all" || project.status === statusFilter;
-
-      return matchesSearch && matchesStatus;
-    });
-  }, [projects, searchTerm, statusFilter]);
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "active":
-        return "default";
-      case "completed":
-        return "secondary";
-      case "planning":
-        return "outline";
-      case "quote":
-        return "outline";
-      case "paused":
-        return "destructive";
-      case "archived":
-        return "secondary";
-      default:
-        return "outline";
-    }
-  };
+  const invalidateCapacity = useInvalidateProjectCapacity();
+  const invalidateHours = useInvalidateProjectHours();
+  const {
+    activeTab,
+    setActiveTab,
+    searchTerm,
+    setSearchTerm,
+    statusFilter,
+    setStatusFilter,
+    isCreatingProject,
+    newProjectForm,
+    resetProjectForm,
+    updateProjectFormField,
+    handleCreateProject,
+    favoriteProjectIdSet,
+    visibleFavoriteProjects,
+    hiddenFavoriteCount,
+    filteredProjects,
+    toggleFavoriteProject,
+    handleProjectArchive,
+    isArchivingProject,
+  } = useProjectsPageState({
+    projects,
+    projectsPending: isLoading || projectsFetching,
+    loadLinkedProject: centralMode,
+    refetchProjects,
+    onOpenProject: openProjectOverview,
+    onProjectLifecycleSaved: invalidateCapacity,
+  });
+  const [creationOpened, setCreationOpened] = useState(false);
+  const initialCreationForm = React.useRef(newProjectForm);
+  React.useEffect(() => { if (activeTab === 'create') setCreationOpened(true); }, [activeTab]);
 
   const handleAddTeamMember = () => {
     if (!activeProject || !newMember.name || !newMember.role) {
@@ -411,27 +302,7 @@ const Projects = () => {
     });
   };
 
-  const getStatusText = (status: string) => {
-    switch (status) {
-      case "active":
-        return "Aktiv";
-      case "completed":
-        return "Fertig";
-      case "planning":
-        return "Planung";
-      case "quote":
-        return "Angebot";
-      case "paused":
-        return "Pausiert";
-      case "archived":
-        return "Archiviert";
-      default:
-        return "Unbekannt";
-    }
-  };
-
   const totalBudget = projects.reduce((sum, p) => sum + p.budget, 0);
-  const totalSpent = projects.reduce((sum, p) => sum + p.spent, 0);
   const activeProjects = projects.filter((p) => p.status === "active").length;
   const avgProgress =
     projects.length > 0
@@ -444,6 +315,10 @@ const Projects = () => {
     () => new Map(projects.map((project) => [project.id, project])),
     [projects],
   );
+  const centralTaskEntry = <div className="space-y-3 py-4">
+    <p className="text-sm text-muted-foreground">Zentrale Aufgaben mit Vorgängern, Terminkonflikten und getrenntem Puffer im Projektdetail öffnen. Noch keine automatische Terminverschiebung oder projektübergreifende Kapazitätsplanung.</p>
+    <label className="block space-y-1 text-sm">Projekt wählen<select aria-label="Projekt für zentrale Aufgaben" className="h-10 w-full rounded-md border bg-background px-2" value="" onChange={event => { const project = projectById.get(event.target.value); if (project) openProjectOverview(project, 'tasks'); }}><option value="">Projekt wählen</option>{projects.map(project => <option key={project.id} value={project.id}>{project.name}{project.status === 'archived' ? ' · Archiv' : ''}</option>)}</select></label>
+  </div>;
 
   const projectAppointmentCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -478,13 +353,17 @@ const Projects = () => {
 
   const handleCreateProjectAppointment = useCallback(
     (projectId?: string) => {
+      if (centralMode) {
+        navigate('/calendar', { state: { projectId: projectId && projectId !== 'no-project' ? projectId : undefined } });
+        return;
+      }
       setSelectedProject(
         projectId && projectId !== "no-project" ? projectId : undefined,
       );
       setShowAppointmentDialog(true);
       setActiveTab("termine");
     },
-    [setSelectedProject, setShowAppointmentDialog, setActiveTab],
+    [centralMode, navigate, setSelectedProject, setShowAppointmentDialog, setActiveTab],
   );
 
   const handleOpenInvoiceDialog = useCallback(
@@ -578,77 +457,6 @@ const Projects = () => {
     }, 1200);
   }, []);
 
-  const handleCreateProject = async () => {
-    const nameInput = document.getElementById(
-      "projectName",
-    ) as HTMLInputElement;
-    const customerInput = document.getElementById(
-      "customer",
-    ) as HTMLInputElement;
-    const locationInput = document.getElementById(
-      "location",
-    ) as HTMLInputElement;
-    const budgetInput = document.getElementById("budget") as HTMLInputElement;
-    const startDateInput = document.getElementById(
-      "startDate",
-    ) as HTMLInputElement;
-    const endDateInput = document.getElementById("endDate") as HTMLInputElement;
-    const descriptionInput = document.getElementById(
-      "description",
-    ) as HTMLTextAreaElement;
-
-    if (!nameInput?.value) {
-      toast({
-        title: "Fehler",
-        description: "Bitte geben Sie einen Projektnamen ein.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    try {
-      await ProjectService.create({
-        name: nameInput.value,
-        customer: customerInput?.value || "Unbekannter Kunde",
-        location: locationInput?.value || "",
-        budget: Number(budgetInput?.value) || 0,
-        startDate:
-          startDateInput?.value || new Date().toISOString().split("T")[0],
-        endDate: endDateInput?.value || "",
-        description: descriptionInput?.value || "",
-        status: "active",
-        progress: 0,
-        spent: 0,
-        team: 1,
-        updatedAt: new Date().toISOString(),
-      } as any);
-
-      toast({
-        title: "Projekt erstellt",
-        description: `Das Projekt "${nameInput.value}" wurde erfolgreich angelegt.`,
-      });
-
-      // Reset form
-      if (nameInput) nameInput.value = "";
-      if (customerInput) customerInput.value = "";
-      if (locationInput) locationInput.value = "";
-      if (budgetInput) budgetInput.value = "";
-      if (startDateInput) startDateInput.value = "";
-      if (endDateInput) endDateInput.value = "";
-      if (descriptionInput) descriptionInput.value = "";
-
-      fetchProjects();
-      setActiveTab("overview");
-    } catch (error) {
-      console.error("Failed to create project:", error);
-      toast({
-        variant: "destructive",
-        title: "Fehler",
-        description: "Das Projekt konnte nicht erstellt werden.",
-      });
-    }
-  };
-
   // Handle appointment creation
   const handleSaveAppointment = async (
     appointmentData: AppointmentFormData,
@@ -694,12 +502,9 @@ const Projects = () => {
     ? "space-y-6 max-h-[calc(100vh-220px)] overflow-auto pr-1"
     : "space-y-6";
 
-  const baseFilterRowClass = compactView
-    ? "flex items-center space-x-3 mb-4"
-    : "flex items-center space-x-4 mb-6";
-  const filterRowClass = isFullscreen
-    ? `${baseFilterRowClass} sticky top-16 z-10 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border border-border/60 rounded-md px-3 py-2`
-    : baseFilterRowClass;
+  if (isLoading || projectsError) return <LayoutWithSidebar breadcrumbItems={[{ label: 'Projekte' }]}><div className="p-6">
+    {projectsError ? <div role="alert" className="space-y-3"><p>Die zentralen Projekte konnten nicht geladen werden. Es werden keine Ersatzprojekte oder Nullwerte als Erfolg angezeigt.</p><Button onClick={() => void refetchProjects()}>Projekte erneut laden</Button></div> : <p role="status">Zentrale Projekte werden geladen…</p>}
+  </div></LayoutWithSidebar>;
 
   return (
     <LayoutWithSidebar
@@ -709,51 +514,54 @@ const Projects = () => {
       ]}
     >
       <div
-        className={`p-4 md:p-8 space-y-6 bg-gray-50/50 dark:bg-gray-900/50 min-h-screen ${
-          isFullscreen ? "fixed inset-0 z-[100] overflow-auto" : ""
+        className={`flex-1 space-y-6 bg-gray-50/50 p-4 pt-6 dark:bg-gray-900/50 md:p-6 lg:p-8 ${
+          isFullscreen
+            ? "fixed inset-0 z-[100] overflow-auto"
+            : "mx-auto min-h-screen w-full max-w-[1600px]"
         }`}
       >
-        {/* Page Header */}
-        <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <OfflineIndicator className="hidden md:flex" />
-            <SyncStatusIndicator showDetailed={false} />
-            <Button
-              variant="subtle"
-              size="compact"
-              onClick={() => setIsFullscreen((prev) => !prev)}
-              aria-label={
-                isFullscreen ? "Ansicht verkleinern" : "Ansicht vergroessern"
-              }
-            >
-              {isFullscreen ? (
-                <Minimize2 className="h-4 w-4" />
-              ) : (
-                <Maximize2 className="h-4 w-4" />
-              )}
-            </Button>
-            <Button
-              variant="subtle"
-              size="compact"
-              onClick={() => setActiveTab("create")}
-            >
-              <Plus className="h-4 w-4 mr-2" />
-              Neues Projekt
-            </Button>
-            <Button
-              className="bg-blue-600 hover:bg-blue-700"
-              size="compact"
-              onClick={() => setShowAppointmentDialog(true)}
-            >
-              <Calendar className="h-4 w-4 mr-2" />
-              Termin hinzufuegen
-            </Button>
-          </div>
-        </div>
+        <PageHeaderCard
+          className="mb-8"
+          eyebrow="Projektsteuerung"
+          title="Projekte"
+          description="Verwalten Sie Bauprojekte, Termine, Dokumente und Teamstatus in einer zentralen Arbeitsflaeche."
+          actions={
+            <>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setIsFullscreen((prev) => !prev)}
+                aria-label={
+                  isFullscreen ? "Ansicht verkleinern" : "Ansicht vergroessern"
+                }
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="h-4 w-4" />
+                ) : (
+                  <Maximize2 className="h-4 w-4" />
+                )}
+              </Button>
+              <Button
+                variant={activeTab === 'create' ? 'outline' : 'default'}
+                onClick={() => setActiveTab(activeTab === 'create' ? 'overview' : 'create')}
+              >
+                {activeTab !== 'create' && <Plus className="h-4 w-4" />}
+                {activeTab === 'create' ? 'Zur Übersicht' : 'Neues Projekt'}
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => handleCreateProjectAppointment()}
+              >
+                <Calendar className="h-4 w-4 mr-2" />
+                Termin hinzufuegen
+              </Button>
+            </>
+          }
+        />
 
         <div className={contentWrapperClass}>
           {/* Stats Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+          <PageKpiGrid className={activeTab === 'overview' ? 'mb-8' : 'hidden'} hidden={activeTab !== 'overview'} aria-label="Projektübersicht in Zahlen">
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium">
@@ -764,12 +572,12 @@ const Projects = () => {
               <CardContent>
                 <div className="text-2xl font-bold">{projects.length}</div>
                 <p className="text-xs text-muted-foreground">
-                  {activeProjects} aktiv
+                  {activeProjects} aktiv · {projects.filter(project => project.status === 'archived').length} archiviert
                 </p>
               </CardContent>
             </Card>
 
-            <Card>
+            {mayReadProjectCosts && <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium">
                   Gesamtbudget
@@ -781,10 +589,10 @@ const Projects = () => {
                   {formatCurrency(totalBudget)}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {formatCurrency(totalSpent)} ausgegeben
+                  Einkaufs-Istkosten siehe Nachkalkulation
                 </p>
               </CardContent>
-            </Card>
+            </Card>}
 
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -794,8 +602,7 @@ const Projects = () => {
                 <Calculator className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{avgProgress}%</div>
-                <Progress value={avgProgress} className="mt-2" />
+                <ProjectProgress central={centralMode} value={avgProgress} />
               </CardContent>
             </Card>
 
@@ -808,67 +615,62 @@ const Projects = () => {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold">
-                  {projects.reduce((sum, p) => sum + (Number(p.team) || 0), 0)}
+                  {centralMode ? 'Siehe Projektteam' : projects.reduce((sum, p) => sum + (Number(p.team) || 0), 0)}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Mitarbeiter gesamt
+                  {centralMode ? 'Aktive Zuordnungen im Projektdetail – keine Mehrfachzählung als Mitarbeitergesamtzahl' : 'Mitarbeiter gesamt'}
                 </p>
               </CardContent>
             </Card>
-          </div>
+          </PageKpiGrid>
 
           {/* Main Content */}
           <Tabs
-            value={activeTab}
+            hidden={activeTab === 'create'}
+            value={activeTab === 'create' ? 'overview' : activeTab}
             onValueChange={setActiveTab}
             className="space-y-6"
           >
-            <TabsList className="grid w-full grid-cols-8 h-14 p-2 bg-muted/50 rounded-lg">
+            <TabsList aria-label="Projektansichten" className="grid h-auto w-full grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-1 rounded-lg bg-muted/50 p-1 [&>button]:whitespace-normal [&>button]:px-2">
               <TabsTrigger
                 value="overview"
-                className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+                className="rounded-md px-4 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
               >
                 Uebersicht
               </TabsTrigger>
               <TabsTrigger
                 value="timeline"
-                className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+                className="rounded-md px-4 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
               >
                 Timeline
               </TabsTrigger>
               <TabsTrigger
                 value="termine"
-                className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+                className="rounded-md px-4 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
               >
                 Termine
               </TabsTrigger>
               <TabsTrigger
                 value="gantt"
-                className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+                className="rounded-md px-4 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
               >
                 Gantt / Timeline
               </TabsTrigger>
               <TabsTrigger
                 value="tasks"
-                className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+                className="rounded-md px-4 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
               >
                 Aufgaben
               </TabsTrigger>
               <TabsTrigger
                 value="analytics"
-                className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+                className="rounded-md px-4 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
               >
                 Analytics
               </TabsTrigger>
               <TabsTrigger
-                value="create"
-                className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
-              >
-                Neues Projekt
-              </TabsTrigger>
-              <TabsTrigger
                 value="excel"
-                className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+                className="rounded-md px-4 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
               >
                 Excel Integration
               </TabsTrigger>
@@ -892,19 +694,15 @@ const Projects = () => {
                         return (
                           <div
                             key={project.id}
-                            className="border rounded-lg p-4 bg-muted/40 dark:bg-muted/10 hover:border-primary transition"
+                            className="min-w-0 border rounded-lg p-4 bg-muted/40 dark:bg-muted/10 hover:border-primary transition [overflow-wrap:anywhere]"
                           >
-                            <div className="flex items-start justify-between">
-                              <div>
-                                <div className="flex items-center space-x-2">
+                            <div className="flex min-w-0 items-start justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex min-w-0 flex-wrap items-center gap-2">
                                   <h3 className="font-semibold text-base">
                                     {project.name}
                                   </h3>
-                                  <Badge
-                                    variant={getStatusColor(project.status)}
-                                  >
-                                    {getStatusText(project.status)}
-                                  </Badge>
+                                  <ProjectStatusBadge status={project.status} />
                                 </div>
                                 <p className="text-sm text-muted-foreground mt-1">
                                   {project.customer} - {project.location}
@@ -915,8 +713,8 @@ const Projects = () => {
                                 size="icon"
                                 className={
                                   isFavorite
-                                    ? "text-yellow-500"
-                                    : "text-muted-foreground"
+                                    ? "h-11 w-11 shrink-0 text-amber-600"
+                                    : "h-11 w-11 shrink-0 text-muted-foreground"
                                 }
                                 aria-pressed={isFavorite}
                                 onClick={() =>
@@ -935,22 +733,18 @@ const Projects = () => {
                               </Button>
                             </div>
                             <div className="mt-4 space-y-2 text-sm">
-                              <div className="flex items-center justify-between">
-                                <span>Fortschritt</span>
-                                <span>{project.progress}%</span>
-                              </div>
-                              <Progress value={project.progress} />
-                              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                              <ProjectProgress central={centralMode} value={project.progress} />
+                              {mayReadProjectCosts && <div className="flex items-center justify-between text-xs text-muted-foreground">
                                 <span>Budget</span>
                                 <span>
                                   EUR {project.budget.toLocaleString("de-DE")}
                                 </span>
-                              </div>
+                              </div>}
                             </div>
                             <Button
                               variant="outline"
-                              className="mt-4 w-full"
-                              onClick={() => setActiveProject(project)}
+                              className="mt-4 min-h-11 w-full whitespace-normal"
+                              onClick={() => openProjectOverview(project)}
                             >
                               Details anzeigen
                             </Button>
@@ -969,260 +763,67 @@ const Projects = () => {
               )}
 
               {/* Search and Filter */}
-              <Card
-                className={
-                  isFullscreen
-                    ? "sticky top-0 z-20 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 shadow-sm border border-border/60"
-                    : undefined
-                }
-              >
-                <CardHeader>
-                  <CardTitle>Projekte verwalten</CardTitle>
+              <Card className="min-w-0">
+                <CardHeader className="p-3 sm:p-6">
+                  <CardTitle className="text-base">Projekte verwalten</CardTitle>
+                  <CardDescription>Projekt öffnen oder nach Kunde, Standort und Projekt-ID suchen.</CardDescription>
                 </CardHeader>
-                <CardContent>
-                  <div className={filterRowClass}>
-                    <div className="relative flex-1">
-                      <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground/60 h-4 w-4" />
+                <CardContent className="min-w-0 space-y-4 p-3 pt-0 sm:p-6 sm:pt-0">
+                  <fieldset className="grid min-w-0 grid-cols-1 gap-3 rounded-lg border bg-muted/20 p-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+                    <legend className="sr-only">Projekte suchen und filtern</legend>
+                    <label className="min-w-0 space-y-1 text-xs font-medium">Suche
+                    <div className="relative">
+                      <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
                       <Input
+                        aria-label="Projekte durchsuchen"
                         placeholder="Projekte durchsuchen..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
-                        className="pl-10"
+                        className="h-11 pl-10"
                       />
                     </div>
-                    <div className="min-w-[200px]">
-                      <Select
-                        value={statusFilter}
-                        onValueChange={setStatusFilter}
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder="Status filtern" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all">Alle Status</SelectItem>
-                          <SelectItem value="active">Aktiv</SelectItem>
-                          <SelectItem value="completed">Fertig</SelectItem>
-                          <SelectItem value="planning">Planung</SelectItem>
-                          <SelectItem value="quote">Angebot</SelectItem>
-                          <SelectItem value="paused">Pausiert</SelectItem>
-                          <SelectItem value="archived">Archiviert</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
+                    </label>
+                    <label htmlFor="project-status-filter" className="min-w-0 space-y-1 text-xs font-medium">Projektstatus
+                      <select aria-label="Projektstatus filtern" id="project-status-filter" value={statusFilter} onChange={event => setStatusFilter(event.target.value)} className="h-11 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        <option value="all">Alle (ohne Archiv)</option>
+                        <option value="active">Aktiv</option>
+                        <option value="completed">Fertig</option>
+                        <option value="planning">Planung</option>
+                        <option value="quote">Angebot</option>
+                        <option value="paused">Pausiert</option>
+                        <option value="archived">Archiviert</option>
+                        <option value="cancelled">Storniert</option>
+                      </select>
+                    </label>
+                  </fieldset>
+                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <p role="status">{filteredProjects.length} von {projects.length} geladenen Projekten · {statusFilter === 'all' ? 'Archiv ausgeblendet' : 'Statusfilter aktiv'}</p>
+                    {(searchTerm || statusFilter !== 'all') && <Button type="button" variant="ghost" size="sm" onClick={() => { setSearchTerm(''); setStatusFilter('all'); }}>Filter zurücksetzen</Button>}
                   </div>
 
                   {/* Projects List */}
-                  <div className="space-y-6">
-                    {filteredProjects.map((project) => {
-                      const isFavorite = favoriteProjectIdSet.has(project.id);
-                      const appointmentCount =
-                        projectAppointmentCounts.get(project.id) ?? 0;
-                      const documentCount = project.documents.length;
-                      return (
-                        <Card
-                          key={project.id}
-                          className="hover:shadow-lg transition-shadow"
-                        >
-                          <CardContent className="p-6">
-                            <div className="flex items-start justify-between mb-4">
-                              <div className="flex items-start space-x-4">
-                                <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg flex items-center justify-center">
-                                  <Building className="h-8 w-8 text-white" />
-                                </div>
-                                <div className="flex-1">
-                                  <div className="flex items-center space-x-3 mb-2">
-                                    <h3 className="text-xl font-semibold">
-                                      {project.name}
-                                    </h3>
-                                    <Badge
-                                      variant={getStatusColor(project.status)}
-                                    >
-                                      {getStatusText(project.status)}
-                                    </Badge>
-                                  </div>
-                                  <p className="text-sm text-muted-foreground mb-2">
-                                    {project.id} | {project.customer}
-                                  </p>
-                                  <p className="text-sm text-muted-foreground mb-3">
-                                    {project.description}
-                                  </p>
-
-                                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-                                    <div className="flex items-center space-x-2">
-                                      <MapPin className="h-4 w-4 text-muted-foreground" />
-                                      <span>{project.location}</span>
-                                    </div>
-                                    <div className="flex items-center space-x-2">
-                                      <Users className="h-4 w-4 text-muted-foreground" />
-                                      <span>{project.team} Mitarbeiter</span>
-                                    </div>
-                                    <div className="flex items-center space-x-2">
-                                      <Calendar className="h-4 w-4 text-muted-foreground" />
-                                      <span>
-                                        {project.startDate} - {project.endDate}
-                                      </span>
-                                    </div>
-                                    <div className="flex items-center space-x-2">
-                                      <Euro className="h-4 w-4 text-muted-foreground" />
-                                      <span>
-                                        {formatCurrency(project.budget)}
-                                      </span>
-                                    </div>
-                                  </div>
-                                  <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                                    <span>
-                                      {appointmentCount} geplante Termin
-                                      {appointmentCount === 1 ? "" : "e"}
-                                    </span>
-                                    <span>
-                                      | {documentCount} Dokument
-                                      {documentCount === 1 ? "" : "e"}
-                                    </span>
-                                  </div>
-                                </div>
-                              </div>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className={
-                                  isFavorite
-                                    ? "text-yellow-500"
-                                    : "text-muted-foreground"
-                                }
-                                aria-pressed={isFavorite}
-                                onClick={() =>
-                                  toggleFavoriteProject(project.id)
-                                }
-                                aria-label={
-                                  isFavorite
-                                    ? "Favorit entfernen"
-                                    : "Als Favorit markieren"
-                                }
-                              >
-                                <Star
-                                  className="h-5 w-5"
-                                  fill={isFavorite ? "currentColor" : "none"}
-                                />
-                              </Button>
-                              <div className="text-right">
-                                <div className="text-2xl font-bold mb-1">
-                                  {project.progress}%
-                                </div>
-                                <Progress
-                                  value={project.progress}
-                                  className="w-32 mb-3"
-                                />
-                                <div className="text-sm text-muted-foreground">
-                                  {formatCurrency(project.spent)} /{" "}
-                                  {formatCurrency(project.budget)}
-                                </div>
-                              </div>
-                            </div>
-                            <div className="mt-6 flex flex-wrap gap-2">
-                              <Button
-                                variant="outline"
-                                onClick={() => setActiveProject(project)}
-                              >
-                                <FolderOpen className="mr-2 h-4 w-4" />
-                                Details & Dokumente
-                              </Button>
-                              <Button
-                                variant="outline"
-                                onClick={() =>
-                                  handleCreateProjectAppointment(project.id)
-                                }
-                              >
-                                <Calendar className="mr-2 h-4 w-4" />
-                                Termin planen
-                              </Button>
-                              <Button
-                                variant="outline"
-                                onClick={() => handleOpenInvoiceDialog(project)}
-                              >
-                                <Receipt className="mr-2 h-4 w-4" />
-                                Rechnung
-                              </Button>
-                              <Button
-                                variant="outline"
-                                onClick={() =>
-                                  handleOpenNachkalkulation(project)
-                                }
-                              >
-                                <Calculator className="mr-2 h-4 w-4" />
-                                Nachkalkulation
-                              </Button>
-
-                              <Button
-                                variant="outline"
-                                className="text-blue-600 hover:text-blue-700 hover:bg-blue-50"
-                                onClick={() => {
-                                  // Navigate to chat with project context
-                                  navigate("/chat", {
-                                    state: { projectId: project.id },
-                                  });
-                                }}
-                              >
-                                <MessageSquare className="mr-2 h-4 w-4" />
-                                Chat starten
-                              </Button>
-
-                              {project.status !== "archived" ? (
-                                <Button
-                                  variant="outline"
-                                  className="text-amber-600 hover:text-amber-700 hover:bg-amber-50"
-                                  onClick={async () => {
-                                    if (
-                                      confirm(
-                                        `Möchten Sie das Projekt "${project.name}" wirklich archivieren?`,
-                                      )
-                                    ) {
-                                      await ProjectService.archive(project.id);
-                                      fetchProjects();
-                                      toast({
-                                        title: "Projekt archiviert",
-                                        description:
-                                          "Das Projekt wurde in das Archiv verschoben.",
-                                      });
-                                    }
-                                  }}
-                                >
-                                  <Archive className="mr-2 h-4 w-4" />
-                                  Archivieren
-                                </Button>
-                              ) : (
-                                <div className="flex items-center space-x-2 px-3 py-1 bg-amber-50 rounded-md border border-amber-200">
-                                  <AlertCircle className="h-4 w-4 text-amber-600" />
-                                  <span className="text-xs text-amber-700 font-medium">
-                                    Archiviert
-                                  </span>
-                                </div>
-                              )}
-
-                              {/* Retention Check (10 years) */}
-                              {(() => {
-                                const startDate = new Date(project.startDate);
-                                const tenYearsAgo = new Date();
-                                tenYearsAgo.setFullYear(
-                                  tenYearsAgo.getFullYear() - 10,
-                                );
-                                if (startDate < tenYearsAgo) {
-                                  return (
-                                    <div className="flex items-center space-x-2 px-3 py-1 bg-red-50 rounded-md border border-red-200">
-                                      <Trash2 className="h-4 w-4 text-red-600" />
-                                      <span className="text-xs text-red-700 font-medium">
-                                        Aufbewahrungsfrist abgelaufen (10j)
-                                      </span>
-                                    </div>
-                                  );
-                                }
-                                return null;
-                              })()}
-                            </div>
-                          </CardContent>
-                        </Card>
-                      );
-                    })}
-                  </div>
+                  <section aria-label="Projektliste" className="min-w-0 space-y-4">
+                    {filteredProjects.map(project => <ProjectOverviewCard
+                      key={project.id}
+                      project={project}
+                      central={centralMode}
+                      favorite={favoriteProjectIdSet.has(project.id)}
+                      appointmentCount={projectAppointmentCounts.get(project.id) ?? 0}
+                      permissions={{ costs: mayReadProjectCosts, archive: mayArchiveProjects }}
+                      archiving={isArchivingProject}
+                      actions={{
+                        open: () => openProjectOverview(project),
+                        appointment: () => handleCreateProjectAppointment(project.id),
+                        invoice: () => handleOpenInvoiceDialog(project),
+                        costs: () => handleOpenNachkalkulation(project),
+                        chat: () => navigate("/chat", { state: { projectId: project.id } }),
+                        archive: () => void handleProjectArchive(project),
+                        restore: () => void handleProjectArchive(project, true),
+                        favorite: () => toggleFavoriteProject(project.id),
+                      }}
+                    />)}
+                    {filteredProjects.length === 0 && <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{projects.length === 0 ? 'Noch keine Projekte vorhanden.' : 'Keine Projekte passen zu dieser Ansicht. Suche oder Statusfilter ändern; archivierte Projekte finden Sie unter „Archiviert“.'}</p>}
+                  </section>
                 </CardContent>
               </Card>
               <Card>
@@ -1284,11 +885,11 @@ const Projects = () => {
                     <span>Projekt-Termine</span>
                   </CardTitle>
                   <CardDescription>
-                    Alle geplanten Termine fuer Ihre Projekte
+                    {centralMode ? 'Persönliche zentrale Agenda mit Projektbezug. Die vollständige Terminplanung öffnen Sie über „Termine öffnen“.' : 'Alle geplanten Termine fuer Ihre Projekte'}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  {appointmentsLoading ? (
+                  {centralMode ? <PersonalAgenda /> : appointmentsLoading ? (
                     <div className="flex flex-col items-center justify-center gap-3 py-12 text-muted-foreground">
                       <Activity className="h-8 w-8 animate-spin" />
                       <span>Termine werden geladen...</span>
@@ -1383,12 +984,11 @@ const Projects = () => {
                     <span>Gantt Chart & Zeitplanung</span>
                   </CardTitle>
                   <CardDescription>
-                    Visuelle Darstellung der Projektzeitleisten und
-                    Abhaengigkeiten
+                    {centralMode ? 'Gespeicherte Aufgabentermine mit Vorgängerprüfung und separat sichtbarer Pufferzeit' : 'Visuelle Darstellung der Projektzeitleisten und Abhaengigkeiten'}
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <div className="text-center py-12 text-muted-foreground">
+                  {centralMode ? centralTaskEntry : <div className="text-center py-12 text-muted-foreground">
                     <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-dashed border-muted-foreground/30 bg-muted/20">
                       <BarChart3 className="h-8 w-8 text-muted-foreground/60" />
                     </div>
@@ -1399,7 +999,7 @@ const Projects = () => {
                       Die interaktive Gantt-Ansicht wird derzeit ueberarbeitet
                       und steht bald zur Verfuegung.
                     </p>
-                  </div>
+                  </div>}
                 </CardContent>
               </Card>
             </TabsContent>
@@ -1412,11 +1012,11 @@ const Projects = () => {
                     <span>Aufgaben & To-Do's</span>
                   </CardTitle>
                   <CardDescription>
-                    Alle offenen und erledigten Aufgaben in Ihren Projekten
+                    {centralMode ? 'Echte Projektaufgaben, Zuständigkeiten und Änderungshistorie' : 'Alle offenen und erledigten Aufgaben in Ihren Projekten'}
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <div className="text-center py-12 text-muted-foreground">
+                  {centralMode ? centralTaskEntry : <div className="text-center py-12 text-muted-foreground">
                     <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-dashed border-muted-foreground/30 bg-muted/20">
                       <Target className="h-8 w-8 text-muted-foreground/60" />
                     </div>
@@ -1426,7 +1026,7 @@ const Projects = () => {
                     <p className="text-sm">
                       Die Aufgaben-Verwaltung wird derzeit ueberarbeitet.
                     </p>
-                  </div>
+                  </div>}
                 </CardContent>
               </Card>
             </TabsContent>
@@ -1444,7 +1044,7 @@ const Projects = () => {
                 </CardHeader>
                 <CardContent>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-                    <div className="space-y-4">
+                    {mayReadProjectCosts && <div className="space-y-4">
                       <h4 className="font-semibold">Budgetverteilung</h4>
                       <div className="space-y-3">
                         {projects.map((project) => (
@@ -1459,7 +1059,7 @@ const Projects = () => {
                           </div>
                         ))}
                       </div>
-                    </div>
+                    </div>}
 
                     <div className="space-y-4">
                       <h4 className="font-semibold">Fortschrittstrends</h4>
@@ -1468,14 +1068,8 @@ const Projects = () => {
                           <div key={project.id} className="space-y-2">
                             <div className="flex items-center justify-between">
                               <span className="text-sm">{project.name}</span>
-                              <span className="text-sm font-medium">
-                                {project.progress}%
-                              </span>
+                              <ProjectProgress central={centralMode} value={project.progress} />
                             </div>
-                            <Progress
-                              value={project.progress}
-                              className="h-2"
-                            />
                           </div>
                         ))}
                       </div>
@@ -1498,75 +1092,6 @@ const Projects = () => {
               </Card>
             </TabsContent>
 
-            <TabsContent value="create" className="space-y-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Neues Projekt anlegen</CardTitle>
-                  <CardDescription>
-                    Erstellen Sie ein neues Bauprojekt
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-6">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="space-y-4">
-                      <div>
-                        <Label htmlFor="projectName">Projektname</Label>
-                        <Input
-                          id="projectName"
-                          placeholder="z.B. Wohnhaus Familie Mueller"
-                        />
-                      </div>
-                      <div>
-                        <Label htmlFor="customer">Kunde</Label>
-                        <Input
-                          id="customer"
-                          placeholder="Kundenname oder Firma"
-                        />
-                      </div>
-                      <div>
-                        <Label htmlFor="location">Standort</Label>
-                        <Input id="location" placeholder="Stadt oder Region" />
-                      </div>
-                    </div>
-                    <div className="space-y-4">
-                      <div>
-                        <Label htmlFor="budget">Budget (EUR)</Label>
-                        <Input id="budget" type="number" placeholder="450000" />
-                      </div>
-                      <div>
-                        <Label htmlFor="startDate">Startdatum</Label>
-                        <Input id="startDate" type="date" />
-                      </div>
-                      <div>
-                        <Label htmlFor="endDate">Enddatum (geplant)</Label>
-                        <Input id="endDate" type="date" />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div>
-                    <Label htmlFor="description">Projektbeschreibung</Label>
-                    <Textarea
-                      id="description"
-                      placeholder="Detaillierte Beschreibung des Metallbau-Projekts..."
-                      rows={4}
-                    />
-                  </div>
-
-                  <div className="flex justify-end space-x-4">
-                    <Button
-                      variant="outline"
-                      onClick={() => setActiveTab("overview")}
-                    >
-                      Abbrechen
-                    </Button>
-                    <Button onClick={handleCreateProject}>
-                      Projekt anlegen
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            </TabsContent>
 
             <TabsContent value="excel" className="space-y-6">
               <Card>
@@ -1600,10 +1125,17 @@ const Projects = () => {
               </Card>
             </TabsContent>
           </Tabs>
+          {(creationOpened || activeTab === 'create') && <section aria-label="Projekt anlegen" hidden={activeTab !== 'create'}>
+            <ProjectCreationForm values={newProjectForm} isSubmitting={isCreatingProject} onFieldChange={updateProjectFormField}
+              onCancel={() => {
+                if (JSON.stringify(newProjectForm) !== JSON.stringify(initialCreationForm.current) && !window.confirm('Projektanlage abbrechen und diese Eingaben verwerfen?')) return;
+                resetProjectForm(); setActiveTab('overview');
+              }} onSubmit={handleCreateProject} />
+          </section>}
         </div>
 
         {/* Appointment Dialog */}
-        <AppointmentDialog
+        {!centralMode && <AppointmentDialog
           isOpen={showAppointmentDialog}
           onClose={() => setShowAppointmentDialog(false)}
           onSave={handleSaveAppointment}
@@ -1614,7 +1146,7 @@ const Projects = () => {
             status: p.status,
           }))}
           selectedProject={selectedProject}
-        />
+        />}
 
         {/* Invoice Generation Dialog */}
         <InvoiceGenerationDialog
@@ -1624,31 +1156,38 @@ const Projects = () => {
         />
 
         {/* Nachkalkulation Dialog */}
-        <MultiWindowDialog
+        <DocumentDialog
           open={showNachkalkulationDialog}
           onOpenChange={handleNachkalkulationDialogChange}
+          title={`Nachkalkulation · ${selectedProjectForNachkalkulation?.name ?? 'Projekt'}`}
+          description="Soll-Ist-Vergleich, Rechnungen, Einkauf und Arbeitszeiten zum Bauvorhaben."
+          className="max-w-5xl"
+          cancelLabel="Nachkalkulation schließen"
+          footer={null}
         >
-          <DialogFrame
-            width="max-w-5xl"
-            title={`Nachkalkulation${
-              selectedProjectForNachkalkulation
-                ? ` - ${selectedProjectForNachkalkulation.name}`
-                : ""
-            }`}
-            onClose={() => handleNachkalkulationDialogChange(false)}
-            modal={false}
-          >
-            {selectedProjectForNachkalkulation ? (
-              <NachkalkulationView
-                projectId={selectedProjectForNachkalkulation.id}
-              />
+            {selectedProjectForNachkalkulation && mayReadProjectCosts && user?.organizationId ? (
+              <Tabs defaultValue="overview" key={`${user.organizationId}/${selectedProjectForNachkalkulation.id}`} className="min-w-0">
+                <TabsList aria-label="Nachkalkulationsbereiche" className="mb-4 grid h-auto w-full grid-cols-2 dialog-sm:grid-cols-3 dialog-md:grid-cols-6 [&>button]:min-h-11 [&>button]:min-w-0 [&>button]:whitespace-normal [&>button]:[overflow-wrap:anywhere]">
+                  <TabsTrigger value="overview">Soll / Ist</TabsTrigger>
+                  <TabsTrigger value="sections">Bauabschnitte</TabsTrigger>
+                  <TabsTrigger value="purchase">Einkauf</TabsTrigger>
+                  <TabsTrigger value="revenue">Ausgangsrechnungen</TabsTrigger>
+                  <TabsTrigger value="labor">Arbeitszeiten</TabsTrigger>
+                  <TabsTrigger value="adjustments">Manuelle Kosten</TabsTrigger>
+                </TabsList>
+                <TabsContent value="overview"><CentralProjectSollIstView projectId={selectedProjectForNachkalkulation.id} organizationId={user.organizationId} /></TabsContent>
+                <TabsContent value="sections"><CentralProjectSectionLaborView projectId={selectedProjectForNachkalkulation.id} organizationId={user.organizationId} /></TabsContent>
+                <TabsContent value="purchase"><CentralProjectCostView projectId={selectedProjectForNachkalkulation.id} organizationId={user.organizationId} /></TabsContent>
+                <TabsContent value="revenue"><CentralProjectRevenueView projectId={selectedProjectForNachkalkulation.id} organizationId={user.organizationId} /></TabsContent>
+                <TabsContent value="labor"><div className="space-y-4"><CentralProjectHours projectId={selectedProjectForNachkalkulation.id} /><CentralProjectLaborView projectId={selectedProjectForNachkalkulation.id} organizationId={user.organizationId} onSaved={invalidateHours} /></div></TabsContent>
+                <TabsContent value="adjustments"><CentralProjectAdjustmentView projectId={selectedProjectForNachkalkulation.id} organizationId={user.organizationId} /></TabsContent>
+              </Tabs>
             ) : (
-              <p className="text-sm text-muted-foreground">
-                Waehlen Sie ein Projekt, um die Nachkalkulation anzuzeigen.
+              showNachkalkulationDialog && <p className="text-sm text-muted-foreground">
+                Projekt und Berechtigung für die zentrale Kostenauswertung erforderlich.
               </p>
             )}
-          </DialogFrame>
-        </MultiWindowDialog>
+        </DocumentDialog>
 
         {/* Project Details Dialog with Documents and Team */}
         <MultiWindowDialog
@@ -1660,143 +1199,76 @@ const Projects = () => {
             }
           }}
         >
-          <DialogFrame
-            title={
-              activeProject
-                ? `Projekt: ${activeProject.name} (${activeProject.id})`
-                : "Projektansicht"
-            }
-            width="max-w-[95vw]"
-            fullscreen={isProjectDialogFullscreen}
-            showFullscreenToggle={false}
-            showMinimizeToggle={false}
-            modal={false}
-            onClose={() => {
-              setActiveProject(null);
-              setIsProjectDialogFullscreen(false);
-            }}
-            headerActions={
-              <Button
-                variant="outline"
-                size="icon"
-                onMouseDown={(event) => event.stopPropagation()}
-                onClick={() => setIsProjectDialogFullscreen((prev) => !prev)}
-                aria-label={
-                  isProjectDialogFullscreen
-                    ? "Detailansicht verkleinern"
-                    : "Detailansicht vergroessern"
-                }
-              >
-                {isProjectDialogFullscreen ? (
-                  <Minimize2 className="h-4 w-4" />
-                ) : (
-                  <Maximize2 className="h-4 w-4" />
-                )}
-              </Button>
-            }
-          >
-            <div className="space-y-6 pb-6">
-              <Tabs defaultValue="overview" className="w-full">
-                <div className="sticky top-0 z-20 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 pb-2">
-                  <TabsList className="grid w-full grid-cols-4">
-                    <TabsTrigger value="overview">Ueberblick</TabsTrigger>
-                    <TabsTrigger value="fortschritt">Fortschritt</TabsTrigger>
-                    <TabsTrigger value="documents">Dokumente</TabsTrigger>
-                    <TabsTrigger value="team">Team</TabsTrigger>
-                  </TabsList>
-                </div>
-
+          <Tabs value={projectDetailTab} onValueChange={setProjectDetailTab} className="contents">
+            <DialogFrame
+              title={activeProject ? `Projekt: ${activeProject.name}` : "Projektansicht"}
+              width="max-w-5xl"
+              storageKey={activeProject ? `project-details:${activeProject.id}` : undefined}
+              autosave={false}
+              bodyClassName="[&_h3]:text-base [&_h4]:text-base"
+              headerActions={
+                <TabsList aria-label="Projektbereiche" className="grid h-auto min-w-0 w-full grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-1 [&>button]:min-h-11 [&>button]:min-w-0 [&>button]:whitespace-normal [&>button]:break-words [&>button]:px-2">
+                  <TabsTrigger value="overview">Überblick</TabsTrigger>
+                  <TabsTrigger value="fortschritt">{centralMode ? 'Projektnachweise' : 'Fortschritt'}</TabsTrigger>
+                  <TabsTrigger value="documents">Dokumente</TabsTrigger>
+                  <TabsTrigger value="team">Team</TabsTrigger>
+                  <TabsTrigger value="tasks">Aufgaben</TabsTrigger>
+                  {centralMode && <TabsTrigger value="drawings">Zeichnungen</TabsTrigger>}
+                </TabsList>
+              }
+              fullscreen={isProjectDialogFullscreen}
+              onFullscreenChange={setIsProjectDialogFullscreen}
+              modal={false}
+              onClose={() => {
+                setActiveProject(null);
+                setIsProjectDialogFullscreen(false);
+              }}
+            >
+              <div className="min-w-0 space-y-4">
                 <TabsContent value="overview" className="space-y-4">
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    <Card>
-                      <CardHeader>
-                        <CardTitle>Projektinformationen</CardTitle>
-                      </CardHeader>
-                      <CardContent className="space-y-2 text-sm text-muted-foreground">
-                        <div>
-                          <span className="font-medium text-foreground">
-                            Kunde:
-                          </span>{" "}
-                          {activeProject?.customer}
-                        </div>
-                        <div>
-                          <span className="font-medium text-foreground">
-                            Status:
-                          </span>{" "}
-                          {activeProject?.status}
-                        </div>
-                        <div>
-                          <span className="font-medium text-foreground">
-                            Ort:
-                          </span>{" "}
-                          {activeProject?.location}
-                        </div>
-                        <div>
-                          <span className="font-medium text-foreground">
-                            Zeitraum:
-                          </span>{" "}
-                          {activeProject?.startDate} - {activeProject?.endDate}
-                        </div>
-                        <div>
-                          <span className="font-medium text-foreground">
-                            Budget:
-                          </span>{" "}
-                          {formatCurrency(activeProject?.budget || 0)}
-                        </div>
-                        <div>
-                          <span className="font-medium text-foreground">
-                            Ausgaben:
-                          </span>{" "}
-                          {formatCurrency(activeProject?.spent || 0)}
-                        </div>
-                      </CardContent>
-                    </Card>
-                    <Card>
-                      <CardHeader>
-                        <CardTitle>Fortschritt</CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        <div className="space-y-2">
-                          <div className="flex justify-between text-sm">
-                            <span>Gesamtfortschritt</span>
-                            <span>{activeProject?.progress}%</span>
-                          </div>
-                          <Progress value={activeProject?.progress || 0} />
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </div>
+                  {activeProject && <ProjectDetailOverview project={activeProject} central={centralMode} canReadCosts={mayReadProjectCosts}
+                    onEvidence={() => setProjectDetailTab('fortschritt')}
+                    onCosts={() => handleOpenNachkalkulation(activeProject)}
+                  />}
                 </TabsContent>
 
                 <TabsContent value="fortschritt" className="space-y-4">
-                  {activeProject && (
+                  {activeProject && (centralMode ? <CentralProjectSummary projectId={activeProject.id} /> : (
                     <ProjectProgressDashboard
                       projectId={activeProject.id}
                       projectName={activeProject.name}
                     />
-                  )}
+                  ))}
                 </TabsContent>
 
                 <TabsContent value="documents" className="space-y-4">
+                  {centralMode && mayArchiveProjects && user?.organizationId && user.id && activeProject?.quoteId &&
+                    <ProjectArchivePanel key={JSON.stringify([user.organizationId, user.id, activeProject.id, activeProject.quoteId])}
+                      organizationId={user.organizationId} userId={user.id} projectId={activeProject.id} quoteId={activeProject.quoteId} />}
                   {activeProject && (
                     <AdvancedDocumentManager projectId={activeProject.id} />
                   )}
                 </TabsContent>
 
+                <TabsContent value="tasks" className="space-y-4">
+                  {/* Task/calendar/capacity/personal-time editors manage validated scoped drafts and aggregate their own dirty state. */}
+                  <div data-autosave-ignore>{centralMode && activeProject ? <CentralProjectTasks projectId={activeProject.id} /> : <p>Zentrale Aufgabenplanung erfordert den zentralen Firmenmodus.</p>}</div>
+                </TabsContent>
+                {centralMode && (<TabsContent value="drawings" className="space-y-4"><div data-autosave-ignore>{activeProject ? <CentralProjectDrawings projectId={activeProject.id} /> : null}</div></TabsContent>)}
                 <TabsContent value="team" className="space-y-4">
                   <Card>
                     <CardHeader>
                       <div className="flex justify-between items-center">
                         <CardTitle>Team-Mitglieder</CardTitle>
-                        <Button onClick={() => setShowAddMemberDialog(true)}>
+                        {!centralMode && <Button onClick={() => setShowAddMemberDialog(true)}>
                           <UserPlus className="h-4 w-4 mr-2" />
                           Mitarbeiter hinzufuegen
-                        </Button>
+                        </Button>}
                       </div>
                     </CardHeader>
                     <CardContent>
                       <div className="space-y-4">
-                        {activeProject?.teamMembers &&
+                        {centralMode && activeProject ? <CentralProjectTeam key={JSON.stringify([user?.organizationId, user?.id, user?.role, activeProject.id])} projectId={activeProject.id} /> : activeProject?.teamMembers &&
                         activeProject.teamMembers.length > 0 ? (
                           <div className="grid gap-4">
                             {activeProject.teamMembers.map((member) => (
@@ -1876,9 +1348,9 @@ const Projects = () => {
                     </CardContent>
                   </Card>
                 </TabsContent>
-              </Tabs>
-            </div>
-          </DialogFrame>
+              </div>
+            </DialogFrame>
+          </Tabs>
         </MultiWindowDialog>
 
         {/* Add Team Member Dialog */}

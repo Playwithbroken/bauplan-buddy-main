@@ -1,6 +1,5 @@
-import React, { useState, useEffect } from "react";
+import React from "react";
 import { LayoutWithSidebar } from "@/components/LayoutWithSidebar";
-import { useSearchParams, useNavigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -12,13 +11,9 @@ import { Switch } from "@/components/ui/switch";
 import {
   Settings as SettingsIcon,
   Hash,
-  Bell,
   Shield,
   Database,
-  User,
-  Mail,
   FileText,
-  Calendar,
   ArrowRight,
   Palette,
   Eye,
@@ -31,398 +26,46 @@ import {
   Home,
   Maximize2,
   Minimize2,
-  CreditCard,
 } from "lucide-react";
 import { DocumentNumberingManager } from "@/components/dialogs/DocumentNumberingManager";
-import IntegrationSettingsDialog, {
-  IntegrationSection,
-} from "@/components/dialogs/IntegrationSettingsDialog";
 import TemplateUploadDialog from "@/components/dialogs/TemplateUploadDialog";
-import UserManagementDialog from "@/components/dialogs/UserManagementDialog";
 import BackupSecurityDialog from "@/components/dialogs/BackupSecurityDialog";
-import NotificationSettingsDialog from "@/components/dialogs/NotificationSettingsDialog";
-import EmailSettingsDialog from "@/components/dialogs/EmailSettingsDialog";
 import PresetsManagerDialog from "@/components/dialogs/PresetsManagerDialog";
 import AccessibilityPanel from "@/components/AccessibilityPanel";
-import { useToast } from "@/hooks/use-toast";
 import DesktopUpdaterPanel from "@/components/settings/DesktopUpdaterPanel";
-
-// Helper function to extract dominant colors from an image
-const extractColorsFromImage = (
-  imageData: string
-): Promise<{ primary: string; secondary: string; accent: string }> => {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = "Anonymous";
-    img.onload = () => {
-      const canvas = document.createElement("canvas");
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        resolve({
-          primary: "#3B82F6",
-          secondary: "#8B5CF6",
-          accent: "#10B981",
-        });
-        return;
-      }
-
-      canvas.width = 100;
-      canvas.height = 100;
-      ctx.drawImage(img, 0, 0, 100, 100);
-
-      const imageDataObj = ctx.getImageData(0, 0, 100, 100);
-      const pixels = imageDataObj.data;
-      const colorMap: { [key: string]: number } = {};
-
-      for (let i = 0; i < pixels.length; i += 4) {
-        const r = pixels[i];
-        const g = pixels[i + 1];
-        const b = pixels[i + 2];
-        const a = pixels[i + 3];
-
-        if (
-          a < 128 ||
-          (r > 240 && g > 240 && b > 240) ||
-          (r < 15 && g < 15 && b < 15)
-        ) {
-          continue;
-        }
-
-        const qr = Math.round(r / 32) * 32;
-        const qg = Math.round(g / 32) * 32;
-        const qb = Math.round(b / 32) * 32;
-        const key = `${qr},${qg},${qb}`;
-
-        colorMap[key] = (colorMap[key] || 0) + 1;
-      }
-
-      const sortedColors = Object.entries(colorMap)
-        .sort(([, a], [, b]) => b - a)
-        .slice(0, 5)
-        .map(([color]) => {
-          const [r, g, b] = color.split(",").map(Number);
-          return { r, g, b };
-        });
-
-      if (sortedColors.length === 0) {
-        resolve({
-          primary: "#3B82F6",
-          secondary: "#8B5CF6",
-          accent: "#10B981",
-        });
-        return;
-      }
-
-      const toHex = (r: number, g: number, b: number) => {
-        return (
-          "#" + [r, g, b].map((x) => x.toString(16).padStart(2, "0")).join("")
-        );
-      };
-
-      const enhanceColor = (r: number, g: number, b: number) => {
-        const max = Math.max(r, g, b);
-        const min = Math.min(r, g, b);
-        const l = (max + min) / 2;
-        const s =
-          max === min
-            ? 0
-            : l > 0.5
-            ? (max - min) / (2 - max - min)
-            : (max - min) / (max + min);
-
-        if (s < 0.3) {
-          const boost = 1.5;
-          const avg = (r + g + b) / 3;
-          r = Math.min(255, Math.round(avg + (r - avg) * boost));
-          g = Math.min(255, Math.round(avg + (g - avg) * boost));
-          b = Math.min(255, Math.round(avg + (b - avg) * boost));
-        }
-        return { r, g, b };
-      };
-
-      const color1 = enhanceColor(
-        sortedColors[0].r,
-        sortedColors[0].g,
-        sortedColors[0].b
-      );
-      const color2 = sortedColors[1]
-        ? enhanceColor(sortedColors[1].r, sortedColors[1].g, sortedColors[1].b)
-        : color1;
-      const color3 = sortedColors[2]
-        ? enhanceColor(sortedColors[2].r, sortedColors[2].g, sortedColors[2].b)
-        : color2;
-
-      resolve({
-        primary: toHex(color1.r, color1.g, color1.b),
-        secondary: toHex(color2.r, color2.g, color2.b),
-        accent: toHex(color3.r, color3.g, color3.b),
-      });
-    };
-    img.src = imageData;
-  });
-};
+import { getSettingsColorClasses } from "@/components/settings/settingsCards";
+import { useSettingsPageState } from "@/components/settings/useSettingsPageState";
 
 const Settings = () => {
-  const { toast } = useToast();
-  const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState(
-    searchParams.get("tab") || "general"
-  );
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const [theme, setTheme] = useState<
-    "light" | "dark" | "high-contrast" | "high-contrast-dark"
-  >(
-    (localStorage.getItem("theme") as
-      | "light"
-      | "dark"
-      | "high-contrast"
-      | "high-contrast-dark") || "light"
-  );
-  const [density, setDensity] = useState<
-    "compact" | "comfortable" | "spacious"
-  >(
-    (localStorage.getItem("density") as
-      | "compact"
-      | "comfortable"
-      | "spacious") || "comfortable"
-  );
-  const [reducedMotion, setReducedMotion] = useState(
-    localStorage.getItem("reducedMotion") === "true"
-  );
-
-  // Brand colors state
-  const [brandColors, setBrandColors] = useState({
-    primary: localStorage.getItem("brandColor_primary") || "#3B82F6",
-    secondary: localStorage.getItem("brandColor_secondary") || "#8B5CF6",
-    accent: localStorage.getItem("brandColor_accent") || "#10B981",
-  });
-
-  // Logo state
-  const [companyLogo, setCompanyLogo] = useState<string | null>(
-    localStorage.getItem("bauplan_company_logo")
-  );
-
-  // Update URL when tab changes
-  useEffect(() => {
-    setSearchParams({ tab: activeTab }, { replace: true });
-  }, [activeTab, setSearchParams]);
-
-  // Apply theme changes
-  useEffect(() => {
-    const root = document.documentElement;
-    root.classList.remove("light", "dark", "hc");
-    root.removeAttribute("data-theme");
-
-    if (theme === "high-contrast") {
-      root.classList.add("hc");
-      root.setAttribute("data-theme", "high-contrast");
-    } else if (theme === "high-contrast-dark") {
-      root.classList.add("hc", "dark");
-      root.setAttribute("data-theme", "high-contrast-dark");
-    } else {
-      root.classList.add(theme);
-    }
-    localStorage.setItem("theme", theme);
-  }, [theme]);
-
-  // Apply density changes
-  useEffect(() => {
-    const root = document.documentElement;
-    root.classList.remove(
-      "density-compact",
-      "density-comfortable",
-      "density-spacious"
-    );
-    root.classList.add(`density-${density}`);
-    localStorage.setItem("density", density);
-  }, [density]);
-
-  // Apply motion preferences
-  useEffect(() => {
-    document.documentElement.setAttribute(
-      "data-reduced-motion",
-      reducedMotion ? "true" : "false"
-    );
-    localStorage.setItem("reducedMotion", reducedMotion.toString());
-  }, [reducedMotion]);
-
-  // Apply brand colors
-  useEffect(() => {
-    localStorage.setItem("brandColor_primary", brandColors.primary);
-    localStorage.setItem("brandColor_secondary", brandColors.secondary);
-    localStorage.setItem("brandColor_accent", brandColors.accent);
-    // Note: For full brand color implementation, you would also update CSS variables here
-  }, [brandColors]);
-  const [showNumberingManager, setShowNumberingManager] = useState(false);
-  const [showIntegrationManager, setShowIntegrationManager] = useState(false);
-  const [integrationSection, setIntegrationSection] =
-    useState<IntegrationSection>("calendar");
-  const [showTemplateDialog, setShowTemplateDialog] = useState(false);
-  const [showUserManagement, setShowUserManagement] = useState(false);
-  const [showBackupSecurity, setShowBackupSecurity] = useState(false);
-  const [showNotifications, setShowNotifications] = useState(false);
-  const [showEmailSettings, setShowEmailSettings] = useState(false);
-  const [showPresetsManager, setShowPresetsManager] = useState(false);
-
-  const settingsCards = [
-    {
-      id: "presets",
-      title: "Vorlagen & Presets",
-      description:
-        "Haeufig verwendete Leistungen, Fahrtkosten und Stundenloehne",
-      icon: <FileText className="h-6 w-6" />,
-      color: "blue",
-      action: () => setShowPresetsManager(true),
-      items: [
-        "Leistungsvorlagen",
-        "Fahrtkosten",
-        "Stundenloehne",
-        "Schnelleingabe",
-      ],
-    },
-    {
-      id: "numbering",
-      title: "Nummernkreise",
-      description:
-        "Verwalten Sie die automatische Nummerierung fuer alle Dokumenttypen",
-      icon: <Hash className="h-6 w-6" />,
-      color: "blue",
-      action: () => setShowNumberingManager(true),
-      items: [
-        "Rechnungsnummern (AR-YYYY-NNNNNN)",
-        "Angebotsnummern (ANG-YYYY-NNN)",
-        "Auftragsbestaetigungen (AB-YYYY-NNNNNN)",
-        "Eingangsrechnungen (ER-YYYY-NNNNNN)",
-        "Projektnummern (PRJ-YYYY-NNN)",
-        "Kundennummern (CUST-NNN)",
-      ],
-    },
-    {
-      id: "notifications",
-      title: "Benachrichtigungen",
-      description: "E-Mail und Push-Benachrichtigungen konfigurieren",
-      icon: <Bell className="h-6 w-6" />,
-      color: "yellow",
-      action: () => setShowNotifications(true),
-      items: [
-        "E-Mail Benachrichtigungen",
-        "Faelligkeitserinnerungen",
-        "Projekt-Updates",
-        "System-Nachrichten",
-      ],
-    },
-    {
-      id: "users",
-      title: "Benutzerverwaltung",
-      description: "Benutzerkonten und Berechtigungen verwalten",
-      icon: <User className="h-6 w-6" />,
-      color: "green",
-      action: () => setShowUserManagement(true),
-      items: [
-        "Benutzer hinzufuegen/entfernen",
-        "Rollen und Berechtigungen",
-        "Zugriffskontrolle",
-        "Passwort-Richtlinien",
-      ],
-    },
-    {
-      id: "email",
-      title: "E-Mail Einstellungen",
-      description: "SMTP-Server und E-Mail-Vorlagen konfigurieren",
-      icon: <Mail className="h-6 w-6" />,
-      color: "purple",
-      action: () => setShowEmailSettings(true),
-      items: [
-        "SMTP-Konfiguration",
-        "E-Mail-Vorlagen",
-        "Absenderadresse",
-        "Signatur-Einstellungen",
-      ],
-    },
-    {
-      id: "documents",
-      title: "Dokumentvorlagen",
-      description: "PDF-Vorlagen und Druckeinstellungen verwalten",
-      icon: <FileText className="h-6 w-6" />,
-      color: "indigo",
-      action: () => setShowTemplateDialog(true),
-      items: [
-        "Rechnungsvorlagen",
-        "Angebotsvorlagen",
-        "Firmenlogos",
-        "Druckeinstellungen",
-      ],
-    },
-    {
-      id: "backup",
-      title: "Backup & Sicherheit",
-      description: "Datensicherung und Sicherheitseinstellungen",
-      icon: <Shield className="h-6 w-6" />,
-      color: "red",
-      action: () => setShowBackupSecurity(true),
-      items: [
-        "Automatische Backups",
-        "Datenexport",
-        "Sicherheitsrichtlinien",
-        "Audit-Protokolle",
-      ],
-    },
-    {
-      id: "supabase",
-      title: "Supabase Integration",
-      description: "Cloud-Datenbank und Authentifizierung",
-      icon: <Database className="h-6 w-6" />,
-      color: "green",
-      action: () => console.log("Open Supabase settings"),
-      items: [
-        "Verbindungsstatus",
-        "Datensynchronisation",
-        "Cloud-Backup",
-        "Multi-Device Sync",
-      ],
-    },
-    {
-      id: "storage",
-      title: "Speicher & Cloud",
-      description: "Lokaler Speicher und Cloud-Lösungen (Google Drive, OneDrive)",
-      icon: <Database className="h-6 w-6" />,
-      color: "indigo",
-      action: () => navigate("/settings/storage"),
-      items: [
-        "Cloud-Speicher verbinden",
-        "Speichernutzung anzeigen",
-        "Backups verwalten",
-        "Offline-Daten löschen",
-      ],
-    },
-    {
-      id: "billing",
-      title: "Abrechnung & Abo",
-      description: "Zahlungsmethoden, Rechnungen und Abo-Verwaltung",
-      icon: <CreditCard className="h-6 w-6" />,
-      color: "purple",
-      action: () => navigate("/settings/billing"),
-      items: [
-        "Aktueller Plan",
-        "Zahlungsmethoden",
-        "Rechnungsverlauf",
-        "Upgrade-Optionen",
-      ],
-    },
-  ];
-
-  const getColorClasses = (color: string) => {
-    const classes = {
-      blue: "text-blue-600 bg-blue-50 dark:bg-blue-900/20",
-      yellow: "text-yellow-600 bg-yellow-50 dark:bg-yellow-900/20",
-      green: "text-green-600 bg-green-50 dark:bg-green-900/20",
-      purple: "text-purple-600 bg-purple-50 dark:bg-purple-900/20",
-      indigo: "text-indigo-600 bg-indigo-50 dark:bg-indigo-900/20",
-      red: "text-red-600 bg-red-50 dark:bg-red-900/20",
-    };
-    return classes[color as keyof typeof classes] || classes.blue;
-  };
+  const {
+    logoUploadInputRef,
+    activeTab,
+    setActiveTab,
+    isFullscreen,
+    setIsFullscreen,
+    theme,
+    setTheme,
+    density,
+    setDensity,
+    reducedMotion,
+    setReducedMotion,
+    brandColors,
+    updateBrandColor,
+    applyBrandPreset,
+    companyLogo,
+    clearCompanyLogo,
+    openLogoPicker,
+    handleLogoFileChange,
+    settingsCards,
+    showNumberingManager,
+    setShowNumberingManager,
+    showTemplateDialog,
+    setShowTemplateDialog,
+    showBackupSecurity,
+    setShowBackupSecurity,
+    showPresetsManager,
+    setShowPresetsManager,
+  } = useSettingsPageState();
 
   const pageWrapperClass = isFullscreen
     ? "fixed inset-0 z-50 bg-background overflow-auto p-6"
@@ -431,8 +74,8 @@ const Settings = () => {
     ? "space-y-6 max-h-[calc(100vh-220px)] overflow-auto pr-1"
     : "space-y-6";
   const tabsListClass = isFullscreen
-    ? "sticky top-0 z-20 grid w-full grid-cols-7 h-14 p-2 rounded-lg bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border border-border/60"
-    : "grid w-full grid-cols-7 h-14 p-2 bg-muted/50 rounded-lg";
+    ? "sticky top-0 z-20 grid w-full grid-cols-6 h-14 p-2 rounded-lg bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border border-border/60"
+    : "grid w-full grid-cols-6 h-14 p-2 bg-muted/50 rounded-lg";
 
   return (
     <LayoutWithSidebar
@@ -441,7 +84,30 @@ const Settings = () => {
         { label: "Einstellungen" },
       ]}
     >
-      <div className={contentWrapperClass}>
+      <div className={pageWrapperClass}>
+        <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="space-y-2">
+            <h1 className="text-3xl font-bold tracking-tight">Einstellungen</h1>
+            <p className="max-w-2xl text-sm text-muted-foreground sm:text-base">
+              Verwalten Sie Darstellung, Dokumente, lokale Daten und
+              Sicherheit an einer zentralen Stelle.
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setIsFullscreen((current) => !current)}
+            className="gap-2 self-start"
+          >
+            {isFullscreen ? (
+              <Minimize2 className="h-4 w-4" />
+            ) : (
+              <Maximize2 className="h-4 w-4" />
+            )}
+            {isFullscreen ? "Fenster verkleinern" : "Vollbild"}
+          </Button>
+        </div>
+        <div className={contentWrapperClass}>
         <Tabs
           value={activeTab}
           onValueChange={setActiveTab}
@@ -471,12 +137,6 @@ const Settings = () => {
               className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
             >
               Dokumente
-            </TabsTrigger>
-            <TabsTrigger
-              value="integrations"
-              className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
-            >
-              Integrationen
             </TabsTrigger>
             <TabsTrigger
               value="advanced"
@@ -617,10 +277,7 @@ const Settings = () => {
                             className="h-24 w-24 object-contain border-2 rounded-lg"
                           />
                           <button
-                            onClick={() => {
-                              setCompanyLogo(null);
-                              localStorage.removeItem("bauplan_company_logo");
-                            }}
+                            onClick={clearCompanyLogo}
                             className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
                           >
                             <XCircle className="h-4 w-4" />
@@ -637,57 +294,13 @@ const Settings = () => {
                           accept="image/*"
                           id="settings-logo-upload"
                           className="hidden"
-                          onChange={async (e) => {
-                            const file = e.target.files?.[0];
-                            if (file) {
-                              const reader = new FileReader();
-                              reader.onloadend = async () => {
-                                const logoData = reader.result as string;
-                                setCompanyLogo(logoData);
-                                localStorage.setItem(
-                                  "bauplan_company_logo",
-                                  logoData
-                                );
-
-                                // Auto-extract colors from logo
-                                try {
-                                  const extractedColors =
-                                    await extractColorsFromImage(logoData);
-                                  setBrandColors({
-                                    primary: extractedColors.primary,
-                                    secondary: extractedColors.secondary,
-                                    accent: extractedColors.accent,
-                                  });
-
-                                  toast({
-                                    title: "Farben automatisch extrahiert!",
-                                    description:
-                                      "Wir haben die Hauptfarben aus Ihrem Logo erkannt und angewendet. Sie koennen diese jederzeit manuell anpassen.",
-                                  });
-                                } catch (error) {
-                                  console.error(
-                                    "Color extraction failed:",
-                                    error
-                                  );
-                                  toast({
-                                    title: "Logo hochgeladen",
-                                    description:
-                                      "Logo wurde gespeichert. Farben koennen Sie manuell anpassen.",
-                                  });
-                                }
-                              };
-                              reader.readAsDataURL(file);
-                            }
-                          }}
+                          ref={logoUploadInputRef}
+                          onChange={handleLogoFileChange}
                         />
                         <Button
                           type="button"
                           variant="outline"
-                          onClick={() =>
-                            document
-                              .getElementById("settings-logo-upload")
-                              ?.click()
-                          }
+                          onClick={openLogoPicker}
                           className="w-full"
                         >
                           <Wand2 className="h-4 w-4 mr-2" />
@@ -715,22 +328,12 @@ const Settings = () => {
                         <input
                           type="color"
                           value={brandColors.primary}
-                          onChange={(e) =>
-                            setBrandColors({
-                              ...brandColors,
-                              primary: e.target.value,
-                            })
-                          }
+                          onChange={(e) => updateBrandColor("primary", e.target.value)}
                           className="h-10 w-16 border-2 rounded cursor-pointer"
                         />
                         <Input
                           value={brandColors.primary}
-                          onChange={(e) =>
-                            setBrandColors({
-                              ...brandColors,
-                              primary: e.target.value,
-                            })
-                          }
+                          onChange={(e) => updateBrandColor("primary", e.target.value)}
                           placeholder="#3B82F6"
                           className="flex-1"
                         />
@@ -754,20 +357,14 @@ const Settings = () => {
                           type="color"
                           value={brandColors.secondary}
                           onChange={(e) =>
-                            setBrandColors({
-                              ...brandColors,
-                              secondary: e.target.value,
-                            })
+                            updateBrandColor("secondary", e.target.value)
                           }
                           className="h-10 w-16 border-2 rounded cursor-pointer"
                         />
                         <Input
                           value={brandColors.secondary}
                           onChange={(e) =>
-                            setBrandColors({
-                              ...brandColors,
-                              secondary: e.target.value,
-                            })
+                            updateBrandColor("secondary", e.target.value)
                           }
                           placeholder="#8B5CF6"
                           className="flex-1"
@@ -789,22 +386,12 @@ const Settings = () => {
                         <input
                           type="color"
                           value={brandColors.accent}
-                          onChange={(e) =>
-                            setBrandColors({
-                              ...brandColors,
-                              accent: e.target.value,
-                            })
-                          }
+                          onChange={(e) => updateBrandColor("accent", e.target.value)}
                           className="h-10 w-16 border-2 rounded cursor-pointer"
                         />
                         <Input
                           value={brandColors.accent}
-                          onChange={(e) =>
-                            setBrandColors({
-                              ...brandColors,
-                              accent: e.target.value,
-                            })
-                          }
+                          onChange={(e) => updateBrandColor("accent", e.target.value)}
                           placeholder="#10B981"
                           className="flex-1"
                         />
@@ -852,7 +439,7 @@ const Settings = () => {
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
                       <button
                         onClick={() =>
-                          setBrandColors({
+                          applyBrandPreset({
                             primary: "#3B82F6",
                             secondary: "#8B5CF6",
                             accent: "#10B981",
@@ -878,7 +465,7 @@ const Settings = () => {
                       </button>
                       <button
                         onClick={() =>
-                          setBrandColors({
+                          applyBrandPreset({
                             primary: "#DC2626",
                             secondary: "#EA580C",
                             accent: "#F59E0B",
@@ -904,7 +491,7 @@ const Settings = () => {
                       </button>
                       <button
                         onClick={() =>
-                          setBrandColors({
+                          applyBrandPreset({
                             primary: "#059669",
                             secondary: "#0D9488",
                             accent: "#06B6D4",
@@ -930,7 +517,7 @@ const Settings = () => {
                       </button>
                       <button
                         onClick={() =>
-                          setBrandColors({
+                          applyBrandPreset({
                             primary: "#1F2937",
                             secondary: "#4B5563",
                             accent: "#F59E0B",
@@ -1092,7 +679,7 @@ const Settings = () => {
                   <CardHeader className="pb-3">
                     <div className="flex items-center justify-between">
                       <div
-                        className={`p-3 rounded-lg ${getColorClasses(
+                        className={`p-3 rounded-lg ${getSettingsColorClasses(
                           card.color
                         )}`}
                       >
@@ -1262,54 +849,6 @@ const Settings = () => {
             </div>
           </TabsContent>
 
-          <TabsContent value="integrations" className="space-y-6">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Buchhaltung & ERP</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <p className="text-sm text-muted-foreground">
-                    Verbinden Sie DATEV, Lexware oder weitere
-                    Buchhaltungssysteme.
-                  </p>
-                  <Button
-                    variant="outline"
-                    className="w-full"
-                    onClick={() => {
-                      setIntegrationSection("accounting");
-                      setShowIntegrationManager(true);
-                    }}
-                  >
-                    <Database className="h-4 w-4 mr-2" />
-                    Buchhaltungsintegration oeffnen
-                  </Button>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>Kalender Integration</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <p className="text-sm text-muted-foreground">
-                    Synchronisation mit externen Kalendern.
-                  </p>
-                  <Button
-                    variant="outline"
-                    className="w-full"
-                    onClick={() => {
-                      setIntegrationSection("calendar");
-                      setShowIntegrationManager(true);
-                    }}
-                  >
-                    <Calendar className="h-4 w-4 mr-2" />
-                    Kalender-Synchronisation oeffnen
-                  </Button>
-                </CardContent>
-              </Card>
-            </div>
-          </TabsContent>
           <TabsContent value="advanced" className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <Card>
@@ -1377,6 +916,7 @@ const Settings = () => {
             <DesktopUpdaterPanel />
           </TabsContent>
         </Tabs>
+        </div>
       </div>
 
       {/* Document Numbering Manager Dialog */}
@@ -1384,30 +924,13 @@ const Settings = () => {
         open={showNumberingManager}
         onOpenChange={setShowNumberingManager}
       />
-      <IntegrationSettingsDialog
-        open={showIntegrationManager}
-        onOpenChange={setShowIntegrationManager}
-        initialSection={integrationSection}
-      />
       <TemplateUploadDialog
         open={showTemplateDialog}
         onOpenChange={setShowTemplateDialog}
       />
-      <UserManagementDialog
-        open={showUserManagement}
-        onOpenChange={setShowUserManagement}
-      />
       <BackupSecurityDialog
         open={showBackupSecurity}
         onOpenChange={setShowBackupSecurity}
-      />
-      <NotificationSettingsDialog
-        open={showNotifications}
-        onOpenChange={setShowNotifications}
-      />
-      <EmailSettingsDialog
-        open={showEmailSettings}
-        onOpenChange={setShowEmailSettings}
       />
       <PresetsManagerDialog
         open={showPresetsManager}

@@ -106,6 +106,11 @@ export class KeyboardShortcutService {
     const shortcutKey = this.buildShortcutKey(event);
     const shortcut = this.shortcuts.get(shortcutKey);
 
+    // A mounted SidebarProvider owns the standard Ctrl/Cmd+B key and applies
+    // editor/window guards. Do not consume it before its window listener.
+    // Other catalog bindings and views without that provider stay unchanged.
+    if (shortcut?.id === 'view-toggle-sidebar' && shortcutKey === 'ctrl+b' && document.querySelector('[data-sidebar-provider]')) return;
+
     if (shortcut && shortcut.enabled) {
       if (shortcut.preventDefault !== false) {
         event.preventDefault();
@@ -176,33 +181,33 @@ export class KeyboardShortcutService {
         global: true
       },
       {
-        id: 'nav-calendar',
+        id: 'nav-quotes',
         key: 'ctrl+3',
+        description: 'Angebote öffnen',
+        category: 'navigation',
+        enabled: true,
+        global: true
+      },
+      {
+        id: 'nav-invoices',
+        key: 'ctrl+4',
+        description: 'Rechnungen öffnen',
+        category: 'navigation',
+        enabled: true,
+        global: true
+      },
+      {
+        id: 'nav-calendar',
+        key: 'ctrl+5',
         description: 'Kalender öffnen',
         category: 'navigation',
         enabled: true,
         global: true
       },
       {
-        id: 'nav-chat',
-        key: 'ctrl+4',
-        description: 'Chat öffnen',
-        category: 'navigation',
-        enabled: true,
-        global: true
-      },
-      {
         id: 'nav-documents',
-        key: 'ctrl+5',
-        description: 'Dokumente öffnen',
-        category: 'navigation',
-        enabled: true,
-        global: true
-      },
-      {
-        id: 'nav-analytics',
         key: 'ctrl+6',
-        description: 'Analytics öffnen',
+        description: 'Dokumente öffnen',
         category: 'navigation',
         enabled: true,
         global: true
@@ -297,16 +302,8 @@ export class KeyboardShortcutService {
 
       // System
       {
-        id: 'system-help',
-        key: 'f1',
-        description: 'Hilfe anzeigen',
-        category: 'system',
-        enabled: true,
-        global: true
-      },
-      {
         id: 'system-shortcuts',
-        key: 'ctrl+shift+?',
+        key: 'f1',
         description: 'Tastaturkürzel anzeigen',
         category: 'system',
         enabled: true,
@@ -314,7 +311,7 @@ export class KeyboardShortcutService {
       },
       {
         id: 'system-settings',
-        key: 'ctrl+comma',
+        key: 'ctrl+,',
         description: 'Einstellungen öffnen',
         category: 'system',
         enabled: true,
@@ -373,13 +370,13 @@ export class KeyboardShortcutService {
     try {
       this.updateShortcut('ctrl+1', { description: 'Dashboard öffnen' });
       this.updateShortcut('ctrl+2', { description: 'Projekte öffnen' });
-      this.updateShortcut('ctrl+3', { description: 'Kalender öffnen' });
-      this.updateShortcut('ctrl+4', { description: 'Chat öffnen' });
-      this.updateShortcut('ctrl+5', { description: 'Dokumente öffnen' });
-      this.updateShortcut('ctrl+6', { description: 'Analytics öffnen' });
+      this.updateShortcut('ctrl+3', { description: 'Angebote öffnen' });
+      this.updateShortcut('ctrl+4', { description: 'Rechnungen öffnen' });
+      this.updateShortcut('ctrl+5', { description: 'Kalender öffnen' });
+      this.updateShortcut('ctrl+6', { description: 'Dokumente öffnen' });
 
-      this.updateShortcut('ctrl+shift+?', { description: 'Tastaturkürzel anzeigen' });
-      this.updateShortcut('ctrl+comma', { description: 'Einstellungen öffnen' });
+      this.updateShortcut('f1', { description: 'Tastaturkürzel anzeigen' });
+      this.updateShortcut('ctrl+,', { description: 'Einstellungen öffnen' });
 
       this.updateShortcut('ctrl+z', { description: 'Rückgängig' });
       this.updateShortcut('ctrl+a', { description: 'Alles auswählen' });
@@ -391,10 +388,10 @@ export class KeyboardShortcutService {
     const actions: Record<string, () => void> = {
       'nav-dashboard': () => this.navigate('/dashboard'),
       'nav-projects': () => this.navigate('/projects'),
+      'nav-quotes': () => this.navigate('/quotes'),
+      'nav-invoices': () => this.navigate('/invoices'),
       'nav-calendar': () => this.navigate('/calendar'),
-      'nav-chat': () => this.navigate('/chat'),
       'nav-documents': () => this.navigate('/documents'),
-      'nav-analytics': () => this.navigate('/analytics'),
       
       'search-global': () => this.triggerGlobalSearch(),
       'search-projects': () => this.triggerProjectSearch(),
@@ -409,7 +406,6 @@ export class KeyboardShortcutService {
       'view-toggle-theme': () => this.toggleTheme(),
       'view-fullscreen': () => this.toggleFullscreen(),
       
-      'system-help': () => this.showHelp(),
       'system-shortcuts': () => this.showShortcuts(),
       'system-settings': () => this.showSettings(),
       
@@ -479,10 +475,6 @@ export class KeyboardShortcutService {
   }
 
   // System actions
-  private showHelp(): void {
-    this.triggerEvent('show-help');
-  }
-
   private showShortcuts(): void {
     this.triggerEvent('show-shortcuts');
   }

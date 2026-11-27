@@ -1,7 +1,8 @@
 import React from 'react';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { DialogFrame } from '@/components/ui/dialog-frame';
 import { Upload } from 'lucide-react';
 
 interface ThemeImportDialogProps {
@@ -31,13 +32,21 @@ export function ThemeImportDialog({
 }: ThemeImportDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Konfiguration importieren</DialogTitle>
-          <DialogDescription>
-            Fuegen Sie die exportierte JSON-Konfiguration ein oder laden Sie eine Datei hoch.
-          </DialogDescription>
-        </DialogHeader>
+      <DialogFrame
+        title="Konfiguration importieren"
+        description="Fuegen Sie die exportierte JSON-Konfiguration ein oder laden Sie eine Datei hoch."
+        width="max-w-xl"
+        minWidth={520}
+        onClose={onCancel}
+        footer={
+          <>
+            <Button variant="outline" onClick={onCancel}>
+              Abbrechen
+            </Button>
+            <Button onClick={onManualImportConfirm}>Importieren</Button>
+          </>
+        }
+      >
         <div className="space-y-3">
           <Textarea
             value={manualImportText}
@@ -60,14 +69,7 @@ export function ThemeImportDialog({
             />
           </div>
         </div>
-        <div className="flex justify-end gap-2 pt-4">
-          <Button variant="outline" onClick={onCancel}>
-            Abbrechen
-          </Button>
-          <Button onClick={onManualImportConfirm}>Importieren</Button>
-        </div>
-      </DialogContent>
+      </DialogFrame>
     </Dialog>
   );
 }
-

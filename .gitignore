@@ -8,10 +8,26 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
+tmp/
 dist
 dist-ssr
+coverage
+playwright-report
+playwright-beta-report
+.playwright-mcp/
+test-results
+test-results-beta
+/output/pdf/*.pdf
 release/
 *.local
+.claude/
+audit*.json
+audit-report.txt
+temp_*.txt
+*_results.txt
+*_verification.txt
+desktop-beta-*.png
+.cache/einvoice-validator/
 
 # Editor directories and files
 .vscode/*
@@ -25,3 +41,11 @@ release/
 *.njsproj
 *.sln
 *.sw?
+company-archive-*.png
+output/
+playwright-session-cache-report/
+test-results-company-branding/
+test-results-company-profile/
+test-results-company-profile-visual/
+test-results-session-cache/
+test-results-stationery/

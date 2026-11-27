@@ -1,7 +1,7 @@
 {
-  "name": "Bauplan Buddy - Construction Management",
+  "name": "Bauplan Buddy - Baustellenmanagement",
   "short_name": "Bauplan Buddy",
-  "description": "Professional construction project management and planning tool for contractors and builders",
+  "description": "Lokale Projektverwaltung fuer Bau, Handwerk und Baustellenalltag",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
@@ -33,9 +33,9 @@
     }
   ],
   "features": [
-    "Cross Platform",
-    "fast",
-    "simple"
+    "plattformuebergreifend",
+    "schnell",
+    "einfach"
   ],
   "edge_side_panel": {
     "preferred_width": 480

@@ -2,6 +2,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { spawnSync } = require("child_process");
 
 function parseArgs(argv) {
   const out = {};
@@ -37,8 +38,70 @@ function requireEnv(names) {
   }
 }
 
-function findMissingEnv(names) {
-  return names.filter((name) => !process.env[name] || !String(process.env[name]).trim());
+function runSelfTest() {
+  const packageJson = JSON.parse(
+    fs.readFileSync(path.resolve(process.cwd(), "package.json"), "utf8"),
+  );
+  const version = String(packageJson.version || "").trim();
+  const sanitizedEnv = {
+    ...process.env,
+    GH_TOKEN: "",
+    CSC_LINK: "",
+    CSC_KEY_PASSWORD: "",
+    WINDOWS_SIGNING_CERT_SHA256: "",
+  };
+  const cases = [
+    {
+      name: "dry run without tag",
+      args: ["--platform=win", "--publish=false"],
+      expectedCode: 0,
+      expectedText: "Publish disabled",
+    },
+    {
+      name: "publish without tag",
+      args: ["--platform=win", "--publish=true"],
+      expectedCode: 1,
+      expectedText: "Publishing requires an explicit version tag",
+    },
+    {
+      name: "publish tag without v prefix",
+      args: ["--platform=win", "--publish=true", `--tag=${version}`],
+      expectedCode: 1,
+      expectedText: 'Publish tag must start with "v"',
+    },
+    {
+      name: "tag and package version mismatch",
+      args: ["--platform=win", "--publish=false", "--tag=v999.0.0"],
+      expectedCode: 1,
+      expectedText: "Tag/version mismatch",
+    },
+    {
+      name: "publish without signing secrets",
+      args: ["--platform=win", "--publish=true", `--tag=v${version}`],
+      expectedCode: 1,
+      expectedText: "Missing required environment variables",
+    },
+  ];
+
+  for (const testCase of cases) {
+    const result = spawnSync(process.execPath, [__filename, ...testCase.args], {
+      cwd: process.cwd(),
+      env: sanitizedEnv,
+      encoding: "utf8",
+      windowsHide: true,
+    });
+    const output = `${result.stdout || ""}${result.stderr || ""}`;
+    if (
+      result.status !== testCase.expectedCode ||
+      !output.includes(testCase.expectedText)
+    ) {
+      fail(
+        `Self-test failed (${testCase.name}): exit=${result.status}, output=${output.trim()}`,
+      );
+    }
+  }
+
+  info(`Self-test OK: ${cases.length} publish and tag boundaries.`);
 }
 
 function main() {
@@ -48,7 +111,7 @@ function main() {
   const eventName = String(process.env.GITHUB_EVENT_NAME || "").toLowerCase();
   const envTag =
     process.env.GITHUB_REF_TYPE === "tag" ? process.env.GITHUB_REF_NAME || "" : "";
-  const tag = args.tag || envTag;
+  const tag = String(args.tag || envTag).trim();
 
   if (!["win", "mac"].includes(platform)) {
     fail('Provide --platform=win or --platform=mac');
@@ -79,27 +142,48 @@ function main() {
   }
 
   if (publish) {
+    if (!tag) {
+      fail("Publishing requires an explicit version tag matching package.json.");
+    }
+    if (!tag.startsWith("v")) {
+      fail(`Publish tag must start with "v": "${tag}"`);
+    }
     requireEnv(["GH_TOKEN"]);
 
-    const signingEnv = ["CSC_LINK", "CSC_KEY_PASSWORD"];
-    if (platform === "mac") {
-      signingEnv.push("APPLE_ID", "APPLE_APP_SPECIFIC_PASSWORD", "APPLE_TEAM_ID");
-    }
-    const missingSigningEnv = findMissingEnv(signingEnv);
-    if (missingSigningEnv.length > 0) {
-      if (eventName === "workflow_dispatch" || isPrerelease) {
-        warn(
-          `Missing signing/notarization env for beta publish; continuing with unsigned artifacts: ${missingSigningEnv.join(", ")}`
-        );
-      } else {
-        fail(`Missing required environment variables: ${missingSigningEnv.join(", ")}`);
+    if (platform === "win") {
+      requireEnv([
+        "CSC_LINK",
+        "CSC_KEY_PASSWORD",
+        "WINDOWS_SIGNING_CERT_SHA256",
+      ]);
+      const certificateSha256 = String(
+        process.env.WINDOWS_SIGNING_CERT_SHA256,
+      )
+        .replace(/\s+/g, "")
+        .toUpperCase();
+      if (!/^[A-F0-9]{64}$/.test(certificateSha256)) {
+        fail("WINDOWS_SIGNING_CERT_SHA256 must contain exactly 64 hexadecimal characters.");
       }
+    } else {
+      requireEnv([
+        "CSC_LINK",
+        "CSC_KEY_PASSWORD",
+        "APPLE_ID",
+        "APPLE_APP_SPECIFIC_PASSWORD",
+        "APPLE_TEAM_ID",
+      ]);
     }
   } else {
     info("Publish disabled; signing/notarization secrets are optional for this run.");
   }
 
-  info(`OK: platform=${platform}, publish=${publish}, version=${version}`);
+  info(
+    `OK: platform=${platform}, publish=${publish}, prerelease=${isPrerelease}, event=${eventName || "local"}, version=${version}`,
+  );
 }
 
-main();
+if (process.argv.includes("--self-test")) {
+  runSelfTest();
+} else {
+  main();
+}

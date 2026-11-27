@@ -1,10 +1,8 @@
 import React, { useState } from "react";
 import {
   Dialog,
-  DraggableDialogContent as DialogContent,
-  DialogHeader,
-  DialogTitle,
 } from "@/components/ui/DraggableDialog";
+import { DialogFrame } from "@/components/ui/dialog-frame";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -50,16 +48,31 @@ export function ExportManager({ open, onOpenChange }: ExportManagerProps) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Daten exportieren</DialogTitle>
-        </DialogHeader>
-
+      <DialogFrame
+        title="Daten exportieren"
+        width="max-w-xl"
+        minWidth={520}
+        onClose={() => onOpenChange(false)}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              Abbrechen
+            </Button>
+            <Button onClick={handleExport}>
+              <Download className="h-4 w-4 mr-2" />
+              Exportieren
+            </Button>
+          </>
+        }
+      >
         <div className="space-y-6">
           {/* Format Selection */}
           <div className="space-y-3">
             <Label>Export-Format</Label>
-            <RadioGroup value={format} onValueChange={(v: any) => setFormat(v)}>
+            <RadioGroup
+              value={format}
+              onValueChange={(v: "excel" | "csv" | "pdf") => setFormat(v)}
+            >
               <div className="flex items-center space-x-2">
                 <RadioGroupItem value="excel" id="excel" />
                 <Label
@@ -162,18 +175,8 @@ export function ExportManager({ open, onOpenChange }: ExportManagerProps) {
             </div>
           </div>
 
-          {/* Actions */}
-          <div className="flex justify-end gap-3">
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
-              Abbrechen
-            </Button>
-            <Button onClick={handleExport}>
-              <Download className="h-4 w-4 mr-2" />
-              Exportieren
-            </Button>
-          </div>
         </div>
-      </DialogContent>
+      </DialogFrame>
     </Dialog>
   );
 }

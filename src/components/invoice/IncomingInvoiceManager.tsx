@@ -87,10 +87,8 @@ export const IncomingInvoiceManager: React.FC = () => {
   );
 
   useEffect(() => {
-    const unsubscribe = featureFlags.subscribe((key, value) => {
-      if (key === 'ENABLE_API_INVOICES') {
-        setIsCloudInvoiceMode(value);
-      }
+    const unsubscribe = featureFlags.subscribe(() => {
+      setIsCloudInvoiceMode(featureFlags.isEnabled('ENABLE_API_INVOICES'));
     });
     return unsubscribe;
   }, [toast]);

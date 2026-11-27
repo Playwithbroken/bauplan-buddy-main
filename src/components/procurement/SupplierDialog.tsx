@@ -1,6 +1,6 @@
 import React, { useEffect } from "react";
 import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { zodResolver } from "@/lib/zodResolver";
 import { z } from "zod";
 import { MultiWindowDialog } from "@/components/ui/dialog";
 import { DialogFrame } from "@/components/ui/dialog-frame";

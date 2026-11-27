@@ -1,5 +1,5 @@
-﻿﻿import AdvancedFilterDialog from "@/components/AdvancedFilterDialog";
-import React, { useState } from "react";
+import AdvancedFilterDialog from "@/components/AdvancedFilterDialog";
+import React from "react";
 import { Button } from "@/components/ui/button";
 import { CustomersPageSkeleton } from "@/components/skeletons/CustomersSkeletons";
 import { usePageLoading } from "@/hooks/usePageLoading";
@@ -29,16 +29,19 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   MultiWindowDialog,
   Dialog,
-  DialogContent,
   DialogDescription,
-  DialogHeader,
-  DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { DialogFrame } from "@/components/ui/dialog-frame";
 import { Progress } from "@/components/ui/progress";
 import { Link } from "react-router-dom";
 import { LayoutWithSidebar } from "@/components/LayoutWithSidebar";
+import {
+  getCustomerStatusColor,
+  getCustomerStatusText,
+  getCustomerTypeText,
+} from "@/components/customer/customerPageData";
+import { useCustomersPageState } from "@/components/customer/useCustomersPageState";
 import {
   Users,
   Plus,
@@ -77,340 +80,30 @@ import {
   Handshake,
   Briefcase,
 } from "lucide-react";
+import {
+  PageFilterBar,
+  PageHeaderCard,
+  PageKpiGrid,
+} from "@/components/ui/page-patterns";
 
 const Customers = () => {
   const { loading } = usePageLoading({ delay: 600 });
-  const [activeTab, setActiveTab] = useState("overview");
-  const [searchTerm, setSearchTerm] = useState("");
-  const [showFilterDialog, setShowFilterDialog] = useState(false);
+  const {
+    activeTab,
+    setActiveTab,
+    searchTerm,
+    setSearchTerm,
+    showFilterDialog,
+    setShowFilterDialog,
+    customers,
+    filteredCustomers,
+    totalCustomers,
+    activeCustomers,
+    totalRevenue,
+    avgRevenue,
+  } = useCustomersPageState();
 
   if (loading) return <CustomersPageSkeleton />;
-
-  // Mock-Daten für Kunden
-  const customers = [
-    {
-      id: "CUST-001",
-      name: "Familie Müller",
-      type: "private",
-      status: "active",
-      totalProjects: 3,
-      totalRevenue: 1250000,
-      lastContact: "2024-02-15",
-      contact: "Hans Müller",
-      phone: "+49 89 123456",
-      email: "hans.mueller@email.com",
-      address: "Musterstraße 12, 80331 München",
-      notes: "Sehr zufriedener Kunde, plant weitere Projekte",
-      projects: [
-        {
-          id: "PRJ-2024-001",
-          name: "Wohnhaus München",
-          status: "active",
-          revenue: 450000,
-        },
-        {
-          id: "PRJ-2023-002",
-          name: "Gartenhaus",
-          status: "completed",
-          revenue: 75000,
-        },
-        {
-          id: "PRJ-2022-001",
-          name: "Carport",
-          status: "completed",
-          revenue: 25000,
-        },
-      ],
-      quotes: [
-        {
-          id: "ANG-2024-001",
-          amount: 450000,
-          status: "sent",
-          date: "2024-02-10",
-        },
-        {
-          id: "ANG-2023-003",
-          amount: 75000,
-          status: "accepted",
-          date: "2023-05-15",
-        },
-      ],
-      invoices: [
-        {
-          id: "AR-2024-001",
-          amount: 125000,
-          status: "sent",
-          dueDate: "2024-03-01",
-        },
-        {
-          id: "AR-2023-002",
-          amount: 75000,
-          status: "paid",
-          paidDate: "2023-06-15",
-        },
-      ],
-      communication: [
-        {
-          date: "2024-02-15",
-          type: "call",
-          subject: "Projektbesprechung",
-          notes: "Kunde sehr zufrieden mit Fortschritt",
-        },
-        {
-          date: "2024-02-10",
-          type: "email",
-          subject: "Angebot versendet",
-          notes: "Angebot für Dachausbau gesendet",
-        },
-        {
-          date: "2024-01-20",
-          type: "meeting",
-          subject: "Baustellenbesichtigung",
-          notes: "Gemeinsame Begehung der Baustelle",
-        },
-      ],
-    },
-    {
-      id: "CUST-002",
-      name: "TechCorp GmbH",
-      type: "business",
-      status: "active",
-      totalProjects: 2,
-      totalRevenue: 1800000,
-      lastContact: "2024-02-10",
-      contact: "Dr. Schmidt",
-      phone: "+49 30 987654",
-      email: "schmidt@techcorp.de",
-      address: "Alexanderplatz 5, 10178 Berlin",
-      notes: "Wichtiger Geschäftskunde, regelmäßige Projekte",
-      projects: [
-        {
-          id: "PRJ-2024-002",
-          name: "Bürogebäude Berlin",
-          status: "active",
-          revenue: 1200000,
-        },
-        {
-          id: "PRJ-2023-003",
-          name: "Serverraum",
-          status: "completed",
-          revenue: 600000,
-        },
-      ],
-      quotes: [
-        {
-          id: "ANG-2024-002",
-          amount: 1200000,
-          status: "accepted",
-          date: "2024-01-25",
-        },
-        {
-          id: "ANG-2023-004",
-          amount: 600000,
-          status: "accepted",
-          date: "2023-08-10",
-        },
-      ],
-      invoices: [
-        {
-          id: "AR-2024-002",
-          amount: 300000,
-          status: "paid",
-          paidDate: "2024-02-10",
-        },
-        {
-          id: "AR-2023-003",
-          amount: 600000,
-          status: "paid",
-          paidDate: "2023-09-15",
-        },
-      ],
-      communication: [
-        {
-          date: "2024-02-10",
-          type: "email",
-          subject: "Zahlungseingang",
-          notes: "Rechnung AR-2024-002 bezahlt",
-        },
-        {
-          date: "2024-01-25",
-          type: "meeting",
-          subject: "Projektstart",
-          notes: "Kick-off Meeting für Bürogebäude",
-        },
-        {
-          date: "2024-01-15",
-          type: "call",
-          subject: "Vertragsverhandlung",
-          notes: "Details zum neuen Projekt besprochen",
-        },
-      ],
-    },
-    {
-      id: "CUST-003",
-      name: "Hausverwaltung Nord",
-      type: "business",
-      status: "active",
-      totalProjects: 1,
-      totalRevenue: 180000,
-      lastContact: "2024-01-31",
-      contact: "Frau Weber",
-      phone: "+49 40 555123",
-      email: "weber@hausverwaltung-nord.de",
-      address: "Hafenstraße 88, 20359 Hamburg",
-      notes:
-        "Hausverwaltung mit mehreren Objekten, potenziell weitere Aufträge",
-      projects: [
-        {
-          id: "PRJ-2024-003",
-          name: "Dachsanierung Hamburg",
-          status: "completed",
-          revenue: 180000,
-        },
-      ],
-      quotes: [
-        {
-          id: "ANG-2024-003",
-          amount: 75000,
-          status: "pending",
-          date: "2024-02-12",
-        },
-        {
-          id: "ANG-2023-005",
-          amount: 180000,
-          status: "accepted",
-          date: "2023-10-20",
-        },
-      ],
-      invoices: [
-        {
-          id: "AR-2024-003",
-          amount: 75000,
-          status: "overdue",
-          dueDate: "2024-02-20",
-        },
-        {
-          id: "AR-2023-004",
-          amount: 180000,
-          status: "paid",
-          paidDate: "2023-12-15",
-        },
-      ],
-      communication: [
-        {
-          date: "2024-01-31",
-          type: "call",
-          subject: "Mahnung",
-          notes: "Erinnerung an überfällige Rechnung",
-        },
-        {
-          date: "2024-01-15",
-          type: "meeting",
-          subject: "Projektabnahme",
-          notes: "Dachsanierung erfolgreich abgenommen",
-        },
-        {
-          date: "2023-12-15",
-          type: "email",
-          subject: "Zahlungseingang",
-          notes: "Abschlussrechnung bezahlt",
-        },
-      ],
-    },
-    {
-      id: "CUST-004",
-      name: "Familie Schmidt",
-      type: "private",
-      status: "prospect",
-      totalProjects: 0,
-      totalRevenue: 0,
-      lastContact: "2024-02-20",
-      contact: "Familie Schmidt",
-      phone: "+49 351 123789",
-      email: "schmidt@email.com",
-      address: "Elbstraße 45, 01067 Dresden",
-      notes: "Interessent für Einfamilienhaus, noch in Planungsphase",
-      projects: [],
-      quotes: [
-        {
-          id: "ANG-2024-004",
-          amount: 320000,
-          status: "sent",
-          date: "2024-02-15",
-        },
-      ],
-      invoices: [],
-      communication: [
-        {
-          date: "2024-02-20",
-          type: "meeting",
-          subject: "Angebotsbesprechung",
-          notes: "Kunde interessiert, möchte Zeit zum Nachdenken",
-        },
-        {
-          date: "2024-02-15",
-          type: "email",
-          subject: "Angebot versendet",
-          notes: "Detailliertes Angebot für Einfamilienhaus gesendet",
-        },
-        {
-          date: "2024-02-01",
-          type: "call",
-          subject: "Erstkontakt",
-          notes: "Kunde sucht Bauunternehmen für Eigenheim",
-        },
-      ],
-    },
-  ];
-
-  const filteredCustomers = customers.filter(
-    (customer) =>
-      customer.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      customer.contact.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      customer.id.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "active":
-        return "default";
-      case "prospect":
-        return "outline";
-      case "inactive":
-        return "secondary";
-      default:
-        return "outline";
-    }
-  };
-
-  const getStatusText = (status: string) => {
-    switch (status) {
-      case "active":
-        return "Aktiv";
-      case "prospect":
-        return "Interessent";
-      case "inactive":
-        return "Inaktiv";
-      default:
-        return "Unbekannt";
-    }
-  };
-
-  const getTypeText = (type: string) => {
-    switch (type) {
-      case "private":
-        return "Privat";
-      case "business":
-        return "Geschäft";
-      default:
-        return "Unbekannt";
-    }
-  };
-
-  const totalCustomers = customers.length;
-  const activeCustomers = customers.filter((c) => c.status === "active").length;
-  const totalRevenue = customers.reduce((sum, c) => sum + c.totalRevenue, 0);
-  const avgRevenue = Math.round(totalRevenue / totalCustomers);
 
   return (
     <LayoutWithSidebar
@@ -419,16 +112,22 @@ const Customers = () => {
         { label: "Kunden" },
       ]}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Page Header */}
-        <div className="mb-8">
-          <p className="text-sm text-muted-foreground">
-            Kundenstammdaten & Projektverknüpfungen (Phase 5)
-          </p>
-        </div>
+      <div className="mx-auto min-h-screen w-full max-w-7xl flex-1 space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+        <PageHeaderCard
+          className="mb-6"
+          eyebrow="CRM"
+          title="Kunden"
+          description="Kundenstammdaten, Projektbeziehungen und Umsatzpotenziale in einer zentralen Uebersicht."
+          actions={
+            <Button className="w-full sm:w-auto">
+              <Plus className="mr-2 h-4 w-4" />
+              Neuer Kunde
+            </Button>
+          }
+        />
 
         {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+        <PageKpiGrid className="mb-8">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">
@@ -504,7 +203,7 @@ const Customers = () => {
               </p>
             </CardContent>
           </Card>
-        </div>
+        </PageKpiGrid>
 
         {/* Main Content */}
         <Tabs
@@ -512,40 +211,40 @@ const Customers = () => {
           onValueChange={setActiveTab}
           className="space-y-6"
         >
-          <TabsList className="grid w-full grid-cols-6 h-14 p-2 bg-muted/50 rounded-lg">
+          <TabsList className="grid h-auto w-full grid-cols-2 gap-2 rounded-lg bg-muted/50 p-2 md:grid-cols-3 xl:grid-cols-6">
             <TabsTrigger
               value="overview"
-              className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+              className="rounded-md px-4 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
               Übersicht
             </TabsTrigger>
             <TabsTrigger
               value="customers"
-              className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+              className="rounded-md px-4 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
               Kunden
             </TabsTrigger>
             <TabsTrigger
               value="timeline"
-              className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+              className="rounded-md px-4 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
               Timeline
             </TabsTrigger>
             <TabsTrigger
               value="analytics"
-              className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+              className="rounded-md px-4 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
               Analytics
             </TabsTrigger>
             <TabsTrigger
               value="communication"
-              className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+              className="rounded-md px-4 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
               Kommunikation
             </TabsTrigger>
             <TabsTrigger
               value="create"
-              className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+              className="rounded-md px-4 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
               Neuer Kunde
             </TabsTrigger>
@@ -560,9 +259,9 @@ const Customers = () => {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="flex items-center space-x-4 mb-6">
+                <PageFilterBar className="mb-6">
                   <div className="relative flex-1">
-                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
+                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 transform text-gray-400" />
                     <Input
                       placeholder="Kunden durchsuchen..."
                       value={searchTerm}
@@ -573,11 +272,12 @@ const Customers = () => {
                   <Button
                     variant="outline"
                     onClick={() => setShowFilterDialog(true)}
+                    className="md:self-stretch"
                   >
                     <Filter className="h-4 w-4 mr-2" />
                     Filter
                   </Button>
-                </div>
+                </PageFilterBar>
 
                 {/* Top Customers */}
                 <div className="mb-8">
@@ -616,9 +316,9 @@ const Customers = () => {
                                   </div>
                                 </div>
                                 <Badge
-                                  variant={getStatusColor(customer.status)}
+                                  variant={getCustomerStatusColor(customer.status)}
                                 >
-                                  {getStatusText(customer.status)}
+                                  {getCustomerStatusText(customer.status)}
                                 </Badge>
                               </div>
                               <div className="grid grid-cols-2 gap-4 text-sm">
@@ -684,8 +384,8 @@ const Customers = () => {
                             <p className="font-bold">
                               €{customer.totalRevenue.toLocaleString()}
                             </p>
-                            <Badge variant={getStatusColor(customer.status)}>
-                              {getStatusText(customer.status)}
+                            <Badge variant={getCustomerStatusColor(customer.status)}>
+                              {getCustomerStatusText(customer.status)}
                             </Badge>
                           </div>
                         </div>
@@ -729,12 +429,12 @@ const Customers = () => {
                                   {customer.name}
                                 </h3>
                                 <Badge
-                                  variant={getStatusColor(customer.status)}
+                                  variant={getCustomerStatusColor(customer.status)}
                                 >
-                                  {getStatusText(customer.status)}
+                                  {getCustomerStatusText(customer.status)}
                                 </Badge>
                                 <Badge variant="outline">
-                                  {getTypeText(customer.type)}
+                                  {getCustomerTypeText(customer.type)}
                                 </Badge>
                               </div>
                               <p className="text-sm text-muted-foreground mb-2">
@@ -929,8 +629,8 @@ const Customers = () => {
                             </p>
                           </div>
                         </div>
-                        <Badge variant={getStatusColor(customer.status)}>
-                          {getStatusText(customer.status)}
+                        <Badge variant={getCustomerStatusColor(customer.status)}>
+                          {getCustomerStatusText(customer.status)}
                         </Badge>
                       </div>
 
@@ -993,100 +693,175 @@ const Customers = () => {
           </TabsContent>
 
           <TabsContent value="analytics" className="space-y-6">
+            {/* KPI Row */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {[
+                {
+                  label: "Ø Umsatz / Kunde",
+                  value: activeCustomers > 0 ? `€${Math.round(totalRevenue / activeCustomers).toLocaleString()}` : "—",
+                  sub: "Aktive Kunden",
+                  gradient: "from-blue-500 to-blue-700",
+                  bg: "bg-blue-50 dark:bg-blue-950",
+                  icon: <Euro className="h-5 w-5 text-white" />,
+                },
+                {
+                  label: "Ø Projekte / Kunde",
+                  value: `${Math.round((customers.reduce((s, c) => s + c.projects.length, 0) / customers.length) * 10) / 10}`,
+                  sub: "Projektrate",
+                  gradient: "from-emerald-500 to-emerald-700",
+                  bg: "bg-emerald-50 dark:bg-emerald-950",
+                  icon: <Building className="h-5 w-5 text-white" />,
+                },
+                {
+                  label: "Conversion Rate",
+                  value: `${Math.round((customers.filter(c => c.quotes.some(q => q.status === "accepted")).length / customers.length) * 100)}%`,
+                  sub: "Angebote akzeptiert",
+                  gradient: "from-purple-500 to-purple-700",
+                  bg: "bg-purple-50 dark:bg-purple-950",
+                  icon: <TrendingUp className="h-5 w-5 text-white" />,
+                },
+                {
+                  label: "Kontakte / Kunde",
+                  value: `${Math.round(customers.reduce((s, c) => s + c.communication.length, 0) / customers.length)}`,
+                  sub: "Ø Kommunikationen",
+                  gradient: "from-orange-500 to-orange-700",
+                  bg: "bg-orange-50 dark:bg-orange-950",
+                  icon: <MessageSquare className="h-5 w-5 text-white" />,
+                },
+              ].map((kpi) => (
+                <div key={kpi.label} className={`relative overflow-hidden rounded-2xl border shadow-sm hover:shadow-md transition-shadow ${kpi.bg} p-5`}>
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="text-sm font-medium text-muted-foreground">{kpi.label}</span>
+                    <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${kpi.gradient} flex items-center justify-center shadow-md`}>
+                      {kpi.icon}
+                    </div>
+                  </div>
+                  <div className="text-3xl font-bold text-foreground mb-1">{kpi.value}</div>
+                  <p className="text-xs text-muted-foreground">{kpi.sub}</p>
+                </div>
+              ))}
+            </div>
+
+            {/* Charts Row */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* CRM Pipeline */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Target className="h-4 w-4 text-purple-500" />
+                    CRM Pipeline
+                  </CardTitle>
+                  <CardDescription>Kunden nach Status-Stufe</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-4">
+                    {[
+                      { label: "Interessent", status: "prospect", color: "bg-amber-400", textColor: "text-amber-700 dark:text-amber-400" },
+                      { label: "Aktiv", status: "active", color: "bg-emerald-500", textColor: "text-emerald-700 dark:text-emerald-400" },
+                      { label: "Inaktiv", status: "inactive", color: "bg-gray-400", textColor: "text-gray-600 dark:text-gray-400" },
+                    ].map((stage) => {
+                      const count = customers.filter(c => c.status === stage.status).length;
+                      const revenue = customers.filter(c => c.status === stage.status).reduce((s, c) => s + c.totalRevenue, 0);
+                      const pct = customers.length > 0 ? Math.round((count / customers.length) * 100) : 0;
+                      return (
+                        <div key={stage.status} className="flex items-center gap-4">
+                          <div className="w-24 text-sm font-medium">{stage.label}</div>
+                          <div className="flex-1">
+                            <div className="flex justify-between text-xs text-muted-foreground mb-1">
+                              <span>{count} Kunden ({pct}%)</span>
+                              <span>€{revenue.toLocaleString()}</span>
+                            </div>
+                            <div className="bg-muted rounded-full h-3 overflow-hidden">
+                              <div className={`h-full rounded-full ${stage.color} transition-all`} style={{ width: `${pct}%` }} />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Customer Type Distribution */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <PieChart className="h-4 w-4 text-blue-500" />
+                    Kundensegmente
+                  </CardTitle>
+                  <CardDescription>Privat- vs. Geschäftskunden</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-4">
+                    {[
+                      { label: "Geschäftskunden", type: "business", color: "bg-blue-500" },
+                      { label: "Privatkunden", type: "private", color: "bg-emerald-500" },
+                    ].map((seg) => {
+                      const count = customers.filter(c => c.type === seg.type).length;
+                      const revenue = customers.filter(c => c.type === seg.type).reduce((s, c) => s + c.totalRevenue, 0);
+                      const pct = customers.length > 0 ? Math.round((count / customers.length) * 100) : 0;
+                      return (
+                        <div key={seg.type} className="space-y-1">
+                          <div className="flex justify-between text-sm">
+                            <span className="font-medium">{seg.label}</span>
+                            <span className="text-muted-foreground">{count} Kunden · €{revenue.toLocaleString()}</span>
+                          </div>
+                          <div className="bg-muted rounded-full h-3 overflow-hidden">
+                            <div className={`h-full rounded-full ${seg.color} transition-all`} style={{ width: `${pct}%` }} />
+                          </div>
+                          <div className="text-xs text-muted-foreground text-right">{pct}% des Kundenstamms</div>
+                        </div>
+                      );
+                    })}
+                    <div className="pt-2 border-t">
+                      <div className="grid grid-cols-3 gap-2 text-center text-xs text-muted-foreground">
+                        <div><div className="text-lg font-bold text-foreground">{customers.length}</div>Gesamt</div>
+                        <div><div className="text-lg font-bold text-foreground">{activeCustomers}</div>Aktiv</div>
+                        <div><div className="text-lg font-bold text-foreground">€{(totalRevenue / 1000000).toFixed(1)}M</div>Umsatz</div>
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Top Customers Revenue Ranking */}
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center space-x-2">
-                  <BarChart3 className="h-5 w-5 text-purple-600" />
-                  <span>Customer Analytics</span>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Award className="h-4 w-4 text-yellow-500" />
+                  Top Kunden nach Umsatz
                 </CardTitle>
-                <CardDescription>
-                  Detaillierte Analyse der Kundenperformance und -verteilung
-                </CardDescription>
+                <CardDescription>Umsatzranking und Projektübersicht</CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
-                  <div className="text-center">
-                    <div className="text-2xl font-bold text-blue-600">
-                      €
-                      {Math.round(
-                        totalRevenue / activeCustomers
-                      ).toLocaleString()}
-                    </div>
-                    <p className="text-sm text-muted-foreground">
-                      Durchschn. Umsatz/Kunde
-                    </p>
-                  </div>
-                  <div className="text-center">
-                    <div className="text-2xl font-bold text-green-600">
-                      {Math.round(
-                        (customers.reduce(
-                          (sum, c) => sum + c.projects.length,
-                          0
-                        ) /
-                          customers.length) *
-                          10
-                      ) / 10}
-                    </div>
-                    <p className="text-sm text-muted-foreground">
-                      Durchschn. Projekte/Kunde
-                    </p>
-                  </div>
-                  <div className="text-center">
-                    <div className="text-2xl font-bold text-purple-600">
-                      {Math.round(
-                        (customers.filter((c) =>
-                          c.quotes.some((q) => q.status === "accepted")
-                        ).length /
-                          customers.length) *
-                          100
-                      )}
-                      %
-                    </div>
-                    <p className="text-sm text-muted-foreground">
-                      Conversion Rate
-                    </p>
-                  </div>
-                  <div className="text-center">
-                    <div className="text-2xl font-bold text-orange-600">
-                      {Math.round(
-                        customers.reduce(
-                          (sum, c) => sum + c.communication.length,
-                          0
-                        ) / customers.length
-                      )}
-                    </div>
-                    <p className="text-sm text-muted-foreground">
-                      Kontakte/Kunde
-                    </p>
-                  </div>
-                </div>
-
                 <div className="space-y-4">
-                  <h4 className="font-medium">Top Kunden nach Umsatz</h4>
                   {customers
                     .sort((a, b) => b.totalRevenue - a.totalRevenue)
                     .slice(0, 5)
                     .map((customer, index) => {
-                      const maxRevenue = customers[0]?.totalRevenue || 1;
-                      const percentage =
-                        (customer.totalRevenue / maxRevenue) * 100;
+                      const maxRevenue = Math.max(...customers.map(c => c.totalRevenue), 1);
+                      const percentage = (customer.totalRevenue / maxRevenue) * 100;
+                      const rankColors = ["text-yellow-500", "text-gray-400", "text-amber-600", "text-muted-foreground", "text-muted-foreground"];
+                      const barColors = ["bg-blue-500", "bg-emerald-500", "bg-purple-500", "bg-orange-500", "bg-pink-500"];
                       return (
-                        <div key={customer.id} className="space-y-2">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center space-x-2">
-                              <span className="text-sm font-medium">
-                                #{index + 1}
-                              </span>
-                              <span className="text-sm">{customer.name}</span>
-                            </div>
-                            <span className="text-sm font-semibold">
-                              €{customer.totalRevenue.toLocaleString()}
-                            </span>
+                        <div key={customer.id} className="flex items-center gap-4 p-3 rounded-xl bg-muted/30 hover:bg-muted/60 transition-colors">
+                          <span className={`text-xl font-bold w-7 text-center ${rankColors[index]}`}>#{index + 1}</span>
+                          <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${customer.type === "business" ? "bg-blue-100 dark:bg-blue-900" : "bg-green-100 dark:bg-green-900"}`}>
+                            <Users className="h-5 w-5 text-blue-600 dark:text-blue-400" />
                           </div>
-                          <Progress value={percentage} className="h-2" />
-                          <div className="flex items-center justify-between text-xs text-muted-foreground">
-                            <span>{customer.totalProjects} Projekte</span>
-                            <span>{customer.quotes.length} Angebote</span>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex justify-between items-center mb-1">
+                              <span className="font-medium text-sm truncate">{customer.name}</span>
+                              <span className="text-sm font-bold ml-2">€{customer.totalRevenue.toLocaleString()}</span>
+                            </div>
+                            <div className="flex gap-1 mb-1">
+                              <Badge variant={getCustomerStatusColor(customer.status)} className="text-xs">{getCustomerStatusText(customer.status)}</Badge>
+                              <span className="text-xs text-muted-foreground">{customer.totalProjects} Projekte · {customer.quotes.length} Angebote</span>
+                            </div>
+                            <div className="bg-muted rounded-full h-1.5 overflow-hidden">
+                              <div className={`h-full rounded-full ${barColors[index]} transition-all`} style={{ width: `${percentage}%` }} />
+                            </div>
                           </div>
                         </div>
                       );

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,70 +18,23 @@ import {
   Archive,
 } from "lucide-react";
 import { ChatInterface } from "@/components/chat/ChatInterface";
-import MessagingService from "@/services/messagingService";
 import { useToast } from "@/hooks/use-toast";
+import { useChatPageState } from "@/components/chat/useChatPageState";
 import { LayoutWithSidebar } from "@/components/LayoutWithSidebar";
 
 const Chat = () => {
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [onlineUsers, setOnlineUsers] = useState(0);
-  const [totalRooms, setTotalRooms] = useState(0);
-  const [activeRooms, setActiveRooms] = useState(0);
   const { toast } = useToast();
-
-  // Initialize and load statistics
-  useEffect(() => {
-    MessagingService.initialize("current-user");
-
-    const updateStats = () => {
-      const rooms = MessagingService.getRooms();
-      const unread = MessagingService.getUnreadCount();
-
-      setTotalRooms(rooms.length);
-      setUnreadCount(unread);
-
-      // Count active rooms (with recent activity in last 24h)
-      const now = new Date();
-      const active = rooms.filter((room) => {
-        const diff = now.getTime() - room.lastActivity.getTime();
-        return diff < 24 * 60 * 60 * 1000; // 24 hours
-      }).length;
-      setActiveRooms(active);
-
-      // Count online users across all rooms
-      const allParticipants = rooms.flatMap((room) => room.participants);
-      const uniqueOnlineUsers = new Set(
-        allParticipants.filter((p) => p.isOnline).map((p) => p.userId)
-      ).size;
-      setOnlineUsers(uniqueOnlineUsers);
-    };
-
-    updateStats();
-
-    // Subscribe to room updates
-    const unsubscribe = MessagingService.onRoomsUpdate(updateStats);
-
-    return () => {
-      unsubscribe();
-    };
-  }, []);
+  const {
+    unreadCount,
+    onlineUsers,
+    totalRooms,
+    activeRooms,
+    createProjectRoom,
+    createTeamRoom,
+  } = useChatPageState();
 
   const handleCreateProjectRoom = () => {
-    // Demo: Create a new project room
-    const projectRooms = [
-      "Renovierung Berlin",
-      "Neubau München",
-      "Sanierung Hamburg",
-    ];
-    const randomProject =
-      projectRooms[Math.floor(Math.random() * projectRooms.length)];
-
-    MessagingService.createRoom(
-      randomProject,
-      "project",
-      ["user-002", "user-003"],
-      `proj-${Date.now()}`
-    );
+    const randomProject = createProjectRoom();
 
     toast({
       title: "Projekt-Raum erstellt",
@@ -90,17 +43,7 @@ const Chat = () => {
   };
 
   const handleCreateTeamRoom = () => {
-    // Demo: Create a new team room
-    const teamNames = ["Team Beta", "Team Gamma", "Team Delta"];
-    const randomTeam = teamNames[Math.floor(Math.random() * teamNames.length)];
-
-    MessagingService.createRoom(
-      randomTeam,
-      "team",
-      ["user-004", "user-005"],
-      undefined,
-      `team-${Date.now()}`
-    );
+    const randomTeam = createTeamRoom();
 
     toast({
       title: "Team-Raum erstellt",

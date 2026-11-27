@@ -1,22 +1,12 @@
 import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Shield, ArrowLeft, Home } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { useAuth } from '@/hooks/useAuth';
+import { useUnauthorizedPageState } from '@/components/auth/useUnauthorizedPageState';
 
 const UnauthorizedPage: React.FC = () => {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
-
-  const handleGoBack = () => {
-    navigate(-1);
-  };
-
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
-  };
+  const { user, goBack, logoutAndReturnToLogin } = useUnauthorizedPageState();
 
   return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
@@ -59,7 +49,7 @@ const UnauthorizedPage: React.FC = () => {
             {/* Action Buttons */}
             <div className="space-y-3">
               <Button
-                onClick={handleGoBack}
+                onClick={goBack}
                 variant="outline"
                 className="w-full"
               >
@@ -78,7 +68,7 @@ const UnauthorizedPage: React.FC = () => {
               </Button>
 
               <Button
-                onClick={handleLogout}
+                onClick={logoutAndReturnToLogin}
                 variant="destructive"
                 className="w-full"
               >

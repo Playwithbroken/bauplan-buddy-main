@@ -1,5 +1,11 @@
 ﻿Smoke Test Checklist - Notification Settings
 -----------------------------------------
+
+> **Historische manuelle Pruefvorlage.** Die Schritte sind kein Nachweis,
+> dass dieser Ablauf auf dem heutigen Programmstand ausgefuehrt wurde.
+> Ergebnisse und Grenzen ueber den [Pruefstand](../BETA_TEST_GATE.md) nachsehen;
+> Einordnung: [Dokumentation](../README.md).
+
 1. Öffnen der Benachrichtigungseinstellungen: Dialog geöffnet, Form geladen (bestehende Settings geladen).
 2. Toggle 'Benachrichtigungen aktivieren' -> deaktiviert alle toggles inkl. Erinnerungen und Sound.
 3. Custom Reminder: 90 Minuten hinzugefügt (Einheit Stunden), Badge sichtbar, beim erneuten Hinzufügen verhindert (Duplikate).

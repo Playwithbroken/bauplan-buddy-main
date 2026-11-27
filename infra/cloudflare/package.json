@@ -1,0 +1,17 @@
+{
+  "name": "bauplan-buddy-cloudflare-staging",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22 <23", "npm": ">=11 <12" },
+  "scripts": {
+    "test": "node --test staging.test.mjs topology.test.mjs",
+    "check:staging": "node prepare.mjs check staging",
+    "build:staging": "node prepare.mjs build staging",
+    "build:lab": "node prepare.mjs build lab",
+    "dry-run:lab": "node run-wrangler.mjs dry-run lab",
+    "dry-run:staging": "node run-wrangler.mjs dry-run staging",
+    "dev:lab": "node run-wrangler.mjs dev lab",
+    "smoke:lab": "node smoke.mjs"
+  },
+  "devDependencies": { "wrangler": "4.147.0" }
+}

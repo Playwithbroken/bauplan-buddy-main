@@ -1,4 +1,4 @@
-import { AppointmentFormData } from '../components/AppointmentDialog';
+import type { AppointmentFormData } from "@/types/appointment";
 import { NotificationService } from './notificationService';
 import { AppointmentAPI, ApiAppointment, AppointmentFilters } from './appointmentAPI';
 import { offlineSync } from './offlineSyncService';

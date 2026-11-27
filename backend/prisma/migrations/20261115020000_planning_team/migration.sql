@@ -1,0 +1,6 @@
+BEGIN;
+
+CREATE TYPE "PlanningTeam" AS ENUM ('CONSTRUCTION', 'WORKSHOP', 'ASSEMBLY');
+ALTER TABLE "User" ADD COLUMN "planningTeam" "PlanningTeam";
+
+COMMIT;

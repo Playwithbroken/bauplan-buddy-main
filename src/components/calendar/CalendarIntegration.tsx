@@ -17,13 +17,9 @@ import {
 } from 'lucide-react';
 import {
   Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { DialogFrame } from '@/components/ui/dialog-frame';
 import CalendarIntegrationService, {
   CalendarEvent,
   CalendarProvider,
@@ -241,13 +237,23 @@ const CalendarIntegration: React.FC<CalendarIntegrationProps> = ({ className }) 
                 Add Event
               </Button>
             </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Create New Event</DialogTitle>
-                <DialogDescription>
-                  Add a new event to your calendar
-                </DialogDescription>
-              </DialogHeader>
+            <DialogFrame
+              title="Create New Event"
+              description="Add a new event to your calendar"
+              width="max-w-2xl"
+              minWidth={680}
+              onClose={() => setIsAddingEvent(false)}
+              footer={
+                <>
+                  <Button variant="outline" onClick={() => setIsAddingEvent(false)}>
+                    Cancel
+                  </Button>
+                  <Button onClick={handleCreateEvent}>
+                    Create Event
+                  </Button>
+                </>
+              }
+            >
               <div className="space-y-4">
                 <div>
                   <Label htmlFor="title">Title *</Label>
@@ -338,15 +344,7 @@ const CalendarIntegration: React.FC<CalendarIntegrationProps> = ({ className }) 
                   </div>
                 </div>
               </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setIsAddingEvent(false)}>
-                  Cancel
-                </Button>
-                <Button onClick={handleCreateEvent}>
-                  Create Event
-                </Button>
-              </DialogFooter>
-            </DialogContent>
+            </DialogFrame>
           </Dialog>
         </div>
       </div>

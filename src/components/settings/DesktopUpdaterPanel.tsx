@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { getDesktopBootDiagnostics } from "@/desktop/bootMode";
+import { UpdateRestartGuardDialog } from "@/components/UpdateRestartGuardDialog";
 import {
   ArrowRight,
   Bell,
@@ -19,15 +20,20 @@ interface DesktopUpdaterPanelProps {
   className?: string;
 }
 
+const DESKTOP_UPDATE_LIMITATION =
+  "Update-Checks sind in dieser lokalen Desktop-Version derzeit deaktiviert.";
+
 const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) => {
   const { toast } = useToast();
   const [isCheckingDesktopUpdate, setIsCheckingDesktopUpdate] = useState(false);
-  const [desktopUpdateStatus, setDesktopUpdateStatus] = useState("Noch nicht geprueft");
+  const [desktopUpdateStatus, setDesktopUpdateStatus] = useState("Noch nicht geprüft");
   const [selectedDesktopPath, setSelectedDesktopPath] = useState("");
   const [desktopDownloadProgress, setDesktopDownloadProgress] = useState(0);
   const [isDownloadingDesktopUpdate, setIsDownloadingDesktopUpdate] = useState(false);
   const [isInstallingDesktopUpdate, setIsInstallingDesktopUpdate] = useState(false);
   const [desktopUpdateReady, setDesktopUpdateReady] = useState(false);
+  const [desktopUpdateAvailable, setDesktopUpdateAvailable] = useState(false);
+  const [installGuardOpen, setInstallGuardOpen] = useState(false);
   const [isLoadingDiagnostics, setIsLoadingDiagnostics] = useState(false);
   const [bootDiagnostics, setBootDiagnostics] = useState(() => getDesktopBootDiagnostics());
   const [desktopDiagnostics, setDesktopDiagnostics] = useState<null | {
@@ -78,19 +84,24 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
         setDesktopUpdateStatus("Suche nach Updates...");
       } else if (event.type === "update-available") {
         setDesktopUpdateReady(false);
-        setDesktopUpdateStatus("Update verfuegbar");
+        setDesktopUpdateAvailable(true);
+        setDesktopUpdateStatus(
+          event.version ? `Version ${event.version} verfügbar` : "Update verfügbar",
+        );
       } else if (event.type === "update-not-available") {
         setDesktopUpdateReady(false);
+        setDesktopUpdateAvailable(false);
         setIsDownloadingDesktopUpdate(false);
         setDesktopUpdateStatus("Keine Updates gefunden");
       } else if (event.type === "download-progress" && event.progress) {
         setIsDownloadingDesktopUpdate(true);
         setDesktopDownloadProgress(event.progress.percent || 0);
         setDesktopUpdateStatus(
-          `Download laeuft: ${Math.round(event.progress.percent || 0)}%`
+          `Download läuft: ${Math.round(event.progress.percent || 0)}%`
         );
       } else if (event.type === "update-downloaded") {
         setIsDownloadingDesktopUpdate(false);
+        setDesktopUpdateAvailable(false);
         setDesktopUpdateReady(true);
         setDesktopDownloadProgress(100);
         setDesktopUpdateStatus("Update heruntergeladen - bereit zur Installation");
@@ -111,17 +122,17 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
   const handleDesktopFilePicker = async () => {
     if (!window.desktop?.openFileDialog) {
       toast({
-        title: "Nur in Desktop-App verfuegbar",
-        description: "Diese Funktion ist nur in der Electron-App aktiv.",
+        title: "Nur in der Desktop-App verfügbar",
+        description: "Diese Funktion ist nur in der installierten Desktop-App aktiv.",
         variant: "destructive",
       });
       return;
     }
 
     const result = await window.desktop.openFileDialog(
-      [{ name: "PDF Dateien", extensions: ["pdf"] }],
+      [{ name: "PDF-Dateien", extensions: ["pdf"] }],
       ["openFile"],
-      "Lokale PDF auswaehlen"
+      "Lokale PDF auswählen"
     );
 
     if (result.canceled || result.filePaths.length === 0) {
@@ -131,7 +142,7 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
     const selectedPath = result.filePaths[0];
     setSelectedDesktopPath(selectedPath);
     toast({
-      title: "Datei ausgewaehlt",
+      title: "Datei ausgewählt",
       description: selectedPath,
     });
   };
@@ -139,8 +150,8 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
   const handleDesktopUpdateCheck = async () => {
     if (!window.desktop?.checkForUpdates) {
       toast({
-        title: "Nur in Desktop-App verfuegbar",
-        description: "Update-Checks sind nur in der Electron-App aktiv.",
+        title: "Nur in der Desktop-App verfügbar",
+        description: "Update-Checks sind nur in der installierten Desktop-App aktiv.",
         variant: "destructive",
       });
       return;
@@ -152,9 +163,13 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
       if (!result.ok) {
         if (result.reason === "dev_mode") {
           setDesktopUpdateStatus("Deaktiviert im Entwicklungsmodus");
+        } else if (result.reason === "check_failed") {
+          setDesktopUpdateStatus(DESKTOP_UPDATE_LIMITATION);
+        } else if (result.reason === "operation_in_progress") {
+          setDesktopUpdateStatus("Eine Update-Aktion läuft bereits.");
         } else {
           setDesktopUpdateStatus(
-            result.message || "Update-Check konnte nicht ausgefuehrt werden"
+            result.message || "Update-Check konnte nicht ausgeführt werden"
           );
         }
         return;
@@ -162,11 +177,18 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
 
       if (result.updateReadyToInstall) {
         setDesktopUpdateReady(true);
+        setDesktopUpdateAvailable(false);
+        setDesktopUpdateStatus("Update ist installationsbereit");
+      } else if (result.update?.version) {
+        setDesktopUpdateAvailable(true);
+        setDesktopUpdateStatus(`Version ${result.update.version} verfügbar`);
+      } else {
+        setDesktopUpdateAvailable(false);
+        setDesktopUpdateStatus("Keine Updates gefunden");
       }
-      setDesktopUpdateStatus("Update-Check erfolgreich gestartet");
       toast({
         title: "Update-Check gestartet",
-        description: "Desktop-Updater prueft auf neue Versionen.",
+        description: "Der Desktop-Updater prüft auf neue Versionen.",
       });
     } finally {
       setIsCheckingDesktopUpdate(false);
@@ -176,7 +198,7 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
   const handleDesktopNotificationTest = async () => {
     if (!window.desktop?.notify) {
       toast({
-        title: "Nur in Desktop-App verfuegbar",
+        title: "Nur in der Desktop-App verfügbar",
         description: "Desktop-Benachrichtigungen sind im Browser deaktiviert.",
         variant: "destructive",
       });
@@ -191,7 +213,7 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
     if (!result.ok) {
       toast({
         title: "Benachrichtigung fehlgeschlagen",
-        description: result.reason || "Nicht unterstuetzt auf diesem System.",
+        description: result.reason || "Nicht unterstützt auf diesem System.",
         variant: "destructive",
       });
       return;
@@ -199,15 +221,15 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
 
     toast({
       title: "Benachrichtigung gesendet",
-      description: "Die Test-Benachrichtigung wurde an das Betriebssystem gesendet.",
+      description: "Die Benachrichtigung wurde an das Betriebssystem gesendet.",
     });
   };
 
   const handleDesktopUpdateDownload = async () => {
     if (!window.desktop?.downloadUpdate) {
       toast({
-        title: "Nur in Desktop-App verfuegbar",
-        description: "Update-Downloads sind nur in der Electron-App aktiv.",
+        title: "Nur in der Desktop-App verfügbar",
+        description: "Update-Downloads sind nur in der installierten Desktop-App aktiv.",
         variant: "destructive",
       });
       return;
@@ -220,10 +242,18 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
     try {
       const result = await window.desktop.downloadUpdate();
       if (!result.ok) {
-        setDesktopUpdateStatus(result.message || "Update-Download fehlgeschlagen");
+        const description =
+          result.reason === "no_update_available"
+            ? "Bitte zuerst nach einer neuen Version suchen."
+            : result.reason === "already_downloaded"
+              ? "Das Update wurde bereits heruntergeladen."
+              : result.reason === "operation_in_progress"
+                ? "Eine Update-Aktion läuft bereits."
+                : result.message || "Update-Download fehlgeschlagen";
+        setDesktopUpdateStatus(description);
         toast({
           title: "Download fehlgeschlagen",
-          description: result.message || result.reason || "Unbekannter Fehler",
+          description,
           variant: "destructive",
         });
       }
@@ -235,8 +265,8 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
   const handleDesktopUpdateInstall = async () => {
     if (!window.desktop?.installUpdate) {
       toast({
-        title: "Nur in Desktop-App verfuegbar",
-        description: "Update-Installation ist nur in der Electron-App aktiv.",
+        title: "Nur in der Desktop-App verfügbar",
+        description: "Update-Installation ist nur in der installierten Desktop-App aktiv.",
         variant: "destructive",
       });
       return;
@@ -247,7 +277,7 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
       const result = await window.desktop.installUpdate();
       if (!result.ok) {
         toast({
-          title: "Installation nicht moeglich",
+          title: "Installation nicht möglich",
           description:
             result.reason === "no_downloaded_update"
               ? "Bitte zuerst das Update herunterladen."
@@ -274,10 +304,10 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <MonitorCog className="h-5 w-5 text-primary" />
-          Desktop Einstellungen
+          Desktop-Einstellungen
         </CardTitle>
         <CardDescription>
-          Native Electron-Funktionen fuer Dateiauswahl, Updates und OS-Benachrichtigungen.
+          Lokale Desktop-Funktionen für Dateiauswahl, Updates und Betriebssystem-Benachrichtigungen.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -285,7 +315,7 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
           <div>
             <p className="font-medium">App-Modus</p>
             <p className="text-xs text-muted-foreground">
-              {isDesktopApp ? "Electron Desktop erkannt" : "Browser-Modus erkannt"}
+              {isDesktopApp ? "Desktop-App erkannt" : "Browser-Modus erkannt"}
             </p>
           </div>
           <Badge variant={isDesktopApp ? "default" : "secondary"}>
@@ -300,7 +330,7 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
             disabled={!isDesktopApp}
           >
             <FolderOpen className="h-4 w-4 mr-2" />
-            PDF lokal waehlen
+            PDF lokal wählen
           </Button>
           <Button
             variant="outline"
@@ -320,7 +350,7 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
             disabled={!isDesktopApp}
           >
             <Bell className="h-4 w-4 mr-2" />
-            Test-Benachrichtigung
+            Benachrichtigung prüfen
           </Button>
         </div>
 
@@ -328,7 +358,11 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
           <Button
             variant="outline"
             onClick={handleDesktopUpdateDownload}
-            disabled={!isDesktopApp || isDownloadingDesktopUpdate}
+            disabled={
+              !isDesktopApp ||
+              !desktopUpdateAvailable ||
+              isDownloadingDesktopUpdate
+            }
           >
             {isDownloadingDesktopUpdate ? (
               <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
@@ -338,7 +372,7 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
             Update herunterladen
           </Button>
           <Button
-            onClick={handleDesktopUpdateInstall}
+            onClick={() => setInstallGuardOpen(true)}
             disabled={!isDesktopApp || !desktopUpdateReady || isInstallingDesktopUpdate}
           >
             {isInstallingDesktopUpdate ? (
@@ -351,7 +385,7 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
         </div>
 
         <div className="space-y-2 text-sm">
-          <p className="font-medium">Updater Status</p>
+          <p className="font-medium">Updater-Status</p>
           <p className="text-muted-foreground">{desktopUpdateStatus}</p>
           {isDownloadingDesktopUpdate && (
             <p className="text-xs text-muted-foreground">
@@ -363,7 +397,7 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
           )}
           {selectedDesktopPath && (
             <p className="text-xs text-muted-foreground break-all">
-              Ausgewaehlte Datei: {selectedDesktopPath}
+              Ausgewählte Datei: {selectedDesktopPath}
             </p>
           )}
         </div>
@@ -372,7 +406,7 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
           <div>
             <p className="font-medium">Desktop Diagnose</p>
             <p className="text-xs text-muted-foreground">
-              Startmodus, letzter Fehler und Main-Process-Log fuer Support und Release-Tests.
+              Startmodus, letzter Fehler und Main-Process-Log für Support und Fehleranalyse.
             </p>
           </div>
           <Button
@@ -392,7 +426,7 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
           <div className="rounded-lg border p-4 space-y-2">
-            <p className="font-medium">Startup Zustand</p>
+            <p className="font-medium">Startzustand</p>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Modus</span>
               <Badge variant={bootDiagnostics.mode === "normal" ? "default" : "secondary"}>
@@ -406,7 +440,7 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
             <div>
               <p className="text-muted-foreground">Letzter Fehler</p>
               <p className="break-words">
-                {bootDiagnostics.lastFailure || "Kein registrierter Startup-Fehler"}
+                {bootDiagnostics.lastFailure || "Kein registrierter Startfehler"}
               </p>
             </div>
             <div>
@@ -420,7 +454,7 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
           </div>
 
           <div className="rounded-lg border p-4 space-y-2">
-            <p className="font-medium">Desktop Build</p>
+            <p className="font-medium">Desktop-Version</p>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Version</span>
               <span>{desktopDiagnostics?.appVersion || "-"}</span>
@@ -437,7 +471,7 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
             </div>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Runtime</span>
-              <span>{desktopDiagnostics?.isDev ? "Development" : "Packaged"}</span>
+              <span>{desktopDiagnostics?.isDev ? "Entwicklung" : "Gepackt"}</span>
             </div>
             <div>
               <p className="text-muted-foreground">Aktuelle URL</p>
@@ -447,15 +481,25 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
         </div>
 
         <div className="rounded-lg border p-4 space-y-2 text-sm">
-          <p className="font-medium">Main Process Log</p>
+          <p className="font-medium">Hauptprozess-Log</p>
           <p className="text-xs text-muted-foreground break-all">
-            {desktopDiagnostics?.startupLogPath || "Kein Logpfad verfuegbar"}
+            {desktopDiagnostics?.startupLogPath || "Kein Logpfad verfügbar"}
           </p>
           <pre className="max-h-64 overflow-auto rounded-md bg-muted p-3 text-xs leading-5 whitespace-pre-wrap break-words">
-            {desktopDiagnostics?.startupLogTail || "Noch keine Logzeilen verfuegbar"}
+            {desktopDiagnostics?.startupLogTail || "Noch keine Logzeilen verfügbar"}
           </pre>
         </div>
       </CardContent>
+      <UpdateRestartGuardDialog
+        open={installGuardOpen}
+        onOpenChange={setInstallGuardOpen}
+        targetLabel="Windows-App aktualisieren"
+        versionLabel={desktopDiagnostics?.appVersion}
+        onConfirmRestart={async () => {
+          setInstallGuardOpen(false);
+          await handleDesktopUpdateInstall();
+        }}
+      />
     </Card>
   );
 };

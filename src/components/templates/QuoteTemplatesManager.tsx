@@ -42,6 +42,7 @@ import {
 import QuoteTemplatesService, { QuoteTemplate, TemplateCategory } from '../../services/quoteTemplatesService';
 import { QuotePosition } from '../forms/EnhancedQuoteCreation';
 import { useToast } from '../../hooks/use-toast';
+import { DialogFrame } from '../ui/dialog-frame';
 
 interface QuoteTemplatesManagerProps {
   onTemplateSelect?: (template: QuoteTemplate) => void;
@@ -81,16 +82,39 @@ const TemplatePreviewDialog: React.FC<TemplatePreviewDialogProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[80vh] overflow-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+      <DialogFrame
+        title={
+          <span className="flex items-center gap-2">
             {getCategoryIcon(template.category)}
             {template.name}
-          </DialogTitle>
-          <DialogDescription>
-            {template.description}
-          </DialogDescription>
-        </DialogHeader>
+          </span>
+        }
+        description={template.description}
+        width="max-w-5xl"
+        minWidth={860}
+        onClose={() => onOpenChange(false)}
+        footer={
+          showActions ? (
+            <>
+              <Button variant="outline" onClick={() => onOpenChange(false)}>
+                Schliessen
+              </Button>
+              {onEdit && (
+                <Button variant="outline" onClick={onEdit}>
+                  <Edit className="h-4 w-4 mr-2" />
+                  Bearbeiten
+                </Button>
+              )}
+              {onApply && (
+                <Button onClick={onApply}>
+                  <Copy className="h-4 w-4 mr-2" />
+                  Vorlage verwenden
+                </Button>
+              )}
+            </>
+          ) : undefined
+        }
+      >
 
         <div className="space-y-6">
           {/* Template Info */}
@@ -171,26 +195,7 @@ const TemplatePreviewDialog: React.FC<TemplatePreviewDialogProps> = ({
           </Card>
         </div>
 
-        {showActions && (
-          <DialogFooter>
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
-              Schließen
-            </Button>
-            {onEdit && (
-              <Button variant="outline" onClick={onEdit}>
-                <Edit className="h-4 w-4 mr-2" />
-                Bearbeiten
-              </Button>
-            )}
-            {onApply && (
-              <Button onClick={onApply}>
-                <Copy className="h-4 w-4 mr-2" />
-                Vorlage verwenden
-              </Button>
-            )}
-          </DialogFooter>
-        )}
-      </DialogContent>
+      </DialogFrame>
     </Dialog>
   );
 };

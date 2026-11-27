@@ -14,20 +14,6 @@ interface DesktopUser {
   permissions: string[];
 }
 
-declare global {
-  interface Window {
-    desktop?: {
-      checkForUpdates?: () => Promise<unknown>;
-      openFileDialog?: (
-        filters?: { name: string; extensions: string[] }[],
-        properties?: string[],
-        title?: string
-      ) => Promise<{ canceled?: boolean; filePaths?: string[] }>;
-      openExternal?: (url: string) => Promise<unknown>;
-    };
-  }
-}
-
 const STORAGE_KEY = "bauplan_offline_user";
 
 const DEMO_USERS: Array<{
@@ -109,7 +95,7 @@ function DesktopLoginPage({ onSwitchToNormalMode }: DesktopBootstrapAppProps) {
       <div className="mx-auto flex min-h-screen max-w-5xl flex-col justify-center px-6 py-10">
         <div className="mb-10">
           <p className="mb-3 inline-flex rounded-full border border-cyan-500/40 bg-cyan-500/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.24em] text-cyan-200">
-            Desktop Recovery
+            Desktop-Wiederherstellung
           </p>
           <h1 className="text-4xl font-semibold tracking-tight">Bauplan Buddy</h1>
           {onSwitchToNormalMode ? (
@@ -121,9 +107,9 @@ function DesktopLoginPage({ onSwitchToNormalMode }: DesktopBootstrapAppProps) {
             </button>
           ) : null}
           <p className="mt-3 max-w-2xl text-sm text-slate-300">
-            Der Desktop ist in einen stabilen Wiederherstellungsmodus gewechselt,
+            Die Desktop-App ist in einen stabilen Wiederherstellungsmodus gewechselt,
             damit die App weiter benutzbar bleibt, falls der volle Startpfad
-            auf diesem Rechner gerade nicht sauber laeuft.
+            auf diesem Rechner gerade nicht sauber läuft.
           </p>
         </div>
 
@@ -131,7 +117,7 @@ function DesktopLoginPage({ onSwitchToNormalMode }: DesktopBootstrapAppProps) {
           <section className="rounded-3xl border border-white/10 bg-white/5 p-6 shadow-2xl shadow-cyan-950/30 backdrop-blur">
             <h2 className="text-xl font-semibold">Schnell anmelden</h2>
             <p className="mt-2 text-sm text-slate-300">
-              Lokale Recovery-Anmeldung fuer Diagnose und Weiterarbeit.
+              Lokale Wiederherstellungs-Anmeldung für Diagnose und Weiterarbeit.
             </p>
 
             <div className="mt-6 grid gap-3">
@@ -149,7 +135,7 @@ function DesktopLoginPage({ onSwitchToNormalMode }: DesktopBootstrapAppProps) {
                       <div className="mt-1 text-xs text-slate-400">{candidate.email}</div>
                     </div>
                     <div className="rounded-full bg-cyan-500/10 px-3 py-1 text-xs font-semibold text-cyan-200">
-                      {candidate.role}
+                  {candidate.role}
                     </div>
                   </div>
                 </button>
@@ -166,12 +152,12 @@ function DesktopLoginPage({ onSwitchToNormalMode }: DesktopBootstrapAppProps) {
           <aside className="rounded-3xl border border-amber-400/20 bg-amber-500/10 p-6">
             <h2 className="text-xl font-semibold text-amber-100">Aktueller Zustand</h2>
             <ul className="mt-4 space-y-3 text-sm text-amber-50/90">
-              <li>Die App verwendet gerade einen stabilen Recovery-Startpfad.</li>
-              <li>Datei-Auswahl und Update-Check bleiben direkt verfuegbar.</li>
+              <li>Die App verwendet gerade einen stabilen Wiederherstellungs-Startpfad.</li>
+              <li>Datei-Auswahl und Update-Check bleiben direkt verfügbar.</li>
               <li>Lokale Daten bleiben getrennt vom normalen App-Profil.</li>
             </ul>
             <div className="mt-6 rounded-2xl border border-white/10 bg-slate-950/40 p-4 text-xs text-slate-300">
-              Dieser Modus ist nur ein interner Fallback fuer Desktop-Starts,
+              Dieser Modus ist nur ein interner Ausweichpfad für Desktop-Starts,
               bis der volle App-Pfad stabil genug ist.
             </div>
           </aside>
@@ -185,7 +171,7 @@ function DesktopDashboardPage({ onSwitchToNormalMode }: DesktopBootstrapAppProps
   const navigate = useNavigate();
   const [user, setUser] = useState<DesktopUser | null>(() => readStoredUser());
   const [selectedFile, setSelectedFile] = useState("");
-  const [status, setStatus] = useState("Desktop Recovery bereit.");
+  const [status, setStatus] = useState("Desktop-Wiederherstellung bereit.");
 
   useEffect(() => {
     setUser(readStoredUser());
@@ -204,22 +190,22 @@ function DesktopDashboardPage({ onSwitchToNormalMode }: DesktopBootstrapAppProps
 
   const handleCheckUpdates = async () => {
     if (!window.desktop?.checkForUpdates) {
-      setStatus("Desktop-Updater im aktuellen Build nicht verfuegbar.");
+      setStatus("Desktop-Updater ist in dieser lokalen Desktop-Version nicht verfügbar.");
       return;
     }
 
     setStatus("Suche nach Updates...");
     try {
       await window.desktop.checkForUpdates();
-      setStatus("Update-Pruefung wurde gestartet.");
+      setStatus("Update-Prüfung wurde gestartet.");
     } catch (error) {
-      setStatus(`Update-Pruefung fehlgeschlagen: ${String(error)}`);
+      setStatus(`Update-Prüfung fehlgeschlagen: ${String(error)}`);
     }
   };
 
   const handlePickPdf = async () => {
     if (!window.desktop?.openFileDialog) {
-      setStatus("Dateiauswahl im aktuellen Build nicht verfuegbar.");
+      setStatus("Dateiauswahl ist in dieser lokalen Desktop-Version nicht verfügbar.");
       return;
     }
 
@@ -227,13 +213,13 @@ function DesktopDashboardPage({ onSwitchToNormalMode }: DesktopBootstrapAppProps
       const result = await window.desktop.openFileDialog(
         [{ name: "PDF", extensions: ["pdf"] }],
         ["openFile"],
-        "PDF fuer Desktop-Test auswaehlen"
+        "PDF auswählen"
       );
 
       const pickedPath = result?.filePaths?.[0];
       if (pickedPath) {
         setSelectedFile(pickedPath);
-        setStatus("PDF erfolgreich ausgewaehlt.");
+        setStatus("PDF erfolgreich ausgewählt.");
       } else {
         setStatus("Dateiauswahl abgebrochen.");
       }
@@ -260,11 +246,11 @@ function DesktopDashboardPage({ onSwitchToNormalMode }: DesktopBootstrapAppProps
         <header className="flex flex-col gap-4 rounded-3xl border border-white/10 bg-white/5 p-6 md:flex-row md:items-center md:justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.24em] text-cyan-200">
-              Desktop Recovery
+              Desktop-Wiederherstellung
             </p>
             <h1 className="mt-2 text-3xl font-semibold">Willkommen, {user.firstName}</h1>
             <p className="mt-2 text-sm text-slate-300">
-              Stabiler Recovery-Startpfad mit nativen Desktop-Funktionen.
+              Stabiler Wiederherstellungs-Startpfad mit nativen Desktop-Funktionen.
             </p>
           </div>
           <div className="flex gap-3">
@@ -280,13 +266,13 @@ function DesktopDashboardPage({ onSwitchToNormalMode }: DesktopBootstrapAppProps
               className="rounded-2xl border border-white/10 bg-slate-900/70 px-4 py-2 text-sm hover:bg-slate-900"
               onClick={handleOpenRelease}
             >
-              Releases
+              Versionen
             </button>
             <button
               className="rounded-2xl border border-red-400/20 bg-red-500/10 px-4 py-2 text-sm text-red-100 hover:bg-red-500/20"
               onClick={handleLogout}
             >
-              Logout
+              Abmelden
             </button>
           </div>
         </header>
@@ -299,9 +285,9 @@ function DesktopDashboardPage({ onSwitchToNormalMode }: DesktopBootstrapAppProps
                 className="rounded-2xl border border-white/10 bg-white/5 p-5 text-left transition hover:border-cyan-400/60 hover:bg-white/10"
                 onClick={handlePickPdf}
               >
-                <div className="text-sm font-semibold">PDF auswaehlen</div>
+                <div className="text-sm font-semibold">PDF auswählen</div>
                 <div className="mt-2 text-xs text-slate-300">
-                  Testet den nativen Datei-Dialog des Desktop-Builds.
+                  Öffnet den nativen Datei-Dialog der lokalen Desktop-Version.
                 </div>
               </button>
 
@@ -311,7 +297,7 @@ function DesktopDashboardPage({ onSwitchToNormalMode }: DesktopBootstrapAppProps
               >
                 <div className="text-sm font-semibold">Nach Updates suchen</div>
                 <div className="mt-2 text-xs text-slate-300">
-                  Testet den nativen Updater-Kanal fuer Beta-Tester.
+                  Startet die Update-Prüfung der lokalen Desktop-Version.
                 </div>
               </button>
             </div>
@@ -333,10 +319,10 @@ function DesktopDashboardPage({ onSwitchToNormalMode }: DesktopBootstrapAppProps
           </section>
 
           <aside className="rounded-3xl border border-white/10 bg-white/5 p-6">
-            <h2 className="text-xl font-semibold">Recovery-Hinweise</h2>
+            <h2 className="text-xl font-semibold">Wiederherstellungs-Hinweise</h2>
             <ul className="mt-4 space-y-3 text-sm text-slate-300">
-              <li>Dies ist ein interner Recovery-Pfad fuer Desktop-Starts.</li>
-              <li>Lokale Anmeldung bleibt absichtlich offline-first.</li>
+              <li>Dies ist ein interner Ausweichpfad für Desktop-Starts.</li>
+              <li>Lokale Anmeldung bleibt absichtlich offline nutzbar.</li>
               <li>Der volle App-Pfad kann danach erneut getestet werden.</li>
             </ul>
 
@@ -345,7 +331,7 @@ function DesktopDashboardPage({ onSwitchToNormalMode }: DesktopBootstrapAppProps
                 Hinweis
               </div>
               <div className="mt-2 text-sm text-slate-100">
-                Dieser Screen sollte nur erscheinen, wenn der normale Desktop-Start
+                Diese Ansicht sollte nur erscheinen, wenn der normale Desktop-Start
                 nicht sauber abgeschlossen wurde.
               </div>
             </div>
@@ -386,9 +372,9 @@ export default function DesktopBootstrapApp({
           element={
             <div className="min-h-screen bg-slate-950 px-6 py-12 text-slate-50">
               <div className="mx-auto max-w-xl rounded-3xl border border-white/10 bg-white/5 p-6">
-                <h1 className="text-2xl font-semibold">Desktop Recovery</h1>
+                <h1 className="text-2xl font-semibold">Desktop-Wiederherstellung</h1>
                 <p className="mt-3 text-sm text-slate-300">
-                  Diese Route ist im internen Recovery-Pfad nicht aktiv.
+                  Diese Route ist im internen Ausweichpfad nicht aktiv.
                 </p>
                 <Link
                   to="/dashboard"

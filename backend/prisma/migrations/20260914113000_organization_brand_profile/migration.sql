@@ -1,0 +1,8 @@
+ALTER TABLE "Organization"
+  ADD COLUMN "primaryColor" TEXT NOT NULL DEFAULT '#0F766E',
+  ADD COLUMN "secondaryColor" TEXT NOT NULL DEFAULT '#334155',
+  ADD COLUMN "accentColor" TEXT NOT NULL DEFAULT '#0EA5E9',
+  ADD COLUMN "bankName" TEXT,
+  ADD COLUMN "documentFooter" TEXT,
+  ADD COLUMN "defaultTaxRate" DECIMAL(5,2) NOT NULL DEFAULT 19,
+  ADD COLUMN "defaultPaymentTermsDays" INTEGER NOT NULL DEFAULT 14;

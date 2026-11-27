@@ -17,6 +17,10 @@ const DialogManagerContext = createContext<
   DialogManagerContextType | undefined
 >(undefined);
 
+// React context crosses portals: menus belong above their owning window,
+// not above an arbitrary global constant or an unrelated active window.
+export const DialogLayerContext = createContext<number | undefined>(undefined);
+
 export const DialogManagerProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {

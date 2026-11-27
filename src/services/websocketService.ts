@@ -27,6 +27,12 @@ interface WebSocketMessage<TPayload = WebSocketPayload> {
 
 type WebSocketListener<TPayload = WebSocketPayload> = (message: WebSocketMessage<TPayload>) => void;
 
+declare global {
+  interface Window {
+    __BAUPLAN_WS_URL__?: string;
+  }
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
@@ -40,6 +46,18 @@ const isWebSocketMessage = (value: unknown): value is WebSocketMessage => {
   }
 
   return true;
+};
+
+const readConfiguredWebSocketHost = () => {
+  if (typeof window !== 'undefined' && typeof window.__BAUPLAN_WS_URL__ === 'string') {
+    return window.__BAUPLAN_WS_URL__;
+  }
+
+  if (typeof process !== 'undefined' && typeof process.env?.VITE_WS_URL === 'string') {
+    return process.env.VITE_WS_URL;
+  }
+
+  return null;
 };
 
 class WebSocketService {
@@ -57,7 +75,7 @@ class WebSocketService {
   constructor() {
     // Use environment variable or default to local development
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsHost = import.meta.env.VITE_WS_URL || `${wsProtocol}//${window.location.host}`;
+    const wsHost = readConfiguredWebSocketHost() || `${wsProtocol}//${window.location.host}`;
     this.url = `${wsHost}/ws`;
   }
 

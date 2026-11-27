@@ -1,116 +1,226 @@
-﻿# Bauplan Buddy – Construction Management Platform
+# Bauplan Buddy - Baustellenmanagement-Plattform
 
-End-to-end construction project planning suite covering scheduling, document workflows, financial automation, and multi-channel communication. The repository contains the React/Vite frontend and an experimental Node-based microservice backend.
+Bauplan Buddy ist eine Baustellenmanagement-Plattform fuer Planung, Dokumente,
+Angebote, Rechnungen und lokale Desktop-Arbeitsablaeufe. Das Repository
+enthaelt das React/Vite-Frontend und ein experimentelles Node-basiertes
+Microservice-Backend.
 
-[![Build Status](https://img.shields.io/badge/build-passing-brightgreen)](#)
-[![PWA Ready](https://img.shields.io/badge/PWA-ready-blue)](#)
-[![TypeScript](https://img.shields.io/badge/TypeScript-ready-blue)](#)
+**Dokumentation: [hier beginnen](docs/README.md).** Dort sind aktuelle
+Arbeitsgrundlagen, Fachreferenzen und Archiv getrennt. Der zuletzt gepruefte
+Quellcode und der vorhandene Installer haben unterschiedliche Pruefstaende.
 
 ## Highlights
-- Drag-and-drop calendar with recurring appointments and quiet-hour enforcement
-- Invoice and delivery-note automation with export, OCR, and accounting integrations
-- Document workspace with templates, versioning, and CAD/BIM hooks
-- Offline-ready PWA shell with theme presets and advanced accessibility tooling
-- Shared design system based on Radix UI + Tailwind (Shadcn inspired)
 
-## Repository Layout
-- `src/` – React application (components, pages, services, utilities)
-- `backend/` – Node 20+ workspace for Prisma-driven services (Postgres + RabbitMQ)
-- `docs/` – Architecture notes, roadmaps, implementation plans, smoke tests
-- `e2e/` – Playwright test suite and fixtures
-- `public/` – Static assets and base HTML shell
-- `deploy.ps1` – Windows helper for building + shipping to cloud targets
+Die folgenden Punkte nennen vorhandene Bausteine. Verfuegbarkeit je Betriebsmodus
+und offene Abnahmen stehen im [Produktumfang](docs/BETA_PRODUCT_SCOPE.md).
 
-## Prerequisites
-- Node.js 20 LTS (use `nvm`/`fnm` or Volta for reproducible installs)
-- npm 9+ (Bun is supported via `bun.lockb`, but npm is the primary workflow)
-- Docker Desktop (optional) for backend Postgres + RabbitMQ stack
-- Playwright browsers: `npx playwright install --with-deps` (Linux/macOS) when running E2E tests locally
+- Drag-and-drop-Kalender mit wiederkehrenden Terminen und Ruhezeiten
+- Rechnungs- und Lieferschein-Automatisierung mit Export, OCR und
+  Buchhaltungsanbindungen
+- Dokumentenbereich mit Vorlagen, Versionierung und CAD/BIM-Anknuepfung
+- Offline-faehige PWA-Shell mit Theme-Presets und Accessibility-Werkzeugen
+- Gemeinsames Designsystem auf Basis von Radix UI und Tailwind
 
-## Setup & Local Development
-1. Install dependencies:
+## Cloudflare-Webtest – lokale Vorbereitung
+
+Ein getrenntes Hosting-Labor fuer das vorhandene Webfrontend liegt unter
+[infra/cloudflare](infra/cloudflare/README.md). Es verwendet synthetische
+API-/Auth-Adressen, eigene Buildausgaben und einen lokalen Cloudflare-Laufzeittest.
+Der Staging-Vorabcheck gleicht Frontend, Backend und Produktionsziel-Inventar ab;
+Hosting-/Zielkonfiguration sind an das Buildartefakt gebunden.
+Keine Cloud-Ressourcen oder Veroeffentlichung. Echte Staging-API, Datenbank,
+Anmeldung, Zugriffsschutz und Web-/Desktop-Abnahme sind noch separat erforderlich.
+
+## Aktuelle Desktop-Beta
+
+Das aktive Beta-Ziel ist eine lokale Windows/Electron-Desktop-Beta:
+`0.0.2-beta.17`. Sie ist local-first, nutzt Browser-Speicher fuer lokale Daten
+und benoetigt weder Supabase noch Backend-Services oder Cloud-Synchronisierung.
+
+Stabiler Beta-Scope:
+
+- Dashboard
+- Projekte
+- Angebote
+- Rechnungen
+- Kalender
+- Kunden
+- Dokumente
+- Einkauf und Lieferungen
+- Teilwareneingänge, Lieferantenrechnungen und Drei-Wege-Abgleich mit Zahlungssperre
+- Rollen und Berechtigungen
+- Einstellungen
+
+Projektbestellungen aktualisieren das Bestellobligo und übernehmen gebuchte
+Wareneingänge ohne Doppelzählung in die Projekt-Istkosten. Lieferantenrechnungen
+werden gegen Bestellung, Wareneingang, Bestellpreis und bereits abgerechnete
+Mengen geprüft.
+
+Fuer den spaeteren gemeinsamen Web-/Desktop-Betrieb existiert jetzt ein erster
+serverseitiger Einkaufs-Vertikalschnitt mit PostgreSQL/Prisma,
+Mandantentrennung, Rollenpruefung, Versionskonflikten und Audit-Ereignissen.
+Er bleibt standardmaessig von der lokalen Desktop-Beta getrennt. Eine
+Admin-Abnahmeoberflaeche kann bewusst mit
+`VITE_PROCUREMENT_MIGRATION_PILOT=true` freigeschaltet werden; sie prueft und
+uebertraegt einen lokalen Erstbestand einmalig und ermoeglicht danach eine
+separate Lese- und Schreibfreigabe. Nach dem kontrollierten Cutover muss
+`VITE_PROCUREMENT_SERVER_REQUIRED=true` auf allen Arbeitsplaetzen gesetzt sein:
+Ist der fuehrende Server nicht erreichbar, werden lokale Ersatzbuchungen dann
+gesperrt.
+
+Primaere Arbeitsgrundlagen:
+
+- [Dokumentationsuebersicht](docs/README.md)
+- [Produktumfang und Betriebsmodi](docs/BETA_PRODUCT_SCOPE.md)
+- [Aktueller Pruefstand](docs/BETA_TEST_GATE.md)
+- [Release-Ablauf](docs/DESKTOP_RELEASE_PIPELINE.md)
+
+Fruehere Paket- und Abnahmeberichte sind in der Uebersicht gesondert eingeordnet.
+
+## Repository-Aufbau
+- `src/` - React-Anwendung mit Komponenten, Seiten, Services und Utilities
+- `backend/` - Experimenteller npm-Workspace fuer Prisma-Services mit Postgres und RabbitMQ
+- `docs/` - Architektur, Roadmaps, Implementierungsplaene und Smoke-Tests
+- `e2e/` - Playwright-Test-Suite und Fixtures
+- `public/` - Statische Assets und HTML-Basis-Shell
+- `deploy.ps1` - Historischer Vercel-/Netlify-Helfer, kein aktueller Rolloutweg
+
+## Voraussetzungen
+- Node.js `>=22 <23` und npm `>=11 <12`, entsprechend [package.json](package.json).
+- Fuer reproduzierbare Installationen den vorhandenen npm-Lockfile verwenden.
+- Docker Desktop optional fuer den Backend-Stack mit Postgres und RabbitMQ
+- Playwright-Browser fuer lokale E2E-Tests: `npx playwright install --with-deps`
+  unter Linux/macOS
+
+## Setup Und Lokale Entwicklung
+1. Abhaengigkeiten installieren:
    ```bash
-   npm install
+   npm ci
    ```
-   _(Alternatively: `bun install`)_
-2. Configure environment:
+2. Umgebung konfigurieren:
    ```bash
    cp .env.example .env.local
    ```
-   Adjust `VITE_API_URL`, `VITE_USE_API`, and `VITE_USE_MOCK_BACKEND` as needed.
-3. Start the frontend development server (default http://localhost:5173):
+   `VITE_API_URL`, `VITE_USE_API` und `VITE_AUTH_MODE` passend zum Betriebsmodus
+   anpassen.
+3. Frontend-Entwicklungsserver starten, Standard ist `http://localhost:5173`:
    ```bash
    npm run dev
    ```
-4. (Optional) Run the experimental backend:
+4. Optional das experimentelle Backend starten:
    ```bash
    cd backend
    npm install
    cp .env.example .env
-   docker compose up -d     # launches Postgres + RabbitMQ
+   docker compose up -d     # startet Postgres + RabbitMQ
    npm run dev --workspace services/quote-service
    ```
-   Additional services live under `backend/services/*` and share libs via npm workspaces.
+   Weitere Services liegen unter `backend/services/*` und teilen Libraries ueber
+   npm-Workspaces.
 
 ## Scripts
-| Command | Description |
+| Befehl | Beschreibung |
 |---------|-------------|
-| `npm run dev` | Start Vite dev server |
-| `npm run build` | Production build |
-| `npm run build:desktop` | Build desktop artifacts via Electron Builder |
-| `npm run build:desktop:win` | Build Windows desktop installer (`.exe`) |
-| `npm run build:desktop:mac` | Build macOS desktop installer (`.dmg`) |
-| `npm run preflight:desktop-release -- --platform=win|mac --publish=true|false --tag=vX.Y.Z` | Validate release prerequisites (version/tag/secrets) |
-| `npm run verify:desktop-release -- --platform=win|mac --dir=release` | Smoke-check desktop release artifacts |
-| `npm run preview` | Preview prod build |
-| `npm run build:dev` | Build using development mode (faster JS, useful for smoke tests) |
-| `npm run build:analyze` | Production build + bundle analyzer report |
-| `npm run lint` | ESLint over the project |
-| `npm run test` | Jest unit tests |
-| `npm run test:watch` | Jest in watch mode |
-| `npm run test:e2e` | Playwright end-to-end suite |
-| `npm run test:e2e:ui` | Playwright UI mode |
-| `npm run test:e2e:report` | Open the latest Playwright report |
+| `npm run dev` | Vite-Entwicklungsserver starten |
+| `npm run build` | Produktionsbuild erstellen |
+| `npm run build:desktop` | Desktop-Artefakte mit Electron Builder bauen |
+| `npm run build:desktop:win` | Windows-Desktop-Installer (`.exe`) bauen |
+| `npm run build:desktop:mac` | macOS-Desktop-Installer (`.dmg`) bauen |
+| `npm run quality:beta` | Lokales Desktop-Beta-Quality-Gate ausfuehren |
+| `npm run quality:desktop-beta:installer` | Vollstaendiges Windows-Beta-Gate inklusive Installer-Build, installierter App und Release-Doku-Abgleich ausfuehren |
+| `npm run audit:security` | Dependency-Audit fuer die Beta ausfuehren; High/Critical und nicht dokumentierte Moderate-Findings blockieren |
+| `npm run artifact:hygiene` | Generierte Artefaktordner gegen Git-Tracking und `.gitignore` pruefen |
+| `npm run scope:desktop-beta` | Sichtbaren Desktop-Beta-Scope gegen Legacy-/Demo-Routen pruefen |
+| `npm run bundle:beta` | JavaScript-Chunk-Groessenbudget nach einem Build pruefen |
+| `npm run changeset:beta` | Gestagte Dateien gegen den dokumentierten Desktop-Beta-Changeset pruefen |
+| `npm run changeset:beta:worktree` | Gesamten Dirty-Worktree gegen den dokumentierten Desktop-Beta-Changeset auditieren |
+| `npm run changeset:beta:list` | Commitfaehige Dirty-Dateien aus dem dokumentierten Desktop-Beta-Changeset ausgeben |
+| `npm run changeset:beta:diff` | Whitespace-/Patch-Check nur fuer den dokumentierten Desktop-Beta-Changeset ausfuehren |
+| `npm run release:beta:docs` | Schutztests und begrenzten Artefakt-Abgleich ausfuehren; keine Freigabe |
+| `npm run release:beta:docs:update` | Nur markierte Artefakt-Beobachtungsbloecke aktualisieren; historische QA bleibt unveraendert |
+| `npm run preflight:desktop-release -- --platform=win|mac --publish=true|false --tag=vX.Y.Z` | Release-Voraussetzungen pruefen: Version, Tag und Secrets |
+| `npm run verify:desktop-release -- --platform=win|mac --dir=release` | Desktop-Release-Artefakte per Smoke pruefen |
+| `npm run preview` | Produktionsbuild lokal ansehen |
+| `npm run build:dev` | Build im Entwicklungsmodus erstellen, nuetzlich fuer schnelle Smoke-Tests |
+| `npm run build:analyze` | Produktionsbuild mit Bundle-Analyzer-Bericht erstellen |
+| `npm run lint` | ESLint fuer den Projektumfang ausfuehren |
+| `npm run preflight:runtime` | Lokale Node-/npm-Version gegen den Beta-Rahmen pruefen |
+| `npm run test:inventory` | Beta-Pruefbefehl selbst testen, explizite Testauswahl und Legacy-Inventar pruefen |
+| `npm run test` | Jede deklarierte Beta-Suite ausfuehren und vollstaendige Ergebnisse kontrollieren |
+| `npm run test:watch` | Jest-Diagnose im Watch-Modus starten; kein vollstaendiges Freigabe-Gate |
+| `npm run test:e2e` | Playwright-End-to-End-Suite ausfuehren |
+| `npm run test:e2e:ui` | Playwright-UI-Modus starten |
+| `npm run test:e2e:report` | Letzten Playwright-Bericht oeffnen |
 
-## Testing & Quality Gates
-- `npm run lint` before committing UI changes to keep Tailwind class ordering consistent.
-- `npm run test` covers key services (OCR, invoicing, notification logic). Add coverage for new services in `src/services/__tests__`.
-- `npm run test:e2e` validates appointment scheduling, document flows, and notification settings. Use `npm run test:e2e:ui` for debugging.
-- Accessibility smoke: run through `docs/smoke-tests/notification-settings-smoke.md` after UI adjustments to dialog flows.
+## Tests Und Quality-Gates
 
-## Deployment
-- Quick check before shipping: `npm run build` && `npm run preview`
-- Windows helper (`./deploy.ps1`) wraps build + upload steps for Vercel/Netlify.
-- Docker workflow:
-  ```bash
-  docker build -t bauplan-buddy .
-  docker run -p 3000:80 bauplan-buddy
-  # or docker compose
-  docker compose up
-  ```
-- For Vercel/Netlify: ensure `VITE_USE_API=true` and point to the deployed backend or mock service.
+Die aktuellen Ergebnisse, Testzahlen und Grenzen stehen ausschliesslich im
+[Pruefstand](docs/BETA_TEST_GATE.md). Diese Einstiegsdatei wiederholt keine
+wechselnden Testergebnisse oder Audit-Zahlen.
 
-## Documentation Map
-- Deployment: `DEPLOYMENT_GUIDE.md`
-- Environment reference: `ENVIRONMENT_CONFIG.md`
-- Drag & drop overview: `drag-and-drop-implementation-summary.md`
-- Testing guides: `FILTERING_TESTING_GUIDE.md`, `TESTING_README.md`
-- Reporting pipeline: `ENHANCED_REPORTING.md`
-- Backend roadmap: `docs/backend-implementation-roadmap.md`
-- Desktop release pipeline: `docs/DESKTOP_RELEASE_PIPELINE.md`
+- `npm test -- --maxWorkers=2` fuehrt alle deklarierten Beta-Suiten aus und prueft die tatsaechliche vollstaendige Ausfuehrung.
+- `npm run test:inventory` prueft Testauswahl und getrennte Legacy-Suiten.
+- `npm run typecheck:beta`, `npm run lint` und `npm run scope:desktop-beta` pruefen Typen, Code und Produktgrenze.
+- `npm run changeset:beta:imports` prueft die explizite [Produktzuordnung](docs/BETA_PRODUCT_SCOPE.md); unbekannte erreichbare Aenderungen bleiben gesperrt.
+- `npm run changeset:beta:diff` prueft den dokumentierten Changeset; die Worktree-Befehle dienen der Zuordnung und stagen nichts.
+- `npm run audit:security` ermittelt den aktuellen Dependency-Pruefstand.
+- `npm run quality:beta` verbindet die in [package.json](package.json) definierten Frontend-Gates und erstellt einen Build.
+- `npm run quality:desktop-beta:installer` umfasst zusaetzlich den Windows-Installer und die Paketabnahme; Details im [Release-Ablauf](docs/DESKTOP_RELEASE_PIPELINE.md).
+- `npm run release:beta:docs` gleicht vorhandene Paketdateien und markierte Beobachtungsbloecke ab. Das ist keine neue Paketfreigabe.
 
-## UI Follow-Up Items
-- `src/components/NotificationSettingsDialog.tsx`: No user-facing confirmation when `handleSave` succeeds; add toast/snackbar so the dialog close is not the only signal. Also surface permission errors instead of logging to console.
-- `src/components/NotificationSettingsDialog.tsx`: The custom reminder unit picker falls back to a native `<select>`; swap to `Select` from the design system for consistent styling + keyboard behaviour, especially in dark mode.
-- `src/components/ui/theme-toggle.tsx`: Clipboard import/export relies on `navigator.clipboard` which fails on non-HTTPS contexts—add a fallback modal or file download and guard with feature detection.
-- Global: audit responsive states for dense cards (calendar, notification dialog) on <768px—several sections overflow because of fixed padding; see `docs/roadmaps/notification-system-roadmap.md` for pending polish.
+Einzeltests und Watch-Laeufe sind Diagnosehilfen. Neue Pruefluecken und
+Fachvertraege gehoeren in den [Produktumfang](docs/BETA_PRODUCT_SCOPE.md),
+zum Beispiel den [Projektvertrag](docs/PROJECT_DETAILS_CONTRACT.md).
 
-## Known Issues
-- Character encoding: Some tooling still misbehaves when non-ASCII umlauts (e.g., "ü", "ö", "ä") appear in source files. Stick to ASCII-friendly spellings (ue/oe/ae) or run encoding cleanup scripts before committing.
+
+## Bereitstellung
+
+`npm run build` und `npm run preview` pruefen einen Web-Build, erteilen aber
+keine Installations- oder Veroeffentlichungsfreigabe. Der spaetere Betrieb
+folgt dem [Rollout-Plan](docs/PRODUCTION_ROLLOUT_BAUPLANBUDDY.md), dem
+[Cloudflare-Labor](infra/cloudflare/README.md) und dem
+[Desktop-Release-Ablauf](docs/DESKTOP_RELEASE_PIPELINE.md).
+
+Die alten Vercel-/Netlify-Anweisungen sind im Archiv eingeordnet.
+`deploy.ps1` bleibt ein historischer Helfer und wird durch diese Dokumentation
+nicht ausgefuehrt.
+
+## Dokumentationskarte
+
+Die vollstaendige Einordnung steht in der
+[zentralen Dokumentationsuebersicht](docs/README.md), einschliesslich
+Fachvertraegen, Verlaufsjournalen, Paketnachweisen und archivierten Leitfaeden.
+
+## Historische UI-Notizen
+
+Diese frueheren Hinweise sind vor erneuter Uebernahme gegen den aktuellen
+Produktumfang und Quellcode zu pruefen; sie sind kein zweiter aktueller Arbeitsplan.
+
+- `src/components/NotificationSettingsDialog.tsx`: Nach erfolgreichem
+  `handleSave` fehlt eine nutzerseitige Bestaetigung. Toast oder Snackbar
+  ergaenzen, damit das Schliessen des Dialogs nicht das einzige Signal ist.
+  Permission-Fehler sichtbar melden statt nur in die Konsole zu schreiben.
+- `src/components/NotificationSettingsDialog.tsx`: Der eigene Picker fuer
+  Erinnerungs-Einheiten faellt auf ein natives `<select>` zurueck. Fuer
+  konsistentes Styling und Tastaturverhalten, besonders im Dark Mode, auf
+  `Select` aus dem Designsystem umstellen.
+- `src/components/ui/theme-toggle.tsx`: Clipboard-Import/-Export nutzt
+  `navigator.clipboard`, was in Nicht-HTTPS-Kontexten fehlschlagen kann.
+  Fallback per Modal oder Datei-Download ergaenzen und Feature Detection
+  einbauen.
+- Global: Responsive-Zustaende dichter Karten, besonders Kalender und
+  Benachrichtigungsdialog, unter 768px pruefen. Einige Abschnitte koennen
+  wegen fixer Abstaende ueberlaufen; offene Punkte stehen in
+  `docs/roadmaps/notification-system-roadmap.md`.
+
+## Bekannte Punkte
+- Encoding: Einige Tools reagieren weiterhin empfindlich, wenn Nicht-ASCII-
+  Umlaute wie `ue`, `oe` und `ae` nicht konsistent gehandhabt werden. In
+  Quelltexten ASCII-freundliche Schreibweisen verwenden oder vor dem Commit
+  Skripte zur Encoding-Bereinigung ausfuehren.
 
 ## Support
-- Automation & deployment scripts: see `DEPLOYMENT_GUIDE.md`
-- Environment troubleshooting: `ENVIRONMENT_CONFIG.md`
-- For UI regressions, add a smoke test checklist entry under `docs/smoke-tests/`
 
-Ready to ship? Run `npm run build` and then `./deploy.ps1` for guided deployment steps.
+Fuer Arbeitsgrundlagen und Fehlersuche die [Dokumentationsuebersicht](docs/README.md)
+verwenden. Neue Ergebnisse in der zustaendigen vorhandenen Datei dokumentieren;
+die Pflege-Regeln stehen ebenfalls dort.

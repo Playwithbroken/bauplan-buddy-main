@@ -25,7 +25,7 @@ const services = [
   { name: 'procurement-service', dir: 'services/procurement-service', entry: 'dist/services/procurement-service/src/server.js', port: '4003' },
   { name: 'delivery-service', dir: 'services/delivery-service', entry: 'dist/services/delivery-service/src/server.js', port: '4004' },
   { name: 'invoice-service', dir: 'services/invoice-service', entry: 'dist/services/invoice-service/src/server.js', port: '4005' },
-  { name: 'api-gateway', dir: 'services/api-gateway', entry: 'dist/index.js', port: gatewayPort },
+  { name: 'api-gateway', dir: 'services/api-gateway', entry: 'dist/services/api-gateway/src/index.js', port: gatewayPort },
 ];
 
 runMigrations();

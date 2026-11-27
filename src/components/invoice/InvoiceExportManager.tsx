@@ -7,14 +7,8 @@ import { Textarea } from '../ui/textarea';
 import { Badge } from '../ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Checkbox } from '../ui/checkbox';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '../ui/dialog';
+import { Dialog } from '../ui/dialog';
+import { DialogFrame } from '../ui/dialog-frame';
 import {
   Table,
   TableBody,
@@ -498,7 +492,28 @@ export const InvoiceExportManager: React.FC<InvoiceExportProps> = ({
 
       {/* Batch Export Dialog */}
       <Dialog open={showExportDialog} onOpenChange={setShowExportDialog}>
-        <DialogContent className="max-w-lg">
+        <DialogFrame
+          title="Batch Export Einstellungen"
+          description={`Konfigurieren Sie die Export-Optionen fuer ${selectedInvoices.length} ausgewaehlte Rechnungen`}
+          width="max-w-xl"
+          minWidth={560}
+          onClose={() => setShowExportDialog(false)}
+          footer={
+            <>
+              <Button variant="outline" onClick={() => setShowExportDialog(false)}>
+                Abbrechen
+              </Button>
+              <Button onClick={handleBatchExport} disabled={isExporting}>
+                {isExporting ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <Download className="h-4 w-4 mr-2" />
+                )}
+                Exportieren
+              </Button>
+            </>
+          }
+        >
           <DialogHeader>
             <DialogTitle>Batch Export Einstellungen</DialogTitle>
             <DialogDescription>
@@ -586,25 +601,33 @@ export const InvoiceExportManager: React.FC<InvoiceExportProps> = ({
             </div>
           </div>
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowExportDialog(false)}>
-              Abbrechen
-            </Button>
-            <Button onClick={handleBatchExport} disabled={isExporting}>
-              {isExporting ? (
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-              ) : (
-                <Download className="h-4 w-4 mr-2" />
-              )}
-              Exportieren
-            </Button>
-          </DialogFooter>
-        </DialogContent>
+        </DialogFrame>
       </Dialog>
 
       {/* Email Dialog */}
       <Dialog open={showEmailDialog} onOpenChange={setShowEmailDialog}>
-        <DialogContent className="max-w-2xl">
+        <DialogFrame
+          title="Rechnung per E-Mail senden"
+          description={`Rechnung ${currentInvoice?.number ?? ''} an ${currentInvoice?.customerName ?? ''} senden`}
+          width="max-w-3xl"
+          minWidth={760}
+          onClose={() => setShowEmailDialog(false)}
+          footer={
+            <>
+              <Button variant="outline" onClick={() => setShowEmailDialog(false)}>
+                Abbrechen
+              </Button>
+              <Button onClick={handleSendEmail} disabled={isSendingEmail}>
+                {isSendingEmail ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4 mr-2" />
+                )}
+                E-Mail senden
+              </Button>
+            </>
+          }
+        >
           <DialogHeader>
             <DialogTitle>Rechnung per E-Mail senden</DialogTitle>
             <DialogDescription>
@@ -700,20 +723,7 @@ export const InvoiceExportManager: React.FC<InvoiceExportProps> = ({
             </div>
           </div>
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowEmailDialog(false)}>
-              Abbrechen
-            </Button>
-            <Button onClick={handleSendEmail} disabled={isSendingEmail}>
-              {isSendingEmail ? (
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-              ) : (
-                <Send className="h-4 w-4 mr-2" />
-              )}
-              E-Mail senden
-            </Button>
-          </DialogFooter>
-        </DialogContent>
+        </DialogFrame>
       </Dialog>
     </div>
   );

@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useForm, useFieldArray } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolver } from '@/lib/zodResolver';
 import * as z from 'zod';
 import { format } from 'date-fns';
 import { de } from 'date-fns/locale';
@@ -324,6 +324,7 @@ export const PurchaseOrderDialog: React.FC<PurchaseOrderDialogProps> = ({
         minWidth={800}
         maxWidth={1400}
         preventOutsideClose={true}
+        autosave={false}
         title={<span>Neue Bestellung erstellen</span>}
         description={<DialogDescription>Erstellen Sie eine Bestellung für Materialien oder Dienstleistungen.</DialogDescription>}
         footer={

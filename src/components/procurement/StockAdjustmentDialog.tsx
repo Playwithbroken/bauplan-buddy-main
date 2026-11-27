@@ -1,15 +1,9 @@
 import React from 'react';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Dialog } from '@/components/ui/dialog';
+import { DialogFrame } from '@/components/ui/dialog-frame';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -24,12 +18,12 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { useAdjustStock } from '@/hooks/useProcurementApi';
 import type { InventoryItem } from '@/types/procurement';
-import { Package, TrendingUp, TrendingDown, RefreshCcw } from 'lucide-react';
+import { Package, RefreshCcw, TrendingDown, TrendingUp } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 
 const adjustmentSchema = z.object({
   adjustmentType: z.enum(['increase', 'decrease', 'set']),
-  quantity: z.number().positive('Menge muss größer als 0 sein'),
+  quantity: z.number().positive('Menge muss groesser als 0 sein'),
   reason: z.string().min(3, 'Bitte geben Sie einen Grund an'),
   reference: z.string().optional(),
 });
@@ -74,7 +68,7 @@ export const StockAdjustmentDialog: React.FC<StockAdjustmentDialogProps> = ({
 
   const calculateNewStock = () => {
     if (!item || !quantity) return item?.onHand || 0;
-    
+
     switch (adjustmentType) {
       case 'increase':
         return item.onHand + quantity;
@@ -85,6 +79,11 @@ export const StockAdjustmentDialog: React.FC<StockAdjustmentDialogProps> = ({
       default:
         return item.onHand;
     }
+  };
+
+  const closeDialog = () => {
+    onOpenChange(false);
+    reset();
   };
 
   const onSubmit = async (data: AdjustmentFormData) => {
@@ -101,11 +100,10 @@ export const StockAdjustmentDialog: React.FC<StockAdjustmentDialogProps> = ({
 
       toast({
         title: 'Bestand angepasst',
-        description: `Lagerbestand für ${item.name} wurde erfolgreich angepasst.`,
+        description: `Lagerbestand fuer ${item.name} wurde erfolgreich angepasst.`,
       });
 
-      onOpenChange(false);
-      reset();
+      closeDialog();
       onSuccess?.();
     } catch (error) {
       toast({
@@ -123,38 +121,62 @@ export const StockAdjustmentDialog: React.FC<StockAdjustmentDialogProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
+      <DialogFrame
+        title={
           <div className="flex items-center gap-2">
             <Package className="h-5 w-5 text-primary" />
-            <DialogTitle>Lagerbestand anpassen</DialogTitle>
+            <span>Lagerbestand anpassen</span>
           </div>
-          <DialogDescription>
-            Passen Sie den Lagerbestand für {item.name} ({item.sku}) an.
-          </DialogDescription>
-        </DialogHeader>
-
+        }
+        description={`Passen Sie den Lagerbestand fuer ${item.name} (${item.sku}) an.`}
+        width="max-w-lg"
+        minWidth={560}
+        onClose={closeDialog}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={closeDialog}
+              disabled={isSubmitting}
+            >
+              Abbrechen
+            </Button>
+            <Button type="submit" form="stock-adjustment-form" disabled={isSubmitting}>
+              {isSubmitting ? 'Wird gespeichert...' : 'Bestand anpassen'}
+            </Button>
+          </>
+        }
+      >
         <div className="space-y-4">
-          {/* Current Stock Info */}
           <div className="rounded-lg border bg-muted/50 p-4">
             <div className="grid grid-cols-3 gap-4 text-sm">
               <div>
                 <p className="text-muted-foreground">Aktuell</p>
-                <p className="text-lg font-semibold">{item.onHand} {item.unit}</p>
+                <p className="text-lg font-semibold">
+                  {item.onHand} {item.unit}
+                </p>
               </div>
               <div>
                 <p className="text-muted-foreground">Reserviert</p>
-                <p className="text-lg font-semibold">{item.reserved} {item.unit}</p>
+                <p className="text-lg font-semibold">
+                  {item.reserved} {item.unit}
+                </p>
               </div>
               <div>
-                <p className="text-muted-foreground">Verfügbar</p>
-                <p className="text-lg font-semibold">{available} {item.unit}</p>
+                <p className="text-muted-foreground">Verfuegbar</p>
+                <p className="text-lg font-semibold">
+                  {available} {item.unit}
+                </p>
               </div>
             </div>
           </div>
 
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            {/* Adjustment Type */}
+          <form
+            id="stock-adjustment-form"
+            onSubmit={handleSubmit(onSubmit)}
+            className="space-y-4"
+          >
             <div className="space-y-2">
               <Label htmlFor="adjustmentType">
                 Anpassungstyp <span className="text-red-500">*</span>
@@ -172,7 +194,7 @@ export const StockAdjustmentDialog: React.FC<StockAdjustmentDialogProps> = ({
                   <SelectItem value="increase">
                     <div className="flex items-center gap-2">
                       <TrendingUp className="h-4 w-4 text-green-600" />
-                      <span>Erhöhen (Zugang)</span>
+                      <span>Erhoehen (Zugang)</span>
                     </div>
                   </SelectItem>
                   <SelectItem value="decrease">
@@ -191,7 +213,6 @@ export const StockAdjustmentDialog: React.FC<StockAdjustmentDialogProps> = ({
               </Select>
             </div>
 
-            {/* Quantity */}
             <div className="space-y-2">
               <Label htmlFor="quantity">
                 Menge ({item.unit}) <span className="text-red-500">*</span>
@@ -208,13 +229,14 @@ export const StockAdjustmentDialog: React.FC<StockAdjustmentDialogProps> = ({
               )}
             </div>
 
-            {/* New Stock Preview */}
             {quantity > 0 && (
               <div className="rounded-lg border bg-primary/5 p-3">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-medium">Neuer Bestand:</span>
                   <div className="flex items-center gap-2">
-                    <Badge variant={newStock >= item.reorderPoint ? 'default' : 'destructive'}>
+                    <Badge
+                      variant={newStock >= item.reorderPoint ? 'default' : 'destructive'}
+                    >
                       {newStock} {item.unit}
                     </Badge>
                     {adjustmentType === 'increase' && (
@@ -227,13 +249,13 @@ export const StockAdjustmentDialog: React.FC<StockAdjustmentDialogProps> = ({
                 </div>
                 {newStock < item.reorderPoint && (
                   <p className="mt-2 text-xs text-amber-600">
-                    ⚠️ Achtung: Neuer Bestand liegt unter dem Mindestbestand ({item.reorderPoint} {item.unit})
+                    Achtung: Neuer Bestand liegt unter dem Mindestbestand (
+                    {item.reorderPoint} {item.unit})
                   </p>
                 )}
               </div>
             )}
 
-            {/* Reason */}
             <div className="space-y-2">
               <Label htmlFor="reason">
                 Grund <span className="text-red-500">*</span>
@@ -249,7 +271,6 @@ export const StockAdjustmentDialog: React.FC<StockAdjustmentDialogProps> = ({
               )}
             </div>
 
-            {/* Reference */}
             <div className="space-y-2">
               <Label htmlFor="reference">Referenz (optional)</Label>
               <Input
@@ -258,26 +279,9 @@ export const StockAdjustmentDialog: React.FC<StockAdjustmentDialogProps> = ({
                 placeholder="Belegnummer, Inventur-ID, etc."
               />
             </div>
-
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  onOpenChange(false);
-                  reset();
-                }}
-                disabled={isSubmitting}
-              >
-                Abbrechen
-              </Button>
-              <Button type="submit" disabled={isSubmitting}>
-                {isSubmitting ? 'Wird gespeichert...' : 'Bestand anpassen'}
-              </Button>
-            </DialogFooter>
           </form>
         </div>
-      </DialogContent>
+      </DialogFrame>
     </Dialog>
   );
 };

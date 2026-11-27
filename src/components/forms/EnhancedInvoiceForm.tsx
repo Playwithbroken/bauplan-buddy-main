@@ -1,6 +1,6 @@
 import React, { useState, useCallback } from 'react';
 import { useForm, useFieldArray } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolver } from '@/lib/zodResolver';
 import { z } from 'zod';
 import { Plus, Trash2, Calculator, FileText, Save, Send, Eye } from 'lucide-react';
 import { Button } from '@/components/ui/button';

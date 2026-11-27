@@ -1,5 +1,10 @@
 ﻿# Backend Implementation Roadmap
 
+> **Historischer Architekturentwurf.** Framework-Auswahl, Serviceaufteilung und
+> Sprintplan beschreiben die urspruengliche Planung, keinen heutigen Umbauauftrag.
+> Fuer die bestehende Implementierung gelten [Backend-Einstieg](../backend/README.md),
+> [Produktumfang](BETA_PRODUCT_SCOPE.md) und [Dokumentationsuebersicht](README.md).
+
 ## 1. Service Boundaries & Responsibilities
 
 | Service | Responsibility | Tech Stack |

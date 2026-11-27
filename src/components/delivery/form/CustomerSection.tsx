@@ -8,15 +8,18 @@ import type { DeliveryNoteFormData } from '@/services/deliveryNoteService';
 export interface CustomerSectionProps {
   data: DeliveryNoteFormData;
   onChange: (field: keyof DeliveryNoteFormData, value: string) => void;
+  locked?: boolean;
 }
 
 export const DeliveryNoteCustomerSection: React.FC<CustomerSectionProps> = ({
   data,
-  onChange
+  onChange,
+  locked = false
 }) => (
   <Card>
     <CardHeader>
       <CardTitle>Kundendaten</CardTitle>
+      {locked && <p className="text-sm text-muted-foreground">Fest mit dem Projekt und den zentralen Firmendaten verknüpft.</p>}
     </CardHeader>
     <CardContent className="space-y-4">
       <div className="space-y-2">
@@ -24,6 +27,7 @@ export const DeliveryNoteCustomerSection: React.FC<CustomerSectionProps> = ({
         <Input
           id="customer-name"
           value={data.customerName}
+          disabled={locked}
           onChange={event => onChange('customerName', event.target.value)}
           placeholder="Firma oder Ansprechpartner"
           required
@@ -35,6 +39,7 @@ export const DeliveryNoteCustomerSection: React.FC<CustomerSectionProps> = ({
         <Input
           id="customer-id"
           value={data.customerId}
+          disabled={locked}
           onChange={event => onChange('customerId', event.target.value)}
           placeholder="Optional"
         />
@@ -45,6 +50,7 @@ export const DeliveryNoteCustomerSection: React.FC<CustomerSectionProps> = ({
         <Textarea
           id="customer-address"
           value={data.customerAddress}
+          disabled={locked}
           onChange={event => onChange('customerAddress', event.target.value)}
           placeholder="Strasse, PLZ, Ort"
           required
@@ -54,4 +60,3 @@ export const DeliveryNoteCustomerSection: React.FC<CustomerSectionProps> = ({
     </CardContent>
   </Card>
 );
-

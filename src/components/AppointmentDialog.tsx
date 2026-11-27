@@ -831,7 +831,7 @@ const AppointmentDialog = ({
       >
         <div className="space-y-6">
           {/* Main Appointment Details */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 dialog-md:grid-cols-2 gap-6">
             <div className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="title">Titel</Label>
@@ -1001,7 +1001,7 @@ const AppointmentDialog = ({
           <Separator />
 
           {/* Resources & Team */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 dialog-md:grid-cols-2 gap-6">
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <Label className="flex items-center gap-2">
@@ -1059,7 +1059,7 @@ const AppointmentDialog = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 dialog-md:grid-cols-2 gap-6">
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <Label className="flex items-center gap-2">Teilnehmer</Label>
@@ -1165,13 +1165,10 @@ const AppointmentDialog = ({
           {/* Recurrence Options */}
           <div className="col-span-full">
             <RecurrenceOptions
-              enabled={formData.isRecurring || false}
               pattern={formData.recurrencePattern!}
-              onEnabledChange={(enabled) =>
-                setFormData((prev) => ({ ...prev, isRecurring: enabled }))
-              }
+              startDate={formData.date}
               onPatternChange={(pattern) =>
-                setFormData((prev) => ({ ...prev, recurrencePattern: pattern }))
+                setFormData((prev) => ({ ...prev, recurrencePattern: pattern, isRecurring: pattern.type !== "none" }))
               }
             />
           </div>
@@ -1190,8 +1187,8 @@ const AppointmentDialog = ({
             </div>
 
             {formData.emailNotifications.enabled && (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 animate-in fade-in slide-in-from-top-2 duration-300">
-                <div className="md:col-span-2 space-y-4">
+              <div className="grid grid-cols-1 dialog-md:grid-cols-3 gap-6 animate-in fade-in slide-in-from-top-2 duration-300">
+                <div className="dialog-md:col-span-2 space-y-4">
                   <div className="space-y-2">
                     <Label>Empfänger hinzufügen (E-Mail)</Label>
                     <div className="flex gap-2">
@@ -1357,9 +1354,8 @@ const AppointmentDialog = ({
           {showConflicts && (
             <div className="col-span-full animate-in slide-in-from-bottom-2 duration-300">
               <ConflictVisualization
-                conflicts={conflictAnalysis.conflicts}
-                warnings={conflictAnalysis.warnings}
-                onAnalyzeAlternatives={() => setShowAlternatives(true)}
+                analysis={conflictAnalysis}
+                onSuggestAlternatives={() => setShowAlternatives(true)}
               />
             </div>
           )}
@@ -1384,7 +1380,7 @@ const AppointmentDialog = ({
                 </div>
               </CardHeader>
               <CardContent className="pb-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 dialog-sm:grid-cols-2 dialog-md:grid-cols-3 gap-3">
                   {alternativeTimeSlots.length === 0 ? (
                     <div className="col-span-full py-4 text-center text-sm text-gray-500 italic">
                       Suche nach Alternativen...

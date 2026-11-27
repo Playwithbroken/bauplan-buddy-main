@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect } from "react";
+import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,204 +36,32 @@ import {
   X,
 } from "lucide-react";
 import { LayoutWithSidebar } from "@/components/LayoutWithSidebar";
-import { userGuides } from "@/content/userGuides";
-import { troubleshootingGuides, faqData } from "@/content/troubleshooting";
-import { DocumentationService } from "@/services/documentationService";
-import type {
-  SearchResult,
-  DocumentationSection as DocumentationSectionType,
-} from "@/types/documentation";
-
-interface DocumentationSection {
-  id: string;
-  title: string;
-  icon: React.ReactNode;
-  description: string;
-  articles: DocumentationArticle[];
-}
-
-interface DocumentationArticle {
-  id: string;
-  title: string;
-  content: string;
-  tags: string[];
-  difficulty: "Anfänger" | "Fortgeschritten" | "Experte";
-  lastUpdated: string;
-  readTime: string;
-  type: "guide" | "tutorial" | "reference" | "faq";
-}
+import { useDocumentationPageState } from "@/components/documentation/useDocumentationPageState";
+import { PageHeaderCard, PageFilterBar } from "@/components/ui/page-patterns";
 
 const Documentation: React.FC = () => {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedSection, setSelectedSection] = useState<string | null>(null);
-  const [selectedArticle, setSelectedArticle] = useState<string | null>(null);
-  const [expandedSections, setExpandedSections] = useState<Set<string>>(
-    new Set()
-  );
-  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
-  const [isSearchMode, setIsSearchMode] = useState(false);
-  const [searchFilters, setSearchFilters] = useState({
-    difficulty: [] as string[],
-    type: [] as string[],
-    section: [] as string[],
-  });
-  const [showFilters, setShowFilters] = useState(false);
-
-  const documentationSections: DocumentationSection[] = useMemo(
-    () => [
-      {
-        id: "getting-started",
-        title: "Erste Schritte",
-        icon: <BookOpen className="h-5 w-5" />,
-        description: "Grundlagen und Einrichtung von Bauplan Buddy",
-        articles: [
-          {
-            id: "interface-overview",
-            title: "Benutzeroberfläche im Überblick",
-            content:
-              "Lernen Sie die wichtigsten Elemente der Benutzeroberfläche kennen...",
-            tags: ["Interface", "Navigation", "Grundlagen"],
-            difficulty: "Anfänger",
-            lastUpdated: "2024-03-13",
-            readTime: "7 min",
-            type: "guide",
-          },
-        ],
-      },
-      {
-        id: "appointments",
-        title: "Terminverwaltung",
-        icon: <Calendar className="h-5 w-5" />,
-        description: "Termine erstellen, verwalten und organisieren",
-        articles: Object.entries(userGuides.appointments).map(
-          ([key, guide]) => ({
-            id: key,
-            title: guide.title,
-            content: guide.content,
-            tags: guide.tags,
-            difficulty: guide.difficulty as
-              | "Anfänger"
-              | "Fortgeschritten"
-              | "Experte",
-            lastUpdated: "2024-03-15",
-            readTime: guide.readTime,
-            type: "guide" as const,
-          })
-        ),
-      },
-      {
-        id: "projects",
-        title: "Projektverwaltung",
-        icon: <FolderOpen className="h-5 w-5" />,
-        description: "Projekte planen, überwachen und abschließen",
-        articles: Object.entries(userGuides.projects).map(([key, guide]) => ({
-          id: key,
-          title: guide.title,
-          content: guide.content,
-          tags: guide.tags,
-          difficulty: guide.difficulty as
-            | "Anfänger"
-            | "Fortgeschritten"
-            | "Experte",
-          lastUpdated: "2024-03-14",
-          readTime: guide.readTime,
-          type: "guide" as const,
-        })),
-      },
-      {
-        id: "calendar",
-        title: "Kalender-Integration",
-        icon: <Calendar className="h-5 w-5" />,
-        description: "Externe Kalender verbinden und synchronisieren",
-        articles: Object.entries(userGuides.calendar).map(([key, guide]) => ({
-          id: key,
-          title: guide.title,
-          content: guide.content,
-          tags: guide.tags,
-          difficulty: guide.difficulty as
-            | "Anfänger"
-            | "Fortgeschritten"
-            | "Experte",
-          lastUpdated: "2024-03-12",
-          readTime: guide.readTime,
-          type: "guide" as const,
-        })),
-      },
-      {
-        id: "troubleshooting",
-        title: "Problemlösung",
-        icon: <HelpCircle className="h-5 w-5" />,
-        description: "Häufige Probleme und deren Lösungen",
-        articles: Object.entries(troubleshootingGuides).map(([key, guide]) => ({
-          id: key,
-          title: guide.title,
-          content: guide.content,
-          tags: guide.tags,
-          difficulty: guide.difficulty as
-            | "Anfänger"
-            | "Fortgeschritten"
-            | "Experte",
-          lastUpdated: "2024-03-10",
-          readTime: guide.readTime,
-          type: "faq" as const,
-        })),
-      },
-    ],
-    []
-  );
-
-  // Handle search with debouncing
-  const performSearch = useCallback(
-    (query: string) => {
-      if (!query.trim()) {
-        setSearchResults([]);
-        setIsSearchMode(false);
-        return;
-      }
-
-      // Use the advanced search from DocumentationService
-      const results = DocumentationService.searchArticles(query);
-
-      // Apply filters if any
-      let filteredResults = results;
-
-      if (searchFilters.difficulty.length > 0) {
-        filteredResults = filteredResults.filter((result) =>
-          searchFilters.difficulty.includes(result.article.difficulty)
-        );
-      }
-
-      if (searchFilters.type.length > 0) {
-        filteredResults = filteredResults.filter((result) =>
-          searchFilters.type.includes(result.article.type)
-        );
-      }
-
-      if (searchFilters.section.length > 0) {
-        filteredResults = filteredResults.filter((result) =>
-          searchFilters.section.includes(result.sectionId)
-        );
-      }
-
-      setSearchResults(filteredResults);
-      setIsSearchMode(true);
-    },
-    [searchFilters]
-  );
-
-  // Debounced search effect
-  useEffect(() => {
-    const timeoutId = setTimeout(() => {
-      performSearch(searchQuery);
-    }, 300);
-
-    return () => clearTimeout(timeoutId);
-  }, [searchQuery, performSearch]);
-
-  const filteredContent = useMemo(() => {
-    if (isSearchMode) return [];
-    return documentationSections;
-  }, [isSearchMode, documentationSections]);
+  const {
+    searchQuery,
+    setSearchQuery,
+    selectedSection,
+    selectedArticle,
+    expandedSections,
+    searchResults,
+    isSearchMode,
+    searchFilters,
+    showFilters,
+    setShowFilters,
+    documentationSections,
+    filteredContent,
+    activeArticle,
+    clearSearch,
+    toggleFilter,
+    clearAllFilters,
+    hasActiveFilters,
+    toggleSection,
+    openArticle,
+    closeArticle,
+  } = useDocumentationPageState();
 
   // Safer highlight implementation to avoid regex injection and XSS via innerHTML
   const escapeHtml = (str: string) =>
@@ -258,47 +86,6 @@ const Documentation: React.FC = () => {
           : escapeHtml(part)
       )
       .join("");
-  };
-
-  const clearSearch = () => {
-    setSearchQuery("");
-    setSearchResults([]);
-    setIsSearchMode(false);
-  };
-
-  const toggleFilter = (
-    filterType: "difficulty" | "type" | "section",
-    value: string
-  ) => {
-    setSearchFilters((prev) => ({
-      ...prev,
-      [filterType]: prev[filterType].includes(value)
-        ? prev[filterType].filter((v) => v !== value)
-        : [...prev[filterType], value],
-    }));
-  };
-
-  const clearAllFilters = () => {
-    setSearchFilters({
-      difficulty: [],
-      type: [],
-      section: [],
-    });
-  };
-
-  const hasActiveFilters =
-    searchFilters.difficulty.length > 0 ||
-    searchFilters.type.length > 0 ||
-    searchFilters.section.length > 0;
-
-  const toggleSection = (sectionId: string) => {
-    const newExpanded = new Set(expandedSections);
-    if (newExpanded.has(sectionId)) {
-      newExpanded.delete(sectionId);
-    } else {
-      newExpanded.add(sectionId);
-    }
-    setExpandedSections(newExpanded);
   };
 
   const getDifficultyColor = (difficulty: string) => {
@@ -336,17 +123,19 @@ const Documentation: React.FC = () => {
         { label: "Dokumentation" },
       ]}
     >
-      <div className="container mx-auto p-6 max-w-7xl">
-        <div className="mb-8">
-          <p className="text-lg text-gray-600 mb-6">
-            Umfassende Anleitungen und Hilfestellungen für Bauplan Buddy
-          </p>
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        <div className="mb-8 space-y-4">
+          <PageHeaderCard
+            eyebrow="Hilfe & Wissen"
+            title="Dokumentation"
+            description="Umfassende Anleitungen, Referenzen und Hilfestellungen fuer Bauplan Buddy."
+          />
 
           {/* Enhanced Search Bar */}
           <div className="space-y-4">
-            <div className="flex gap-2 max-w-2xl">
+            <PageFilterBar className="max-w-4xl">
               <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 transform text-gray-400" />
                 <Input
                   placeholder="Dokumentation durchsuchen..."
                   value={searchQuery}
@@ -358,7 +147,7 @@ const Documentation: React.FC = () => {
                     variant="ghost"
                     size="sm"
                     onClick={clearSearch}
-                    className="absolute right-1 top-1/2 transform -translate-y-1/2 h-8 w-8 p-0"
+                    className="absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2 transform p-0"
                   >
                     <X className="h-4 w-4" />
                   </Button>
@@ -367,7 +156,7 @@ const Documentation: React.FC = () => {
               <Button
                 variant={showFilters ? "default" : "outline"}
                 onClick={() => setShowFilters(!showFilters)}
-                className="flex items-center gap-2"
+                className="flex items-center gap-2 md:self-stretch"
               >
                 <Filter className="h-4 w-4" />
                 Filter
@@ -379,7 +168,7 @@ const Documentation: React.FC = () => {
                   </Badge>
                 )}
               </Button>
-            </div>
+            </PageFilterBar>
 
             {/* Search Filters */}
             {showFilters && (
@@ -398,7 +187,7 @@ const Documentation: React.FC = () => {
                     )}
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                     {/* Difficulty Filter */}
                     <div>
                       <label className="text-sm font-medium">
@@ -491,7 +280,7 @@ const Documentation: React.FC = () => {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
           {/* Sidebar Navigation */}
           <div className="lg:col-span-1">
             <Card>
@@ -511,9 +300,7 @@ const Documentation: React.FC = () => {
                             key={`${result.sectionId}-${result.article.id}`}
                             className="p-3 border rounded-lg hover:shadow-sm transition-shadow cursor-pointer bg-white"
                             onClick={() => {
-                              setSelectedSection(result.sectionId);
-                              setSelectedArticle(result.article.id);
-                              setIsSearchMode(false);
+                              openArticle(result.sectionId, result.article.id);
                             }}
                           >
                             <div className="flex items-start justify-between mb-2">
@@ -600,8 +387,7 @@ const Documentation: React.FC = () => {
                                 size="sm"
                                 className="w-full justify-start h-auto p-2"
                                 onClick={() => {
-                                  setSelectedSection(section.id);
-                                  setSelectedArticle(article.id);
+                                  openArticle(section.id, article.id);
                                 }}
                               >
                                 <div className="flex items-center gap-2 text-left">
@@ -631,46 +417,21 @@ const Documentation: React.FC = () => {
                   <div className="flex items-start justify-between">
                     <div>
                       <CardTitle className="text-2xl mb-2">
-                        {
-                          filteredContent
-                            .find((s) => s.id === selectedSection)
-                            ?.articles.find((a) => a.id === selectedArticle)
-                            ?.title
-                        }
+                        {activeArticle?.title}
                       </CardTitle>
                       <div className="flex items-center gap-4 text-sm text-gray-600">
                         <div className="flex items-center gap-1">
                           <Info className="h-4 w-4" />
-                          {
-                            filteredContent
-                              .find((s) => s.id === selectedSection)
-                              ?.articles.find((a) => a.id === selectedArticle)
-                              ?.readTime
-                          }
+                          {activeArticle?.readTime}
                         </div>
                         <Badge
-                          className={getDifficultyColor(
-                            filteredContent
-                              .find((s) => s.id === selectedSection)
-                              ?.articles.find((a) => a.id === selectedArticle)
-                              ?.difficulty || ""
-                          )}
+                          className={getDifficultyColor(activeArticle?.difficulty || "")}
                         >
-                          {
-                            filteredContent
-                              .find((s) => s.id === selectedSection)
-                              ?.articles.find((a) => a.id === selectedArticle)
-                              ?.difficulty
-                          }
+                          {activeArticle?.difficulty}
                         </Badge>
                         <span>
                           Zuletzt aktualisiert:{" "}
-                          {
-                            filteredContent
-                              .find((s) => s.id === selectedSection)
-                              ?.articles.find((a) => a.id === selectedArticle)
-                              ?.lastUpdated
-                          }
+                          {activeArticle?.lastUpdated}
                         </span>
                       </div>
                     </div>
@@ -678,8 +439,7 @@ const Documentation: React.FC = () => {
                       variant="outline"
                       size="sm"
                       onClick={() => {
-                        setSelectedSection(null);
-                        setSelectedArticle(null);
+                        closeArticle();
                       }}
                     >
                       Zurück zur Übersicht
@@ -689,20 +449,12 @@ const Documentation: React.FC = () => {
                 <CardContent>
                   <div className="prose max-w-none">
                     <p>
-                      {
-                        filteredContent
-                          .find((s) => s.id === selectedSection)
-                          ?.articles.find((a) => a.id === selectedArticle)
-                          ?.content
-                      }
+                      {activeArticle?.content}
                     </p>
 
                     {/* Tags */}
                     <div className="flex flex-wrap gap-2 mt-6">
-                      {filteredContent
-                        .find((s) => s.id === selectedSection)
-                        ?.articles.find((a) => a.id === selectedArticle)
-                        ?.tags.map((tag) => (
+                      {activeArticle?.tags.map((tag) => (
                           <Badge key={tag} variant="outline">
                             {tag}
                           </Badge>
@@ -725,8 +477,7 @@ const Documentation: React.FC = () => {
                         variant="outline"
                         className="h-auto p-4 flex flex-col gap-2"
                         onClick={() => {
-                          setSelectedSection("getting-started");
-                          setSelectedArticle("installation");
+                          openArticle("getting-started", "installation");
                         }}
                       >
                         <BookOpen className="h-6 w-6" />
@@ -740,8 +491,7 @@ const Documentation: React.FC = () => {
                         variant="outline"
                         className="h-auto p-4 flex flex-col gap-2"
                         onClick={() => {
-                          setSelectedSection("appointments");
-                          setSelectedArticle("create-appointment");
+                          openArticle("appointments", "create-appointment");
                         }}
                       >
                         <Calendar className="h-6 w-6" />
@@ -755,8 +505,7 @@ const Documentation: React.FC = () => {
                         variant="outline"
                         className="h-auto p-4 flex flex-col gap-2"
                         onClick={() => {
-                          setSelectedSection("troubleshooting");
-                          setSelectedArticle("login-issues");
+                          openArticle("troubleshooting", "login-issues");
                         }}
                       >
                         <HelpCircle className="h-6 w-6" />
@@ -790,8 +539,7 @@ const Documentation: React.FC = () => {
                             key={article.id}
                             className="p-4 border rounded-lg hover:shadow-sm transition-shadow cursor-pointer"
                             onClick={() => {
-                              setSelectedSection(section.id);
-                              setSelectedArticle(article.id);
+                              openArticle(section.id, article.id);
                             }}
                           >
                             <div className="flex items-start justify-between mb-2">

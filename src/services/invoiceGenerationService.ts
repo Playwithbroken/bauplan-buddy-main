@@ -1,5 +1,9 @@
+import { REVERSE_CHARGE_INVOICE_NOTE } from '../../backend/common/src/invoiceTaxNotice';
 import jsPDF from 'jspdf';
 import DocumentNumberingService from './documentNumberingService';
+import { buildInvoicePdfDocument } from '@/domain/invoicePdf';
+import { generateLocalPdfBlob } from '@/domain/localPdfExport';
+import type { BillingProfile, PrintSettings } from '@/components/settings/printSettingsTypes';
 
 const DEFAULT_SECTION_TITLE = 'Leistungen';
 
@@ -25,6 +29,7 @@ export interface InvoicePosition {
 }
 
 export interface InvoiceData {
+  documentTemplate?: import('@/domain/documentTemplates').DocumentTemplate;
   id: string;
   number: string;
   date: string;
@@ -39,9 +44,11 @@ export interface InvoiceData {
   subtotal: number;
   taxAmount: number;
   total: number;
+  taxTreatment?: 'standard' | 'reverse_charge_13b';
+  taxNote?: string;
   paymentTerms: string;
   notes?: string;
-  status: 'draft' | 'sent' | 'paid' | 'overdue' | 'cancelled';
+  status: 'draft' | 'released' | 'sent' | 'paid' | 'overdue' | 'cancelled';
   createdBy: string;
   createdAt: string;
   sentAt?: string;
@@ -64,23 +71,54 @@ export interface CompanyInfo {
   bic?: string;
 }
 
+export class InvoiceIssuerConfigurationError extends Error {
+  constructor(public readonly missingFields: string[]) {
+    super(`Rechnungssteller unvollstaendig: ${missingFields.join(', ')}`);
+    this.name = 'InvoiceIssuerConfigurationError';
+  }
+}
+
+const EMPTY_COMPANY_INFO: CompanyInfo = {
+  name: '',
+  address: '',
+  city: '',
+  postalCode: '',
+  country: 'Deutschland',
+  phone: '',
+  email: '',
+};
+
+const parseOnboardingCompanyInfo = (): Partial<CompanyInfo> | null => {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem('bauplan-buddy-onboarding');
+    if (!raw) return null;
+    const company = JSON.parse(raw)?.companyInfo;
+    if (!company || typeof company !== 'object') return null;
+    const addressParts = String(company.address ?? '').split(',').map((part) => part.trim()).filter(Boolean);
+    const location = addressParts.at(-1) ?? '';
+    const locationMatch = /^(\d{5})\s+(.+)$/.exec(location);
+    const taxId = String(company.taxId ?? '').trim();
+    return {
+      name: String(company.name ?? '').trim(),
+      address: locationMatch ? addressParts.slice(0, -1).join(', ') : String(company.address ?? '').trim(),
+      postalCode: locationMatch?.[1] ?? '',
+      city: locationMatch?.[2] ?? '',
+      phone: String(company.phone ?? '').trim(),
+      email: String(company.email ?? '').trim(),
+      ...(taxId.toUpperCase().startsWith('DE') ? { vatNumber: taxId } : { taxNumber: taxId }),
+    };
+  } catch {
+    return null;
+  }
+};
+
 export class InvoiceGenerationService {
   private static instance: InvoiceGenerationService;
   
   private companyInfo: CompanyInfo = {
-    name: "Bauplan Buddy GmbH",
-    address: "Musterstrasse 123",
-    city: "80331 Muenchen",
-    postalCode: "80331",
-    country: "Deutschland",
-    phone: "+49 89 123456789",
-    email: "info@bauplan-buddy.de",
-    website: "www.bauplan-buddy.de",
-    taxNumber: "123/456/78901",
-    vatNumber: "DE123456789",
-    bankName: "Muster Bank",
-    iban: "DE89 3704 0044 0532 0130 00",
-    bic: "COBADEFFXXX"
+    ...EMPTY_COMPANY_INFO,
+    ...(parseOnboardingCompanyInfo() ?? {}),
   };
 
   public static getInstance(): InvoiceGenerationService {
@@ -155,7 +193,65 @@ export class InvoiceGenerationService {
   /**
    * Generate PDF invoice
    */
-  public async generateInvoicePDF(invoice: InvoiceData): Promise<Blob> {
+  public async generateInvoicePDF(invoice: InvoiceData, presentation?: Pick<PrintSettings, 'orientation' | 'paper'>): Promise<Blob> {
+    this.assertCompanyInfoComplete();
+    const layout: PrintSettings = {
+      logoDataUrl: '', logoName: '', logoSize: 'medium', logoPlacement: 'beside',
+      letterhead: [this.companyInfo.name, this.companyInfo.address, `${this.companyInfo.postalCode} ${this.companyInfo.city}`].filter(Boolean).join('\n'),
+      footer: '', paperSize: 'A4', orientation: presentation?.orientation ?? 'portrait', marginPreset: 'normal', paper: presentation?.paper ?? 'digital',
+    };
+    const billingProfile: BillingProfile = {
+      supplierName: this.companyInfo.name,
+      supplierAddress: [this.companyInfo.address, `${this.companyInfo.postalCode} ${this.companyInfo.city}`, this.companyInfo.country].filter(Boolean).join('\n'),
+      supplierPostalAddress: { street: this.companyInfo.address, postalCode: this.companyInfo.postalCode, city: this.companyInfo.city, countryCode: this.companyInfo.country === 'Deutschland' ? 'DE' : this.companyInfo.country },
+      supplierTaxId: this.companyInfo.vatNumber || this.companyInfo.taxNumber || '',
+      supplierPhone: this.companyInfo.phone,
+      supplierElectronicAddress: this.companyInfo.email,
+      supplierElectronicAddressScheme: 'EM',
+      bankName: this.companyInfo.bankName || '', iban: this.companyInfo.iban || '', bic: this.companyInfo.bic || '',
+      paymentMeansCode: '58', paymentNote: invoice.paymentTerms, defaultTaxRate: 19, defaultPaymentTermsDays: 30,
+    };
+    const totals = this.calculateInvoiceTotals(invoice.positions);
+    const taxRate = invoice.taxTreatment === 'reverse_charge_13b' ? 0 : (invoice.positions[0]?.taxRate ?? 0);
+    return generateLocalPdfBlob(buildInvoicePdfDocument({
+      id: invoice.id,
+      documentTemplate: invoice.documentTemplate,
+      title: invoice.status === 'cancelled' ? `STORNIERT · ${invoice.number}` : invoice.number,
+      subtitle: invoice.notes || '',
+      status: invoice.status,
+      date: invoice.date,
+      projectId: invoice.projectId,
+      customerId: invoice.customerId,
+      invoiceNumber: invoice.number,
+      dueDate: invoice.dueDate,
+      serviceDate: invoice.date,
+      serviceDescription: invoice.projectName ? `Leistungen zum Projekt ${invoice.projectName}` : 'Ausgeführte Lieferungen und Leistungen',
+      supplierName: this.companyInfo.name,
+      supplierAddress: billingProfile.supplierAddress,
+      supplierPostalAddress: billingProfile.supplierPostalAddress,
+      supplierTaxId: billingProfile.supplierTaxId,
+      supplierPhone: this.companyInfo.phone,
+      supplierElectronicAddress: this.companyInfo.email,
+      recipientName: invoice.customerName,
+      recipientAddress: invoice.customerAddress,
+      reverseChargeNote: invoice.taxTreatment === 'reverse_charge_13b' ? REVERSE_CHARGE_INVOICE_NOTE : undefined,
+      lineItems: invoice.positions.map((position) => ({ id: position.id, description: position.description, quantity: position.quantity, unit: position.unit, unitPrice: position.unitPrice })),
+    }, { customerTitle: invoice.customerName, projectTitle: invoice.projectName }, {
+      netAmount: typeof invoice.subtotal === 'number' ? invoice.subtotal : totals.subtotal,
+      taxRate,
+      taxAmount: invoice.taxTreatment === 'reverse_charge_13b' ? 0 : (typeof invoice.taxAmount === 'number' ? invoice.taxAmount : totals.taxAmount),
+      grossAmount: invoice.taxTreatment === 'reverse_charge_13b' ? (typeof invoice.subtotal === 'number' ? invoice.subtotal : totals.subtotal) : (typeof invoice.total === 'number' ? invoice.total : totals.total),
+      lineTaxRates: invoice.positions.map((position) => position.taxRate),
+      taxBreakdown: invoice.taxTreatment === 'reverse_charge_13b' ? undefined : totals.taxBreakdown,
+    }, layout, billingProfile));
+  }
+
+  /**
+   * Previous renderer retained temporarily for migration comparisons.
+   */
+  public async generateLegacyInvoicePDF(invoice: InvoiceData): Promise<Blob> {
+    this.assertCompanyInfoComplete();
+
     const doc = new jsPDF();
     const pageWidth = doc.internal.pageSize.getWidth();
     const margin = 20;
@@ -337,11 +433,13 @@ export class InvoiceGenerationService {
     currentY = addText(`Zwischensumme: EUR ${subtotalValue.toFixed(2)}`, totalsX, currentY);
 
     // Tax breakdown
-    taxBreakdown.forEach(tax => {
-      if (tax.amount > 0) {
-        currentY = addText(`MwSt. ${tax.rate}%: EUR ${tax.amount.toFixed(2)}`, totalsX, currentY);
-      }
-    });
+    if (invoice.taxTreatment !== 'reverse_charge_13b') {
+      taxBreakdown.forEach(tax => {
+        if (tax.amount > 0) {
+          currentY = addText(`MwSt. ${tax.rate}%: EUR ${tax.amount.toFixed(2)}`, totalsX, currentY);
+        }
+      });
+    }
 
     // Draw line above total
     doc.setLineWidth(0.5);
@@ -362,6 +460,19 @@ export class InvoiceGenerationService {
     
     doc.setFont('helvetica', 'normal');
     currentY = addText(invoice.paymentTerms, margin, currentY);
+
+    if (invoice.taxTreatment === 'reverse_charge_13b') {
+      currentY += 5;
+      doc.setFont('helvetica', 'bold');
+      const reverseChargeLines = doc.splitTextToSize(
+        REVERSE_CHARGE_INVOICE_NOTE,
+        pageWidth - 2 * margin
+      );
+      reverseChargeLines.forEach((line: string) => {
+        currentY = addText(line, margin, currentY);
+      });
+      doc.setFont('helvetica', 'normal');
+    }
 
     // Notes
     if (invoice.notes) {
@@ -413,31 +524,12 @@ export class InvoiceGenerationService {
    * Send invoice via email
    */
   public async sendInvoiceEmail(invoice: InvoiceData, pdfBlob: Blob): Promise<boolean> {
-    try {
-      // In a real implementation, this would integrate with an email service
-      // For now, we'll simulate the email sending
-      
-      const emailData = {
-        to: invoice.customerEmail,
-        subject: `Rechnung ${invoice.number} - ${this.companyInfo.name}`,
-        body: this.generateEmailBody(invoice),
-        attachments: [
-          {
-            filename: `Rechnung_${invoice.number}.pdf`,
-            content: pdfBlob
-          }
-        ]
-      };
-
-      // Simulate email sending delay
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
-      console.log('Email would be sent:', emailData);
-      return true;
-    } catch (error) {
-      console.error('Failed to send invoice email:', error);
-      return false;
-    }
+    void invoice;
+    void pdfBlob;
+    // Fail closed until an authenticated server-side mail transport with an
+    // immutable dispatch log is connected. A simulated success must never mark
+    // a legally relevant invoice as sent.
+    return false;
   }
 
   /**
@@ -545,6 +637,20 @@ ${this.companyInfo.website ? `Web: ${this.companyInfo.website}` : ''}
    */
   public updateCompanyInfo(companyInfo: Partial<CompanyInfo>): void {
     this.companyInfo = { ...this.companyInfo, ...companyInfo };
+  }
+
+  public assertCompanyInfoComplete(): void {
+    const missingFields = [
+      ['Firmenname', this.companyInfo.name],
+      ['Strasse und Hausnummer', this.companyInfo.address],
+      ['Postleitzahl', this.companyInfo.postalCode],
+      ['Ort', this.companyInfo.city],
+      ['Land', this.companyInfo.country],
+    ].filter(([, value]) => !String(value).trim()).map(([label]) => label);
+    if (!this.companyInfo.taxNumber?.trim() && !this.companyInfo.vatNumber?.trim()) {
+      missingFields.push('Steuernummer oder USt-IdNr.');
+    }
+    if (missingFields.length) throw new InvoiceIssuerConfigurationError(missingFields);
   }
 
   /**

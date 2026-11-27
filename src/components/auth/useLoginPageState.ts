@@ -14,7 +14,7 @@ export function useLoginPageState() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { login } = useAuth();
+  const { login, isLoading: authLoading, sessionNotice, loginError } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -53,8 +53,9 @@ export function useLoginPageState() {
   return {
     showPassword,
     setShowPassword,
-    isLoading,
-    error,
+    isLoading: isLoading || authLoading,
+    error: error ?? loginError ?? null,
+    notice: sessionNotice ?? null,
     demoCredentials,
     submitLogin,
     quickLogin,

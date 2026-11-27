@@ -152,8 +152,6 @@ export class QuoteService {
     if (navigator.onLine) {
       return quotesApi.send(id, email);
     }
-    
-    // Queue the send action
-    await offlineSync.queueAction('quotes', 'update', { status: 'sent', sentTo: email }, id);
+    throw new Error('Angebotsversand benötigt eine Serververbindung und bestätigte SMTP-Zustellung.');
   }
 }

@@ -106,6 +106,11 @@ export class KeyboardShortcutService {
     const shortcutKey = this.buildShortcutKey(event);
     const shortcut = this.shortcuts.get(shortcutKey);
 
+    // A mounted SidebarProvider owns the standard Ctrl/Cmd+B key and applies
+    // editor/window guards. Do not consume it before its window listener.
+    // Other catalog bindings and views without that provider stay unchanged.
+    if (shortcut?.id === 'view-toggle-sidebar' && shortcutKey === 'ctrl+b' && document.querySelector('[data-sidebar-provider]')) return;
+
     if (shortcut && shortcut.enabled) {
       if (shortcut.preventDefault !== false) {
         event.preventDefault();

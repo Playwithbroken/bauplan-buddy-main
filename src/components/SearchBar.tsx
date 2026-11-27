@@ -1,7 +1,7 @@
 ﻿import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Search, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import SearchService, { SearchResult } from '@/services/searchService';
+import SearchService, { SearchResultItem as SearchResult } from '@/services/searchService';
 
 interface SearchBarProps {
   className?: string;
@@ -40,7 +40,9 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   const resultsRef = useRef<HTMLDivElement>(null);
 
   const handleResultClick = useCallback((result: SearchResult) => {
-    navigate(result.url);
+    if (result.url) {
+      navigate(result.url);
+    }
     setIsOpen(false);
     setQuery('');
     setSelectedIndex(-1);
@@ -159,7 +161,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
                     {result.title}
                   </p>
                   <p className="text-sm text-gray-500 dark:text-gray-400 truncate">
-                    {result.description}
+                    {result.subtitle}
                   </p>
                 </div>
               </div>

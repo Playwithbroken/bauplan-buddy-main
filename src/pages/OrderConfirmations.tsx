@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from "react";
+import React from "react";
 import {
   Card,
   CardContent,
@@ -18,20 +18,12 @@ import {
   TabsTrigger,
 } from "../components/ui/tabs";
 import AdvancedFilterDialog from "../components/AdvancedFilterDialog";
-import type {
-  FilterDefinition,
-  FilterCondition,
-  FilterGroup,
-} from "@/types/filtering";
 import { useWorkflowDocumentUpload } from "@/hooks/useWorkflowDocumentUpload";
 import { slugifyCounterparty } from "@/utils/documentUpload";
 import {
   Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
 } from "../components/ui/dialog";
+import { DialogFrame } from "../components/ui/dialog-frame";
 import {
   Search,
   FileText,
@@ -71,44 +63,39 @@ import OrderConfirmationStatusService, {
 import { OrderConfirmationStatusManager } from "../components/status/OrderConfirmationStatusManager";
 import { useToast } from "../hooks/use-toast";
 import { LayoutWithSidebar } from "@/components/LayoutWithSidebar";
-
-interface OrderConfirmation {
-  id: string;
-  number: string;
-  date: string;
-  customerName: string;
-  customerId: string;
-  customerEmail?: string;
-  projectName?: string;
-  quoteReference?: string;
-  total: number;
-  status: "draft" | "sent" | "confirmed" | "cancelled";
-  deliveryDate: string;
-  validityDate: string;
-  createdAt: string;
-  sentAt?: string;
-  confirmedAt?: string;
-  positions: number; // number of positions
-}
+import { PageHeaderCard, PageKpiGrid } from "@/components/ui/page-patterns";
+import {
+  type OrderConfirmation,
+  useOrderConfirmationsPageState,
+} from "@/components/order-confirmation/useOrderConfirmationsPageState";
 
 const OrderConfirmations = () => {
   const { loading } = usePageLoading({ delay: 600 });
   const { toast } = useToast();
   const statusService = OrderConfirmationStatusService.getInstance();
 
-  const [activeTab, setActiveTab] = useState("overview");
-  const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [selectedConfirmations, setSelectedConfirmations] = useState<string[]>(
-    []
-  );
-  const [selectedConfirmationForStatus, setSelectedConfirmationForStatus] =
-    useState<OrderConfirmation | null>(null);
-  const [showStatusDialog, setShowStatusDialog] = useState(false);
-  const [showFilterDialog, setShowFilterDialog] = useState(false);
-  const [advancedFilter, setAdvancedFilter] = useState<FilterDefinition | null>(
-    null
-  );
+  const {
+    activeTab,
+    setActiveTab,
+    searchTerm,
+    setSearchTerm,
+    statusFilter,
+    setStatusFilter,
+    selectedConfirmations,
+    selectedConfirmationForStatus,
+    showStatusDialog,
+    showFilterDialog,
+    setShowFilterDialog,
+    setAdvancedFilter,
+    filteredConfirmations,
+    stats,
+    recentStatusChanges,
+    confirmationRate,
+    toggleConfirmationSelection,
+    openStatusDialog,
+    closeStatusDialog,
+    handleBulkAction,
+  } = useOrderConfirmationsPageState();
 
   const {
     inputProps: uploadInputProps,
@@ -130,159 +117,13 @@ const OrderConfirmations = () => {
         customerId: confirmation.customerId,
       },
       metadata: {
-        name: `${confirmation.number}_${confirmation.customerName.replace(
-          /\s+/g,
-          "_"
-        )}`,
+        name: `${confirmation.number}_${confirmation.customerName.replace(/\s+/g, "_")}`,
         description: `Bestellung ${confirmation.number} fuer ${confirmation.customerName}`,
         tags: ["bestellung", confirmation.number],
       },
       successMessage: `Dokument der Bestellung ${confirmation.number} zugeordnet.`,
     });
   };
-
-  // Mock data for order confirmations
-  const orderConfirmations: OrderConfirmation[] = [
-    {
-      id: "1",
-      number: "AB-2024-000001",
-      date: "2024-02-15",
-      customerName: "TechCorp GmbH",
-      customerId: "CUST-002",
-      customerEmail: "schmidt@techcorp.de",
-      projectName: "Bürogebäude Berlin",
-      quoteReference: "ANG-2024-002",
-      total: 1200000,
-      status: "confirmed",
-      deliveryDate: "2024-05-15",
-      validityDate: "2024-03-15",
-      createdAt: "2024-02-15T10:30:00Z",
-      sentAt: "2024-02-15T14:45:00Z",
-      confirmedAt: "2024-02-18T09:15:00Z",
-      positions: 3,
-    },
-    {
-      id: "2",
-      number: "AB-2024-000002",
-      date: "2024-02-18",
-      customerName: "Familie Müller",
-      customerId: "CUST-001",
-      customerEmail: "mueller@email.com",
-      projectName: "Wohnhaus München",
-      quoteReference: "ANG-2024-001",
-      total: 450000,
-      status: "sent",
-      deliveryDate: "2024-06-01",
-      validityDate: "2024-03-18",
-      createdAt: "2024-02-18T11:20:00Z",
-      sentAt: "2024-02-18T15:30:00Z",
-      positions: 3,
-    },
-    {
-      id: "3",
-      number: "AB-2024-000003",
-      date: "2024-02-20",
-      customerName: "Hausverwaltung Nord",
-      customerId: "CUST-003",
-      customerEmail: "weber@hausverwaltung-nord.de",
-      projectName: "Dachsanierung Hamburg",
-      quoteReference: "ANG-2024-003",
-      total: 75000,
-      status: "draft",
-      deliveryDate: "2024-04-15",
-      validityDate: "2024-03-20",
-      createdAt: "2024-02-20T16:45:00Z",
-      positions: 2,
-    },
-    {
-      id: "4",
-      number: "AB-2024-000004",
-      date: "2024-02-12",
-      customerName: "Gewerbe AG",
-      customerId: "CUST-005",
-      customerEmail: "info@gewerbe-ag.de",
-      projectName: "Lagerhalle Köln",
-      quoteReference: "ANG-2024-005",
-      total: 890000,
-      status: "cancelled",
-      deliveryDate: "2024-07-01",
-      validityDate: "2024-03-12",
-      createdAt: "2024-02-12T08:30:00Z",
-      sentAt: "2024-02-12T12:00:00Z",
-      positions: 4,
-    },
-  ];
-
-  const evalCond = (oc: OrderConfirmation, c: FilterCondition): boolean => {
-    const valStr = (v: unknown) => (v ?? "").toString().toLowerCase();
-    const map = (field: string) => {
-      switch (field) {
-        case "title":
-          return `${oc.number} ${oc.projectName ?? ""} ${oc.customerName}`;
-        case "type":
-          return oc.status;
-        case "date":
-          return oc.date;
-        default:
-          return `${oc.number} ${oc.customerName}`;
-      }
-    };
-    const cnd = valStr(map(c.field));
-    const v = valStr(c.value);
-    switch (c.operator) {
-      case "equals":
-        return cnd === v;
-      case "not_equals":
-        return cnd !== v;
-      case "contains":
-        return cnd.includes(v);
-      case "not_contains":
-        return !cnd.includes(v);
-      case "starts_with":
-        return cnd.startsWith(v);
-      case "ends_with":
-        return cnd.endsWith(v);
-      default:
-        return true;
-    }
-  };
-  const evalGroup = (oc: OrderConfirmation, g: FilterGroup): boolean => {
-    const cond = (g.conditions || []).map((cc) => evalCond(oc, cc));
-    const own = g.operator === "AND" ? cond.every(Boolean) : cond.some(Boolean);
-    const childs = (g.groups || []).map((gg) => evalGroup(oc, gg));
-    const child =
-      g.operator === "AND"
-        ? childs.length
-          ? childs.every(Boolean)
-          : true
-        : childs.length
-        ? childs.some(Boolean)
-        : false;
-    return g.operator === "AND" ? own && child : own || child;
-  };
-  const matchAdv = (oc: OrderConfirmation) =>
-    !advancedFilter ||
-    !advancedFilter.isActive ||
-    evalGroup(oc, advancedFilter.group);
-
-  const filteredConfirmations = orderConfirmations.filter((confirmation) => {
-    const matchesSearch =
-      confirmation.customerName
-        .toLowerCase()
-        .includes(searchTerm.toLowerCase()) ||
-      confirmation.projectName
-        ?.toLowerCase()
-        .includes(searchTerm.toLowerCase()) ||
-      confirmation.number.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      confirmation.quoteReference
-        ?.toLowerCase()
-        .includes(searchTerm.toLowerCase());
-
-    const matchesStatus =
-      statusFilter === "all" || confirmation.status === statusFilter;
-
-    return matchesSearch && matchesStatus && matchAdv(confirmation);
-  });
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -329,37 +170,6 @@ const OrderConfirmations = () => {
     }
   };
 
-  const handleStatusChange = (confirmationId: string, newStatus: string) => {
-    // In a real app, this would update the database
-    console.log(`Changing status of ${confirmationId} to ${newStatus}`);
-  };
-
-  const handleBulkAction = (action: string) => {
-    // In a real app, this would perform bulk operations
-    console.log(`Performing bulk action: ${action} on:`, selectedConfirmations);
-  };
-
-  const calculateStats = () => {
-    const total = orderConfirmations.length;
-    const confirmed = orderConfirmations.filter(
-      (oc) => oc.status === "confirmed"
-    ).length;
-    const sent = orderConfirmations.filter((oc) => oc.status === "sent").length;
-    const draft = orderConfirmations.filter(
-      (oc) => oc.status === "draft"
-    ).length;
-    const totalValue = orderConfirmations.reduce(
-      (sum, oc) => sum + oc.total,
-      0
-    );
-    const confirmedValue = orderConfirmations
-      .filter((oc) => oc.status === "confirmed")
-      .reduce((sum, oc) => sum + oc.total, 0);
-
-    return { total, confirmed, sent, draft, totalValue, confirmedValue };
-  };
-
-  const stats = calculateStats();
 
   return (
     <LayoutWithSidebar
@@ -368,17 +178,17 @@ const OrderConfirmations = () => {
         { label: "Auftragsbestätigungen" },
       ]}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="mx-auto min-h-screen w-full max-w-7xl flex-1 space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <input {...uploadInputProps} />
-        {/* Page Header */}
-        <div className="mb-8">
-          <p className="text-gray-600 dark:text-gray-300">
-            Verwaltung und Übersicht aller Auftragsbestätigungen
-          </p>
-        </div>
+        <PageHeaderCard
+          className="mb-8"
+          eyebrow="Vertrieb"
+          title="Auftragsbest??tigungen"
+          description="Verwaltung und ??bersicht aller Auftragsbest??tigungen."
+        />
 
         {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-6 mb-8">
+        <PageKpiGrid className="mb-8 xl:grid-cols-5">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">Gesamt</CardTitle>
@@ -387,20 +197,20 @@ const OrderConfirmations = () => {
             <CardContent>
               <div className="text-2xl font-bold">{stats.total}</div>
               <p className="text-xs text-muted-foreground">
-                Auftragsbestätigungen
+                Auftragsbest??tigungen
               </p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Bestätigt</CardTitle>
+              <CardTitle className="text-sm font-medium">Best??tigt</CardTitle>
               <CheckCircle className="h-4 w-4 text-green-600" />
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{stats.confirmed}</div>
               <p className="text-xs text-green-600">
-                €{stats.confirmedValue.toLocaleString()}
+                ???{stats.confirmedValue.toLocaleString()}
               </p>
             </CardContent>
           </Card>
@@ -413,14 +223,14 @@ const OrderConfirmations = () => {
             <CardContent>
               <div className="text-2xl font-bold">{stats.sent}</div>
               <p className="text-xs text-muted-foreground">
-                Warten auf Bestätigung
+                Warten auf Best??tigung
               </p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Entwürfe</CardTitle>
+              <CardTitle className="text-sm font-medium">Entw??rfe</CardTitle>
               <Edit className="h-4 w-4 text-orange-600" />
             </CardHeader>
             <CardContent>
@@ -438,12 +248,12 @@ const OrderConfirmations = () => {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">
-                €{stats.totalValue.toLocaleString()}
+                ???{stats.totalValue.toLocaleString()}
               </div>
-              <p className="text-xs text-muted-foreground">Aller Aufträge</p>
+              <p className="text-xs text-muted-foreground">Aller Auftr??ge</p>
             </CardContent>
           </Card>
-        </div>
+        </PageKpiGrid>
 
         {/* Main Content */}
         <Tabs
@@ -451,22 +261,22 @@ const OrderConfirmations = () => {
           onValueChange={setActiveTab}
           className="space-y-6"
         >
-          <TabsList className="h-14 p-2 bg-muted/50 rounded-lg">
+          <TabsList className="grid h-auto w-full grid-cols-1 gap-2 rounded-lg bg-muted/50 p-2 md:grid-cols-3">
             <TabsTrigger
               value="overview"
-              className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+              className="rounded-md px-4 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
               Übersicht
             </TabsTrigger>
             <TabsTrigger
               value="tracking"
-              className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+              className="rounded-md px-4 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
               Status-Tracking
             </TabsTrigger>
             <TabsTrigger
               value="analytics"
-              className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+              className="rounded-md px-4 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
               Auswertungen
             </TabsTrigger>
@@ -481,10 +291,10 @@ const OrderConfirmations = () => {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="flex items-center justify-between mb-6">
-                  <div className="flex items-center space-x-4 flex-1">
+                <div className="mb-6 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+                  <div className="flex flex-1 flex-col gap-3 md:flex-row md:items-center">
                     <div className="relative flex-1 max-w-md">
-                      <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
+                      <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 transform text-gray-400" />
                       <Input
                         placeholder="Auftragsbestätigungen durchsuchen..."
                         value={searchTerm}
@@ -505,7 +315,7 @@ const OrderConfirmations = () => {
                     </select>
                   </div>
 
-                  <div className="flex items-center space-x-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     {selectedConfirmations.length > 0 && (
                       <>
                         <Button
@@ -556,16 +366,7 @@ const OrderConfirmations = () => {
                               confirmation.id
                             )}
                             onChange={(e) => {
-                              if (e.target.checked) {
-                                setSelectedConfirmations((prev) => [
-                                  ...prev,
-                                  confirmation.id,
-                                ]);
-                              } else {
-                                setSelectedConfirmations((prev) =>
-                                  prev.filter((id) => id !== confirmation.id)
-                                );
-                              }
+                              toggleConfirmationSelection(confirmation.id, e.target.checked)
                             }}
                             className="rounded border-gray-300"
                           />
@@ -699,10 +500,7 @@ const OrderConfirmations = () => {
                               <DropdownMenuSeparator />
                               <DropdownMenuItem
                                 onClick={() => {
-                                  setSelectedConfirmationForStatus(
-                                    confirmation
-                                  );
-                                  setShowStatusDialog(true);
+                                  openStatusDialog(confirmation);
                                 }}
                               >
                                 <Activity className="h-4 w-4 mr-2" />
@@ -796,13 +594,7 @@ const OrderConfirmations = () => {
                     </h4>
                     <div className="space-y-3">
                       {orderConfirmations
-                        .filter((oc) => oc.status !== "draft")
-                        .sort(
-                          (a, b) =>
-                            new Date(b.createdAt).getTime() -
-                            new Date(a.createdAt).getTime()
-                        )
-                        .slice(0, 5)
+
                         .map((confirmation) => (
                           <div
                             key={confirmation.id}
@@ -862,13 +654,7 @@ const OrderConfirmations = () => {
                     <div className="flex items-center justify-between">
                       <span>Bestätigungsrate:</span>
                       <span className="text-2xl font-bold">
-                        {stats.sent + stats.confirmed > 0
-                          ? Math.round(
-                              (stats.confirmed /
-                                (stats.sent + stats.confirmed)) *
-                                100
-                            )
-                          : 0}
+                        {confirmationRate}
                         %
                       </span>
                     </div>
@@ -884,11 +670,7 @@ const OrderConfirmations = () => {
                           className="bg-green-600 h-2 rounded-full"
                           style={{
                             width: `${
-                              stats.sent + stats.confirmed > 0
-                                ? (stats.confirmed /
-                                    (stats.sent + stats.confirmed)) *
-                                  100
-                                : 0
+                              confirmationRate
                             }%`,
                           }}
                         ></div>
@@ -957,13 +739,21 @@ const OrderConfirmations = () => {
 
         {/* Status Management Dialog */}
         {selectedConfirmationForStatus && (
-          <Dialog open={showStatusDialog} onOpenChange={setShowStatusDialog}>
-            <DialogContent className="max-w-4xl max-h-[80vh] overflow-auto">
-              <DialogHeader>
-                <DialogTitle>
-                  Status verwalten - {selectedConfirmationForStatus.number}
-                </DialogTitle>
-              </DialogHeader>
+            <Dialog open={showStatusDialog} onOpenChange={(open) => !open && closeStatusDialog()}>
+            <DialogFrame
+              title={`Status verwalten - ${selectedConfirmationForStatus.number}`}
+              width="max-w-5xl"
+              minWidth={860}
+              onClose={closeStatusDialog}
+              footer={
+                <Button
+                  variant="outline"
+                  onClick={closeStatusDialog}
+                >
+                  Schliessen
+                </Button>
+              }
+            >
               <OrderConfirmationStatusManager
                 orderConfirmationId={selectedConfirmationForStatus.id}
                 currentStatus={
@@ -980,8 +770,7 @@ const OrderConfirmations = () => {
                       statusService.getStatusInfo(newStatus).label
                     }" geändert`,
                   });
-                  setShowStatusDialog(false);
-                  setSelectedConfirmationForStatus(null);
+                  closeStatusDialog();
                 }}
                 showHistory={true}
                 context={{
@@ -992,15 +781,7 @@ const OrderConfirmations = () => {
                     selectedConfirmationForStatus.status === "confirmed",
                 }}
               />
-              <DialogFooter>
-                <Button
-                  variant="outline"
-                  onClick={() => setShowStatusDialog(false)}
-                >
-                  Schließen
-                </Button>
-              </DialogFooter>
-            </DialogContent>
+            </DialogFrame>
           </Dialog>
         )}
         {/* Advanced Filter Dialog */}

@@ -1,6 +1,5 @@
-import React, { useState, useEffect } from "react";
+import React from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -19,28 +18,24 @@ import { TemplateWizard } from "@/components/ai/TemplateWizard";
 import { automationService } from "@/services/automationService";
 import { aiInsightsService } from "@/services/aiInsightsService";
 import {
-  LogOut,
-  Settings,
   Calendar,
   FolderOpen,
   FileText,
   Users,
-  BarChart3,
   Shield,
   UserPlus,
   Rocket,
-  CheckCircle,
   X,
+  CheckCircle,
 } from "lucide-react";
 import { LayoutWithSidebar } from "@/components/LayoutWithSidebar";
-import { useDashboardConfig, WidgetId } from "@/hooks/useDashboardConfig";
+import { useDashboardPageState } from "@/components/dashboard/useDashboardPageState";
 import { DashboardWidget } from "@/components/dashboard/DashboardWidget";
 import { LayoutGrid, Save, RotateCcw, Plus } from "lucide-react";
 import {
   DragDropContext,
   Droppable,
   Draggable,
-  DropResult,
 } from "@hello-pangea/dnd";
 import { cn } from "@/lib/utils";
 import {
@@ -53,66 +48,33 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {
   MultiWindowDialog,
-  Dialog,
-  DialogContent,
   DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
 } from "@/components/ui/dialog";
 import { DialogFrame } from "@/components/ui/dialog-frame";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { PageHeaderCard } from "@/components/ui/page-patterns";
 
 const Dashboard = () => {
   const { user, logout, hasPermission, hasRole } = useAuth();
-  const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const [showQuickStart, setShowQuickStart] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [configWidget, setConfigWidget] = useState<WidgetId | null>(null);
-
   const {
+    showQuickStart,
+    loading,
+    configWidget,
+    setConfigWidget,
+    dismissQuickStart,
+    goToTeamInvite,
+    goToRoute,
+    handleDragEnd,
+    closeConfigWidget,
     isEditMode,
     setIsEditMode,
     widgets,
     removeWidget,
     toggleWidget,
-    moveWidget,
     updateWidgetSettings,
     resetConfig,
-  } = useDashboardConfig();
-
-  useEffect(() => {
-    // Simulate loading data
-    const loadDashboard = async () => {
-      setLoading(true);
-      // Check if this is first login (no team members invited yet)
-      const hasInvitedTeam = localStorage.getItem("bauplan_team_invited");
-      const onboardingCompleted = localStorage.getItem(
-        "bauplan_onboarding_completed",
-      );
-
-      if (onboardingCompleted && !hasInvitedTeam) {
-        setShowQuickStart(true);
-      }
-
-      // Simulate API call
-      await new Promise((resolve) => setTimeout(resolve, 800));
-      setLoading(false);
-    };
-
-    loadDashboard();
-  }, []);
-
-  const dismissQuickStart = () => {
-    setShowQuickStart(false);
-    localStorage.setItem("bauplan_quickstart_dismissed", "true");
-  };
-
-  const goToTeamInvite = () => {
-    navigate("/teams");
-  };
+  } = useDashboardPageState();
 
   if (!user) return null;
 
@@ -140,22 +102,6 @@ const Dashboard = () => {
     }
   };
 
-  const handleDragEnd = (result: DropResult) => {
-    if (!result.destination) return;
-
-    const visibleWidgets = widgets
-      .filter((w) => w.visible)
-      .sort((a, b) => a.order - b.order);
-
-    const sourceWidget = visibleWidgets[result.source.index];
-    const destWidget = visibleWidgets[result.destination.index];
-
-    const fromAbsIndex = widgets.findIndex((w) => w.id === sourceWidget.id);
-    const toAbsIndex = widgets.findIndex((w) => w.id === destWidget.id);
-
-    moveWidget(fromAbsIndex, toAbsIndex);
-  };
-
   return (
     <LayoutWithSidebar
       breadcrumbItems={[
@@ -163,19 +109,13 @@ const Dashboard = () => {
         { label: "Dashboard" },
       ]}
     >
-      <div className="space-y-6">
-        {/* Welcome Section */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-3xl font-bold text-foreground">
-              Welcome back, {user?.name || user?.firstName || "Admin"}!
-            </h2>
-            <p className="mt-2 text-muted-foreground">
-              Here's what's happening with your projects today.
-            </p>
-          </div>
-          <div className="flex gap-2">
-            {isEditMode ? (
+      <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+        <PageHeaderCard
+          eyebrow="Dashboard"
+          title={`Welcome back, ${user?.name || user?.firstName || "Admin"}!`}
+          description="Here's what's happening across your projects, team and daily operations."
+          actions={
+            isEditMode ? (
               <>
                 <Button
                   variant="outline"
@@ -230,9 +170,9 @@ const Dashboard = () => {
                   <LayoutGrid className="h-4 w-4" /> Customize
                 </Button>
               </div>
-            )}
-          </div>
-        </div>
+            )
+          }
+        />
 
         {/* Render Widgets Dynamically */}
         <DragDropContext onDragEnd={handleDragEnd}>
@@ -270,16 +210,16 @@ const Dashboard = () => {
                             dragHandleProps={provided.dragHandleProps}
                           >
                             {widget.id === "welcome" && showQuickStart && (
-                              <Card className="bg-gradient-to-r from-blue-50 to-purple-50 dark:from-blue-950 dark:to-purple-950 border-2 border-blue-200 dark:border-blue-800">
+                              <Card className="border-2 border-blue-200 bg-gradient-to-r from-blue-50 to-purple-50 shadow-sm dark:border-blue-800 dark:from-blue-950 dark:to-purple-950">
                                 <CardContent className="pt-6">
-                                  <div className="flex items-start justify-between">
-                                    <div className="flex items-start space-x-4 flex-1">
+                                  <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                                    <div className="flex flex-1 items-start space-x-4">
                                       <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center flex-shrink-0">
                                         <Rocket className="h-6 w-6 text-white" />
                                       </div>
                                       <div className="flex-1">
                                         <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-2">
-                                          🎉 Willkommen bei Bauplan Buddy!
+                                          🎉 Willkommen bei Bauplan Buddy
                                         </h3>
                                         <p className="text-gray-700 dark:text-gray-300 mb-4">
                                           Laden Sie jetzt Ihre Mitarbeiter ein,
@@ -307,7 +247,8 @@ const Dashboard = () => {
                                       variant="ghost"
                                       size="sm"
                                       onClick={dismissQuickStart}
-                                      className="ml-4 hover:bg-white/50 dark:hover:bg-gray-800/50"
+                                      className="self-start lg:ml-4 hover:bg-white/50 dark:hover:bg-gray-800/50"
+                                      aria-label="Quickstart ausblenden"
                                     >
                                       <X className="h-4 w-4" />
                                     </Button>
@@ -315,48 +256,76 @@ const Dashboard = () => {
                                 </CardContent>
                               </Card>
                             )}
-
-                            {widget.id === "metrics" && (
-                              <LiveMetricsWidget
-                                metrics={[
+                                                        {widget.id === "metrics" && (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                                {[
                                   {
-                                    title: "Active Projects",
+                                    title: "Aktive Projekte",
                                     value: 12,
-                                    change: 15,
-                                    changeLabel: "from last month",
+                                    change: +15,
                                     icon: FolderOpen,
-                                    color: "blue",
+                                    gradient: "from-blue-500 to-blue-700",
+                                    bg: "bg-blue-50 dark:bg-blue-950",
+                                    text: "text-blue-700 dark:text-blue-300",
+                                    sub: "ggü. Vormonat",
                                   },
                                   {
-                                    title: "Appointments Today",
+                                    title: "Termine heute",
                                     value: 8,
-                                    change: 8,
-                                    changeLabel: "upcoming",
+                                    change: +2,
                                     icon: Calendar,
-                                    color: "purple",
+                                    gradient: "from-purple-500 to-purple-700",
+                                    bg: "bg-purple-50 dark:bg-purple-950",
+                                    text: "text-purple-700 dark:text-purple-300",
+                                    sub: "Neu diese Woche",
                                   },
                                   {
-                                    title: "Pending Documents",
+                                    title: "Offene Dokumente",
                                     value: 5,
                                     change: -12,
-                                    changeLabel: "need approval",
                                     icon: FileText,
-                                    color: "orange",
+                                    gradient: "from-orange-500 to-orange-700",
+                                    bg: "bg-orange-50 dark:bg-orange-950",
+                                    text: "text-orange-700 dark:text-orange-300",
+                                    sub: "Warten auf Freigabe",
                                   },
                                   ...(hasRole(["admin", "manager"])
                                     ? [
                                         {
-                                          title: "Team Members",
+                                          title: "Teammitglieder",
                                           value: 24,
-                                          change: 9,
-                                          changeLabel: "new this week",
+                                          change: +9,
                                           icon: Users,
-                                          color: "green" as const,
+                                          gradient: "from-emerald-500 to-emerald-700",
+                                          bg: "bg-emerald-50 dark:bg-emerald-950",
+                                          text: "text-emerald-700 dark:text-emerald-300",
+                                          sub: "Hinzugefügt diese Woche",
                                         },
                                       ]
                                     : []),
-                                ]}
-                              />
+                                ].map((stat) => (
+                                  <div
+                                    key={stat.title}
+                                    className={`relative overflow-hidden rounded-2xl border shadow-sm hover:shadow-md transition-shadow ${stat.bg} p-5`}
+                                  >
+                                    <div className="flex items-center justify-between mb-3">
+                                      <span className="text-sm font-medium text-muted-foreground">{stat.title}</span>
+                                      <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${stat.gradient} flex items-center justify-center shadow-md`}>
+                                        <stat.icon className="h-5 w-5 text-white" />
+                                      </div>
+                                    </div>
+                                    <div className="text-3xl font-bold text-foreground mb-1">{stat.value}</div>
+                                    <div className={`flex items-center gap-1 text-xs font-medium ${stat.change >= 0 ? "text-emerald-600" : "text-red-500"}`}>
+                                      {stat.change >= 0 ? (
+                                        <svg className="h-3 w-3" viewBox="0 0 12 12" fill="currentColor"><path d="M6 2l4 6H2z"/></svg>
+                                      ) : (
+                                        <svg className="h-3 w-3" viewBox="0 0 12 12" fill="currentColor"><path d="M6 10L2 4h8z"/></svg>
+                                      )}
+                                      <span>{Math.abs(stat.change)}% {stat.sub}</span>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
                             )}
 
                             {widget.id === "insights" && (
@@ -374,66 +343,50 @@ const Dashboard = () => {
                             )}
 
                             {widget.id === "actions" && (
-                              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                                <Card className="hover:shadow-lg transition-all duration-200 cursor-pointer group hover:border-primary/50">
-                                  <CardHeader>
-                                    <div className="flex items-center space-x-2">
-                                      <Calendar className="h-5 w-5 text-primary group-hover:text-primary/80" />
-                                      <CardTitle>Calendar</CardTitle>
+                              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                {[
+                                  {
+                                    title: "Kalender",
+                                    desc: "Termine verwalten",
+                                    icon: Calendar,
+                                    gradient: "from-blue-500 to-indigo-600",
+                                    href: "/calendar",
+                                    label: "Kalender öffnen",
+                                  },
+                                  {
+                                    title: "Projekte",
+                                    desc: "Projekte verwalten",
+                                    icon: FolderOpen,
+                                    gradient: "from-emerald-500 to-teal-600",
+                                    href: "/projects",
+                                    label: "Projekte öffnen",
+                                  },
+                                  {
+                                    title: "Dokumente",
+                                    desc: "Projektdateien & Berichte",
+                                    icon: FileText,
+                                    gradient: "from-violet-500 to-purple-600",
+                                    href: "/documents",
+                                    label: "Dokumente öffnen",
+                                  },
+                                ].map((action) => (
+                                  <div
+                                    key={action.title}
+                                    className="group relative overflow-hidden rounded-2xl border bg-card hover:shadow-lg transition-all duration-200 cursor-pointer hover:-translate-y-0.5"
+                                    onClick={() => goToRoute(action.href)}
+                                  >
+                                    <div className={`h-24 bg-gradient-to-br ${action.gradient} flex items-center justify-center`}>
+                                      <action.icon className="h-10 w-10 text-white/90 group-hover:scale-110 transition-transform duration-200" />
                                     </div>
-                                    <CardDescription>
-                                      Manage your appointments
-                                    </CardDescription>
-                                  </CardHeader>
-                                  <CardContent>
-                                    <Button
-                                      className="w-full"
-                                      onClick={() => navigate("/calendar")}
-                                    >
-                                      View Calendar
-                                    </Button>
-                                  </CardContent>
-                                </Card>
-
-                                <Card className="hover:shadow-lg transition-all duration-200 cursor-pointer group hover:border-primary/50">
-                                  <CardHeader>
-                                    <div className="flex items-center space-x-2">
-                                      <FolderOpen className="h-5 w-5 text-emerald-600 group-hover:text-emerald-500" />
-                                      <CardTitle>Projects</CardTitle>
+                                    <div className="p-4">
+                                      <h3 className="font-semibold text-foreground mb-1">{action.title}</h3>
+                                      <p className="text-xs text-muted-foreground mb-3">{action.desc}</p>
+                                      <Button className="w-full text-xs h-8" onClick={() => goToRoute(action.href)}>
+                                        {action.label}
+                                      </Button>
                                     </div>
-                                    <CardDescription>
-                                      Manage your projects
-                                    </CardDescription>
-                                  </CardHeader>
-                                  <CardContent>
-                                    <Button
-                                      className="w-full"
-                                      onClick={() => navigate("/projects")}
-                                    >
-                                      View Projects
-                                    </Button>
-                                  </CardContent>
-                                </Card>
-
-                                <Card className="hover:shadow-lg transition-all duration-200 cursor-pointer group hover:border-primary/50">
-                                  <CardHeader>
-                                    <div className="flex items-center space-x-2">
-                                      <FileText className="h-5 w-5 text-purple-600 group-hover:text-purple-500" />
-                                      <CardTitle>Documents</CardTitle>
-                                    </div>
-                                    <CardDescription>
-                                      Access project files
-                                    </CardDescription>
-                                  </CardHeader>
-                                  <CardContent>
-                                    <Button
-                                      className="w-full"
-                                      onClick={() => navigate("/documents")}
-                                    >
-                                      View Documents
-                                    </Button>
-                                  </CardContent>
-                                </Card>
+                                  </div>
+                                ))}
                               </div>
                             )}
 
@@ -493,15 +446,15 @@ const Dashboard = () => {
         {/* Widget Config Dialog */}
         <MultiWindowDialog
           open={!!configWidget}
-          onOpenChange={() => setConfigWidget(null)}
+          onOpenChange={closeConfigWidget}
         >
           <DialogFrame
             title="Widget konfigurieren"
             width="max-w-xl"
             modal={false}
-            onClose={() => setConfigWidget(null)}
+            onClose={closeConfigWidget}
             footer={
-              <Button onClick={() => setConfigWidget(null)}>Fertig</Button>
+              <Button onClick={closeConfigWidget}>Fertig</Button>
             }
           >
             <DialogDescription className="pb-4">

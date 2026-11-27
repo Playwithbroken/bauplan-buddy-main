@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "production": {
+    "appOrigins": ["https://app.bauplanbuddy.de"],
+    "apiOrigins": ["https://api.bauplanbuddy.de"],
+    "authOrigins": [],
+    "databaseHosts": [],
+    "messagingHosts": [],
+    "serviceOrigins": [],
+    "mailHosts": []
+  },
+  "testMail": {
+    "smtpSinkHost": "",
+    "imapHost": "",
+    "imapUser": "",
+    "captureOnlyAcknowledgement": ""
+  }
+}

@@ -291,34 +291,72 @@ export function AdvancedDocumentManager({
     return colors[category] || colors.other;
   };
 
-  const handleView = (doc: DocumentMetadata) => {
+  const handleView = async (doc: DocumentMetadata) => {
     try {
+      let urlToOpen = doc.filePath;
+
+      // If no direct filePath (e.g., IndexedDB fallback or OS-native string that browser can't open directly)
+      if (!urlToOpen || !urlToOpen.startsWith('http') && !urlToOpen.startsWith('data:')) {
+         const blob = await documentService.getDocumentFile(doc.id);
+         if (!blob) {
+            toast({ title: 'Datei nicht gefunden', description: 'Die Datei existiert nicht mehr im lokalen Speicher.', variant: 'destructive' });
+            return;
+         }
+         urlToOpen = URL.createObjectURL(blob);
+      }
+
       const win = window.open('', '_blank', 'noopener,noreferrer');
       if (win) {
-        win.location.href = doc.filePath;
+        win.location.href = urlToOpen;
       } else {
         const a = document.createElement('a');
-        a.href = doc.filePath;
+        a.href = urlToOpen;
         a.target = '_blank';
         a.rel = 'noopener noreferrer';
         document.body.appendChild(a);
         a.click();
         a.remove();
       }
+
+      // Revoke transient URL after a reasonable time if it was created
+      if (urlToOpen.startsWith('blob:')) {
+        setTimeout(() => URL.revokeObjectURL(urlToOpen), 60000);
+      }
+
     } catch (e) {
+      console.error(e);
       toast({ title: 'Vorschau fehlgeschlagen', variant: 'destructive' });
     }
   };
 
-  const handleDownload = (doc: DocumentMetadata) => {
+  const handleDownload = async (doc: DocumentMetadata) => {
     try {
+      let downloadUrl = doc.filePath;
+
+      // Attempt to load proper Blob for local IndexedDB
+      if (!downloadUrl || !downloadUrl.startsWith('http') && !downloadUrl.startsWith('data:')) {
+         const blob = await documentService.getDocumentFile(doc.id);
+         if (!blob) {
+            toast({ title: 'Datei nicht gefunden', description: 'Die Datei existiert nicht mehr im lokalen Speicher.', variant: 'destructive' });
+            return;
+         }
+         downloadUrl = URL.createObjectURL(blob);
+      }
+
       const link = document.createElement('a');
-      link.href = doc.filePath;
+      link.href = downloadUrl;
       link.download = doc.originalName || doc.name;
       document.body.appendChild(link);
       link.click();
       link.remove();
+
+      // Revoke transient URL after download initiates
+      if (downloadUrl.startsWith('blob:')) {
+        setTimeout(() => URL.revokeObjectURL(downloadUrl), 10000);
+      }
+
     } catch (e) {
+      console.error(e);
       toast({ title: 'Download fehlgeschlagen', variant: 'destructive' });
     }
   };
@@ -606,7 +644,7 @@ export function AdvancedDocumentManager({
                         </div>
                       )}
                     </div>
-                    
+
                     {doc.tags.length > 0 && (
                       <div className="flex gap-1 flex-wrap">
                         {doc.tags.slice(0, 3).map((tag) => (
@@ -706,7 +744,7 @@ export function AdvancedDocumentManager({
             <FileText className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
             <div className="text-lg font-medium mb-2">Keine Dokumente gefunden</div>
             <div className="text-muted-foreground">
-              {searchQuery || selectedCategory 
+              {searchQuery || selectedCategory
                 ? 'Versuchen Sie andere Suchbegriffe oder Filter'
                 : 'Laden Sie Ihr erstes Dokument hoch'}
             </div>

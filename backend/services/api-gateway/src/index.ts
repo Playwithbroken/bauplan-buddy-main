@@ -1,23 +1,30 @@
 import 'dotenv/config';
 import express from 'express';
-import { createProxyMiddleware } from 'http-proxy-middleware';
+import { createServiceProxy, serviceProxyRoutes } from './serviceProxy';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
+import { getPrismaClient } from '@bauplan/database';
 import { authMiddleware } from './middleware/auth';
 import stripeRoutes from './routes/stripe';
+import { gatewayReadinessConfig, probeAuthentication, probeCoreServices, probeDatabaseMigration, probeMessaging } from './readiness';
+import { gatewayCorsOrigin } from './cors';
+import authRoutes from './routes/auth';
 
 console.log('Starting API Gateway...');
 console.log(`SUPABASE_URL: ${process.env.SUPABASE_URL ? 'PRESENT' : 'MISSING'}`);
-console.log(`SUPABASE_KEY: ${process.env.SUPABASE_KEY ? 'PRESENT' : 'MISSING'}`);
+console.log(`SUPABASE_AUTH_KEY: ${process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY ? 'PRESENT' : 'MISSING'}`);
 
 const app = express();
 const PORT = process.env.PORT || 4000;
+const database = getPrismaClient();
+const trustProxyHops = Number(process.env.TRUST_PROXY_HOPS || 0);
+if (Number.isInteger(trustProxyHops) && trustProxyHops > 0) app.set('trust proxy', trustProxyHops);
 
 // Security middleware
 app.use(helmet());
 app.use(cors({
-  origin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+  origin: gatewayCorsOrigin(),
   credentials: true,
 }));
 
@@ -29,17 +36,35 @@ app.get('/health', (req: express.Request, res: express.Response) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
+app.get('/ready', async (_req: express.Request, res: express.Response) => {
+  const config = gatewayReadinessConfig();
+  const [services, migration, messaging, authenticationProvider] = await Promise.all([
+    probeCoreServices(config.services),
+    probeDatabaseMigration(database),
+    probeMessaging(process.env.RABBITMQ_URL),
+    probeAuthentication(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY),
+  ]);
+  const registrationReady = !config.registration.enabled || config.registration.configured;
+  const ready = config.authConfigured && authenticationProvider.ready && config.deployment.configured && registrationReady && migration.ready && messaging.ready && services.every((service) => service.ready);
+  return res.status(ready ? 200 : 503).json({ status: ready ? 'ready' : 'not_ready', authentication: authenticationProvider, deployment: config.deployment, registration: config.registration, databaseMigration: migration, messaging, services, timestamp: new Date().toISOString() });
+});
+
 // Stripe webhook needs raw body (before JSON parsing)
 app.use('/api/stripe/webhook', express.raw({ type: 'application/json' }));
 
 // JSON parsing for other routes
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 
-// Stripe routes (checkout, portal, webhooks) - no auth for webhook
-app.use('/api/stripe', stripeRoutes);
+// Firmenregistrierung muss öffentlich erreichbar sein. Die Route erzeugt
+// vertrauenswürdige Tenant-/Admin-Claims ausschließlich serverseitig.
+app.use('/api/auth', authRoutes);
 
 // Apply authentication middleware to all API routes
 app.use('/api', authMiddleware);
+
+// Billing stays authenticated and fail-closed until the reviewed Stripe
+// webhook and price catalogue are configured.
+app.use('/api/stripe', stripeRoutes);
 
 // Proxy configuration for microservices
 const services = {
@@ -53,148 +78,10 @@ const services = {
   calendar: process.env.CALENDAR_SERVICE_URL || 'http://localhost:4008',
 };
 
-// Route requests to appropriate microservices
-app.use('/api/quotes', createProxyMiddleware({
-  target: services.quote,
-  changeOrigin: true,
-  pathRewrite: { '^/api/quotes': '/quotes' },
-  onProxyReq: (proxyReq: any, req: any) => {
-    // Forward user context to microservice
-    if (req.user) {
-      proxyReq.setHeader('X-User-Id', req.user.id);
-      proxyReq.setHeader('X-User-Email', req.user.email);
-      if (req.user.tenantId) {
-        proxyReq.setHeader('X-Tenant-Id', req.user.tenantId);
-      }
-      if (req.user.role) {
-        proxyReq.setHeader('X-Role', req.user.role);
-      }
-      if (req.user.plan) {
-        proxyReq.setHeader('X-Plan', req.user.plan);
-      }
-    }
-  },
-}));
-
-app.use('/api/projects', createProxyMiddleware({
-  target: services.project,
-  changeOrigin: true,
-  pathRewrite: { '^/api/projects': '/projects' },
-  onProxyReq: (proxyReq: any, req: any) => {
-    if (req.user) {
-      proxyReq.setHeader('X-User-Id', req.user.id);
-      proxyReq.setHeader('X-User-Email', req.user.email);
-      if (req.user.tenantId) {
-        proxyReq.setHeader('X-Tenant-Id', req.user.tenantId);
-      }
-      if (req.user.role) {
-        proxyReq.setHeader('X-Role', req.user.role);
-      }
-      if (req.user.plan) {
-        proxyReq.setHeader('X-Plan', req.user.plan);
-      }
-    }
-  },
-}));
-
-app.use('/api/geofences', createProxyMiddleware({
-  target: services.project,
-  changeOrigin: true,
-  pathRewrite: { '^/api/geofences': '/geofences' },
-  onProxyReq: (proxyReq: any, req: any) => {
-    if (req.user) {
-      proxyReq.setHeader('X-User-Id', req.user.id);
-      proxyReq.setHeader('X-Tenant-Id', req.user.tenantId);
-    }
-  },
-}));
-
-app.use('/api/procurement', createProxyMiddleware({
-  target: services.procurement,
-  changeOrigin: true,
-  pathRewrite: { '^/api/procurement': '/procurement' },
-  onProxyReq: (proxyReq: any, req: any) => {
-    if (req.user) {
-      proxyReq.setHeader('X-User-Id', req.user.id);
-      proxyReq.setHeader('X-User-Email', req.user.email);
-      if (req.user.tenantId) {
-        proxyReq.setHeader('X-Tenant-Id', req.user.tenantId);
-      }
-      if (req.user.role) {
-        proxyReq.setHeader('X-Role', req.user.role);
-      }
-      if (req.user.plan) {
-        proxyReq.setHeader('X-Plan', req.user.plan);
-      }
-    }
-  },
-}));
-
-app.use('/api/delivery', createProxyMiddleware({
-  target: services.delivery,
-  changeOrigin: true,
-  pathRewrite: { '^/api/delivery': '/delivery' },
-  onProxyReq: (proxyReq: any, req: any) => {
-    if (req.user) {
-      proxyReq.setHeader('X-User-Id', req.user.id);
-      proxyReq.setHeader('X-User-Email', req.user.email);
-      if (req.user.tenantId) {
-        proxyReq.setHeader('X-Tenant-Id', req.user.tenantId);
-      }
-      if (req.user.role) {
-        proxyReq.setHeader('X-Role', req.user.role);
-      }
-      if (req.user.plan) {
-        proxyReq.setHeader('X-Plan', req.user.plan);
-      }
-    }
-  },
-}));
-
-app.use('/api/invoices', createProxyMiddleware({
-  target: services.invoice,
-  changeOrigin: true,
-  pathRewrite: { '^/api/invoices': '/invoices' },
-  onProxyReq: (proxyReq: any, req: any) => {
-    if (req.user) {
-      proxyReq.setHeader('X-User-Id', req.user.id);
-      proxyReq.setHeader('X-User-Email', req.user.email);
-      if (req.user.tenantId) {
-        proxyReq.setHeader('X-Tenant-Id', req.user.tenantId);
-      }
-      if (req.user.role) {
-        proxyReq.setHeader('X-Role', req.user.role);
-      }
-      if (req.user.plan) {
-        proxyReq.setHeader('X-Plan', req.user.plan);
-      }
-    }
-  },
-}));
-
-app.use('/api/notifications', createProxyMiddleware({
-  target: services.notification,
-  changeOrigin: true,
-  pathRewrite: { '^/api/notifications': '/notifications' },
-  onProxyReq: (proxyReq: any, req: any) => {
-    if (req.user) {
-      proxyReq.setHeader('X-User-Id', req.user.id);
-      proxyReq.setHeader('X-Tenant-Id', req.user.tenantId);
-    }
-  },
-}));
-
-app.use('/api/pdf', createProxyMiddleware({
-  target: services.pdf,
-  changeOrigin: true,
-  pathRewrite: { '^/api/pdf': '/generate' },
-  onProxyReq: (proxyReq: any, req: any) => {
-    if (req.user) {
-      proxyReq.setHeader('X-User-Id', req.user.id);
-      proxyReq.setHeader('X-Tenant-Id', req.user.tenantId);
-    }
-  },
-}));
+// Authentication above applies to every route in this shared proxy map.
+for (const route of serviceProxyRoutes) {
+  app.use(route.publicPath, createServiceProxy(services[route.service], route.publicPath, route.upstreamPath));
+}
 
 // 404 handler
 app.use((req: express.Request, res: express.Response) => {
@@ -219,6 +106,5 @@ app.listen(PORT, () => {
   console.log(`  /api/notifications -> ${services.notification}`);
   console.log(`  /api/pdf -> ${services.pdf}`);
   console.log(`  /api/calendar -> ${services.calendar}`);
-  console.log(`  /api/geofences -> ${services.project}`);
   console.log(`  /api/stripe -> Stripe payment routes`);
 });

@@ -44,7 +44,7 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
     needsSync
   } = useAdvancedSync();
   
-  const { isOnline, isOffline, hasPendingSync } = useOfflineAppointments();
+  const { isOnline, isOffline } = useOfflineAppointments();
 
   const getSyncStatusBadge = () => {
     if (isOffline) {

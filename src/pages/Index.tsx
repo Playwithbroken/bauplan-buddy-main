@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   Building,
   Calendar,
@@ -13,21 +13,14 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { LayoutWithSidebar } from '@/components/LayoutWithSidebar';
+import { useIndexPageState } from '@/components/landing/useIndexPageState';
 
 const Index = () => {
-  const navigate = useNavigate();
-
-  const handleProjectStart = () => {
-    navigate('/projects');
-  };
-
-  const handleFeatureClick = (path: string) => {
-    navigate(path);
-  };
+  const { roadmapItems, goToRoute, startProject } = useIndexPageState();
 
   return (
     <LayoutWithSidebar>
-      <div className="space-y-12">
+      <div className="mx-auto max-w-7xl space-y-12 px-4 py-6 sm:px-6 lg:px-8">
         <section className="relative overflow-hidden rounded-3xl border bg-slate-950 text-white shadow-2xl">
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(59,130,246,0.35),_transparent_55%)]" />
           <div className="absolute inset-y-0 right-0 w-1/2 bg-[radial-gradient(circle_at_center,_rgba(168,85,247,0.25),_transparent_60%)]" />
@@ -49,7 +42,7 @@ const Index = () => {
                   <Button
                     size="lg"
                     className="bg-blue-600 text-white hover:bg-blue-500"
-                    onClick={handleProjectStart}
+                    onClick={startProject}
                   >
                     <Building className="mr-2 h-5 w-5" /> Projekt starten
                   </Button>
@@ -57,7 +50,7 @@ const Index = () => {
                     size="lg"
                     variant="outline"
                     className="border-white/20 bg-white/10 text-white hover:bg-white/20"
-                    onClick={() => handleFeatureClick('/calendar')}
+                    onClick={() => goToRoute('/calendar')}
                   >
                     <Calendar className="mr-2 h-5 w-5" /> Kalender oeffnen
                   </Button>
@@ -92,7 +85,7 @@ const Index = () => {
           <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
             <button
               type="button"
-              onClick={() => handleFeatureClick('/projects')}
+              onClick={() => goToRoute('/projects')}
               className="group h-full rounded-2xl border bg-card p-6 text-left shadow hover:shadow-lg transition-shadow"
             >
               <div className="flex items-center justify-between">
@@ -112,7 +105,7 @@ const Index = () => {
             </button>
             <button
               type="button"
-              onClick={() => handleFeatureClick('/calendar')}
+              onClick={() => goToRoute('/calendar')}
               className="group h-full rounded-2xl border bg-card p-6 text-left shadow hover:shadow-lg transition-shadow"
             >
               <div className="flex items-center justify-between">
@@ -132,7 +125,7 @@ const Index = () => {
             </button>
             <button
               type="button"
-              onClick={() => handleFeatureClick('/analytics')}
+              onClick={() => goToRoute('/analytics')}
               className="group h-full rounded-2xl border bg-card p-6 text-left shadow hover:shadow-lg transition-shadow"
             >
               <div className="flex items-center justify-between">
@@ -164,7 +157,7 @@ const Index = () => {
             <Button
               variant="secondary"
               className="h-auto justify-start gap-3 rounded-xl bg-slate-100 p-5 text-left hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700"
-              onClick={() => handleFeatureClick('/projects/new')}
+              onClick={() => goToRoute('/projects/new')}
             >
               <Building className="h-5 w-5 text-blue-600" />
               <span>
@@ -175,7 +168,7 @@ const Index = () => {
             <Button
               variant="secondary"
               className="h-auto justify-start gap-3 rounded-xl bg-slate-100 p-5 text-left hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700"
-              onClick={() => handleFeatureClick('/quotes')}
+              onClick={() => goToRoute('/quotes')}
             >
               <NotebookPen className="h-5 w-5 text-purple-600" />
               <span>
@@ -186,7 +179,7 @@ const Index = () => {
             <Button
               variant="secondary"
               className="h-auto justify-start gap-3 rounded-xl bg-slate-100 p-5 text-left hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700"
-              onClick={() => handleFeatureClick('/teams')}
+              onClick={() => goToRoute('/teams')}
             >
               <Users className="h-5 w-5 text-emerald-600" />
               <span>
@@ -197,7 +190,7 @@ const Index = () => {
             <Button
               variant="secondary"
               className="h-auto justify-start gap-3 rounded-xl bg-slate-100 p-5 text-left hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700"
-              onClick={() => handleFeatureClick('/documents')}
+              onClick={() => goToRoute('/documents')}
             >
               <Lightbulb className="h-5 w-5 text-amber-500" />
               <span>
@@ -215,26 +208,16 @@ const Index = () => {
               <span className="text-sm text-muted-foreground">Naehe Schritte</span>
             </div>
             <ol className="mt-6 space-y-5 border-l pl-6">
-              {[
-                {
-                  title: 'Kickoff vorbereiten',
-                  description: 'Agenda, Stakeholder und Ressourcen fuer Woche 12 abstimmen.',
-                  icon: <Users className="h-4 w-4" />,
-                },
-                {
-                  title: 'Vergabe abschliessen',
-                  description: 'Lieferantenentscheidung finalisieren und Vertragsentwurf teilen.',
-                  icon: <CheckCircle className="h-4 w-4" />,
-                },
-                {
-                  title: 'Baustellenlogistik updaten',
-                  description: 'Zeitfenster mit Zulieferern synchronisieren und Zugangsplaene versenden.',
-                  icon: <Layers className="h-4 w-4" />,
-                },
-              ].map((item, index) => (
+              {roadmapItems.map((item, index) => (
                 <li key={item.title} className="relative">
                   <div className="absolute -left-[33px] flex h-8 w-8 items-center justify-center rounded-full border bg-background text-muted-foreground">
-                    {item.icon}
+                    {item.iconName === 'users' ? (
+                      <Users className="h-4 w-4" />
+                    ) : item.iconName === 'check-circle' ? (
+                      <CheckCircle className="h-4 w-4" />
+                    ) : (
+                      <Layers className="h-4 w-4" />
+                    )}
                   </div>
                   <div>
                     <h3 className="text-base font-semibold">{index + 1}. {item.title}</h3>
@@ -272,7 +255,7 @@ const Index = () => {
             <Button
               variant="outline"
               className="mt-6 w-full"
-              onClick={() => handleFeatureClick('/analytics')}
+              onClick={() => goToRoute('/analytics')}
             >
               <LineChart className="mr-2 h-4 w-4" /> Detailanalyse ansehen
             </Button>

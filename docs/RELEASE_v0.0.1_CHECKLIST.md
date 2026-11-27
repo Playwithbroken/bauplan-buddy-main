@@ -1,5 +1,31 @@
 # Desktop-Beta Release-Checkliste
 
+> **Historische Checkliste.** Dateiname, alte Haken und fruehere Testzahlen
+> sind keine aktuelle Releasefreigabe. Geltenden Ablauf und Pruefstand
+> ueber die [Dokumentation](README.md) nachsehen.
+
+<!-- bauplan:artifact-observation:v1:start -->
+## Vorhandenes Installer-Artefakt: Beobachtung, keine Abnahme
+
+- Paketversion: `0.0.2-beta.17`
+- Installer: `release/Bauplan Buddy Setup 0.0.2-beta.17.exe`
+- Groesse: `246865569` Bytes
+- SHA256: `C8E363671BD0D450B8C8712B280B2716BA9BFC3235B5F080819254AA990267A0`
+- SHA512 (Datei und beta.yml): `pza/OA6fj6ryp5BYW5vZBwwW7iaS5rViVHBq7dA7SXVvfaxcJh89nTOhlWy9A5z8/iD2nbO/tZ9p4Uw0QAHxSA==`
+- Metadaten-Zeitstempel: `2026-09-30T14:30:40.083Z`
+- Freigabestatus: NICHT FREIGEGEBEN.
+
+Dieser Block belegt nur den lokalen Abgleich von Datei und Metadaten.
+Der Metadaten-Zeitstempel ist kein QA-Datum. Er beweist weder eine bestandene
+Installation noch die Uebereinstimmung mit dem heutigen Quellcode.
+Historische Abnahmen und Checklisten unterhalb werden nicht aktualisiert.
+Neue Funktionen brauchen ein eigenes isoliertes Paket und eine neue Abnahme.
+<!-- bauplan:artifact-observation:v1:end -->
+
+Einordnung vom 12.10.2026: Die folgenden Funktions- und Abnahmeberichte
+beschreiben fruehere Staende, nicht eine Freigabe des oben beobachteten Pakets.
+Aktuelle Quellcode-Fortschritte und offene Abnahmen: [Masterplan](MARKTREIFE_MASTERPLAN.md).
+
 Hinweis: Diese Datei behaelt ihren historischen Namen
 `RELEASE_v0.0.1_CHECKLIST.md`, damit aeltere Release-Verweise weiter
 funktionieren. Die aktuelle Release-Notiz fuer `0.0.2-beta.17` ist
@@ -94,17 +120,18 @@ Artefakte in `release/` pruefen:
 - Updater-Metadaten `beta.yml`
 - Blockmap-Datei
 
-Aktuelles lokales Beta-Artefakt:
+Historische Beta-Artefaktreferenz vom 27.08.2026 (nicht das heute beobachtete Paket):
 
 - `release/Bauplan Buddy Setup 0.0.2-beta.17.exe`
-- Groesse `120014645` Bytes
-- SHA256 `94FD70F54B5F393A9431BAB3E765F81D8372A449DEC8ED498B00C59C2EA1E360`
-- `beta.yml` Release-Date `2026-07-09T14:44:26.599Z`
+- Groesse `203876625` Bytes
+- SHA256 `D61A2D73FE51B7C5C7E2F6027B2AFC31508946D3A0454D42E955BF8FCCC44755`
+- `beta.yml` Release-Date `2026-08-27T15:00:56.608Z`
 
-Das komplette lokale Installer-Gate ist fuer dieses Artefakt am 09.07.2026
-gruen gelaufen.
+Das komplette lokale Installer-Gate ist laut damaligem Protokoll fuer diese
+historische Artefaktreferenz am 27.08.2026 gruen gelaufen. Daraus folgt keine
+Abnahme des heute vorhandenen Installers mit anderer Groesse und Pruefsumme.
 
-Artefakt-Nachkontrolle vom 09.07.2026: Das komplette lokale Installer-Gate
+Artefakt-Nachkontrolle vom 27.08.2026: Das komplette lokale Installer-Gate
 wurde nach Security-Update, Capability-Schicht und deutschem
 Wiederherstellungs-Polish erneut ausgefuehrt. `Get-FileHash`,
 Installer-Groesse und `release\beta.yml` wurden gegen das lokale Artefakt

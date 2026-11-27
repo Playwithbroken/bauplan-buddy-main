@@ -4,8 +4,6 @@
  * Handles OCR processing and data extraction from invoice PDFs
  */
 
-import { DocumentMetadata, AdvancedDocumentService } from './advancedDocumentService';
-
 export interface ExtractedInvoiceData {
   // Invoice metadata
   invoiceNumber?: string;
@@ -74,17 +72,12 @@ export interface ValidationIssue {
 
 export class InvoiceOcrService {
   private static instance: InvoiceOcrService;
-  private documentService: AdvancedDocumentService;
 
   public static getInstance(): InvoiceOcrService {
     if (!InvoiceOcrService.instance) {
       InvoiceOcrService.instance = new InvoiceOcrService();
     }
     return InvoiceOcrService.instance;
-  }
-
-  constructor() {
-    this.documentService = AdvancedDocumentService.getInstance();
   }
 
   /**
@@ -94,20 +87,10 @@ export class InvoiceOcrService {
     const startTime = Date.now();
 
     try {
-      // Upload document with OCR processing
-      const document = await this.documentService.uploadDocument(
-        file,
-        { 
-          uploadedBy: 'current-user',
-          category: 'invoices'
-        },
-        {
-          performOCR: true,
-          autoDetectCategory: true
-        }
-      );
+      const { extractInvoiceFileText } = await import('./invoiceFileTextExtraction');
+      const document = await extractInvoiceFileText(file);
 
-      if (!document.extractedText) {
+      if (!document.text) {
         return {
           success: false,
           error: 'OCR processing failed - no text extracted',
@@ -117,9 +100,17 @@ export class InvoiceOcrService {
 
       // Extract structured data from OCR text
       const extractedData = await this.extractInvoiceDataFromText(
-        document.extractedText,
-        document.ocrConfidence || 0
+        document.text,
+        document.confidence
       );
+      if (document.structured) {
+        Object.assign(extractedData, document.structured, {
+          confidence: document.confidence,
+          extractedText: document.text,
+          processingDate: extractedData.processingDate,
+          errors: extractedData.errors,
+        });
+      }
 
       return {
         success: true,
@@ -198,7 +189,7 @@ export class InvoiceOcrService {
     for (const pattern of patterns) {
       const match = text.match(pattern);
       if (match) {
-        return match[1] || (match[1] && match[2] ? `${match[1]}-${match[2]}` : undefined);
+        return match[1] && match[2] ? `${match[1]}-${match[2]}` : match[1];
       }
     }
 

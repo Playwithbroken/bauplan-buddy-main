@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -15,12 +14,9 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog,
-  DraggableDialogContent as DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
   DialogTrigger,
 } from "@/components/ui/DraggableDialog";
+import { DialogFrame } from "@/components/ui/dialog-frame";
 import { Link } from "react-router-dom";
 import {
   format,
@@ -52,67 +48,54 @@ import {
   Loader2,
 } from "lucide-react";
 import {
-  useCalendar,
-  useCreateEvent,
-  useUpdateEvent,
-  useDeleteEvent,
-  useTeamMembers,
-  useOptimisticEvents,
-} from "@/hooks/useCalendar";
-import {
   CalendarEvent,
   CreateEventData,
   EventType,
   EventStatus,
   CalendarViewType,
 } from "@/types/calendar";
-import { toast } from "@/hooks/use-toast";
-import { useDragAndDrop } from "@/hooks/useDragAndDrop";
 import { DragItem, DropTarget } from "@/types/dragAndDrop";
 import DraggableAppointment from "@/components/DraggableAppointment";
 import ResizableAppointment from "@/components/ResizableAppointment";
 import DropZone from "@/components/DropZone";
 import { StoredAppointment } from "@/services/appointmentService";
+import { useCalendarPageState } from "@/components/calendar/useCalendarPageState";
 
 const Calendar = () => {
-  const [activeTab, setActiveTab] = useState("calendar");
-  const [isEventDialogOpen, setIsEventDialogOpen] = useState(false);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
-  const [newEventData, setNewEventData] = useState<Partial<CreateEventData>>(
-    {}
-  );
-
-  // API hooks - must be called before any conditional returns
   const {
-    events,
-    isLoading,
-    error,
-    currentDate,
-    selectedDate,
-    activeView,
-    setCurrentDate,
-    setSelectedDate,
-    setActiveView,
-    navigateDate,
-    goToToday,
-  } = useCalendar();
-
-  // Drag and drop hook
-  const {
-    state: dragDropState,
-    startDrag,
-    endDrag,
+    activeTab,
+    setActiveTab,
+    isEventDialogOpen,
+    setIsEventDialogOpen,
+    searchTerm,
+    setSearchTerm,
+    editingEvent,
+    setEditingEvent,
+    newEventData,
+    setNewEventData,
+    teamMembers,
+    dragDropState,
     updateDrag,
-    cancelDrag,
-  } = useDragAndDrop();
-
-  const { data: teamMembers = [] } = useTeamMembers();
-  const createEventMutation = useCreateEvent();
-  const updateEventMutation = useUpdateEvent();
-  const deleteEventMutation = useDeleteEvent();
-  const { addOptimisticEvent, updateOptimisticEvent, removeOptimisticEvent } =
-    useOptimisticEvents();
+    calendar: {
+      events,
+      isLoading,
+      error,
+      currentDate,
+      selectedDate,
+      activeView,
+      setCurrentDate,
+      setSelectedDate,
+      setActiveView,
+      navigateDate,
+      goToToday,
+    },
+    handleCreateEvent,
+    handleUpdateEvent,
+    handleDeleteEvent,
+    handleEditEvent,
+    handleDragStart,
+    handleDragEnd,
+  } = useCalendarPageState();
 
   console.log("Calendar component state:", {
     events,
@@ -134,151 +117,6 @@ const Calendar = () => {
       </div>
     );
   }
-
-  // Event handlers
-  const handleCreateEvent = async () => {
-    if (!newEventData.title || !newEventData.date || !newEventData.endDate) {
-      toast({
-        variant: "destructive",
-        title: "Fehler",
-        description: "Bitte füllen Sie alle erforderlichen Felder aus.",
-      });
-      return;
-    }
-
-    // Create optimistic event
-    const tempId = `temp-${Date.now()}`;
-    const optimisticEvent: CalendarEvent = {
-      id: tempId,
-      title: newEventData.title,
-      description: newEventData.description || "",
-      type: newEventData.type || "meeting",
-      status: newEventData.status || "pending",
-      date: new Date(newEventData.date),
-      endDate: new Date(newEventData.endDate),
-      location: newEventData.location || "",
-      attendees: newEventData.attendees || [],
-      project: "",
-      projectId: newEventData.projectId,
-      customer: "",
-      customerId: newEventData.customerId,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      createdBy: "current-user",
-    };
-
-    // Add optimistic update
-    addOptimisticEvent(optimisticEvent);
-
-    try {
-      await createEventMutation.mutateAsync(newEventData as CreateEventData);
-      setNewEventData({});
-      setIsEventDialogOpen(false);
-
-      // Remove temp event from cache
-      removeOptimisticEvent(tempId);
-    } catch (error) {
-      // Remove failed optimistic update
-      removeOptimisticEvent(tempId);
-    }
-  };
-
-  const handleUpdateEvent = async (eventData: Partial<CalendarEvent>) => {
-    if (!editingEvent) return;
-
-    // Optimistic update
-    updateOptimisticEvent(editingEvent.id, eventData);
-
-    try {
-      await updateEventMutation.mutateAsync({
-        id: editingEvent.id,
-        ...eventData,
-      });
-      setEditingEvent(null);
-    } catch (error) {
-      // Revert optimistic update on error
-      updateOptimisticEvent(editingEvent.id, editingEvent);
-    }
-  };
-
-  const handleDeleteEvent = async (eventId: string) => {
-    // Find event for potential rollback
-    const eventToDelete = events.find((e) => e.id === eventId);
-    if (!eventToDelete) return;
-
-    // Optimistic removal
-    removeOptimisticEvent(eventId);
-
-    try {
-      await deleteEventMutation.mutateAsync(eventId);
-    } catch (error) {
-      // Restore event on error
-      addOptimisticEvent(eventToDelete);
-    }
-  };
-
-  // Handle edit event
-  const handleEditEvent = (appointment: StoredAppointment | CalendarEvent) => {
-    let event: CalendarEvent;
-
-    if ("startTime" in appointment) {
-      const stored = appointment as StoredAppointment;
-      // Parse date and time strings to Date objects
-      // Assuming date is YYYY-MM-DD and startTime/endTime is HH:mm
-      const startDateTime = new Date(`${stored.date}T${stored.startTime}`);
-      const endDateTime = new Date(`${stored.date}T${stored.endTime}`);
-
-      event = {
-        id: stored.id,
-        title: stored.title,
-        description: stored.description,
-        type: stored.type as EventType,
-        status: (stored.status || "pending") as EventStatus,
-        date: startDateTime,
-        endDate: endDateTime,
-        location: stored.location || "",
-        attendees: stored.attendees || [],
-        projectId: stored.projectId,
-        customerId: stored.customerId,
-        createdAt: new Date(stored.createdAt),
-        updatedAt: new Date(stored.updatedAt),
-        createdBy: stored.createdBy || "system",
-        project: "", // Default or fetch if needed
-        customer: "", // Default or fetch if needed
-      };
-    } else {
-      event = appointment as CalendarEvent;
-    }
-    setEditingEvent(event);
-  };
-
-  // Handle drag start
-  const handleDragStart = (item: DragItem) => {
-    startDrag(item);
-  };
-
-  // Handle drag end
-  const handleDragEnd = async (item: DragItem, target?: DropTarget) => {
-    if (target) {
-      await endDrag(target);
-    } else {
-      cancelDrag();
-    }
-  };
-
-  // Handle resize start
-  const handleResizeStart = (item: DragItem) => {
-    startDrag(item);
-  };
-
-  // Handle resize end
-  const handleResizeEnd = async (item: DragItem, target?: DropTarget) => {
-    if (target) {
-      await endDrag(target);
-    } else {
-      cancelDrag();
-    }
-  };
 
   const getEventTypeColor = (type: string) => {
     switch (type) {
@@ -750,13 +588,26 @@ const Calendar = () => {
                     Neuer Termin
                   </Button>
                 </DialogTrigger>
-                <DialogContent className="max-w-md">
-                  <DialogHeader>
-                    <DialogTitle>Neuen Termin erstellen</DialogTitle>
-                    <DialogDescription>
-                      Erstellen Sie einen neuen Termin oder Event.
-                    </DialogDescription>
-                  </DialogHeader>
+                <DialogFrame
+                  title="Neuen Termin erstellen"
+                  description="Erstellen Sie einen neuen Termin oder Event."
+                  width="max-w-lg"
+                  minWidth={520}
+                  onClose={() => setIsEventDialogOpen(false)}
+                  footer={
+                    <>
+                      <Button
+                        variant="outline"
+                        onClick={() => setIsEventDialogOpen(false)}
+                      >
+                        Abbrechen
+                      </Button>
+                      <Button onClick={() => setIsEventDialogOpen(false)}>
+                        Termin erstellen
+                      </Button>
+                    </>
+                  }
+                >
                   <div className="space-y-4 py-4">
                     <div className="space-y-2">
                       <Label htmlFor="event-title">Titel</Label>
@@ -807,19 +658,8 @@ const Calendar = () => {
                         placeholder="Zusätzliche Informationen"
                       />
                     </div>
-                    <div className="flex justify-end space-x-2">
-                      <Button
-                        variant="outline"
-                        onClick={() => setIsEventDialogOpen(false)}
-                      >
-                        Abbrechen
-                      </Button>
-                      <Button onClick={() => setIsEventDialogOpen(false)}>
-                        Termin erstellen
-                      </Button>
-                    </div>
                   </div>
-                </DialogContent>
+                </DialogFrame>
               </Dialog>
             </div>
           </div>

@@ -33,21 +33,10 @@ import {
   Briefcase,
 } from "lucide-react";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu";
-import {
   Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { DialogFrame } from "@/components/ui/dialog-frame";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import MessagingService, {
@@ -620,16 +609,14 @@ export function ChatInterface({
         )}
       </div>
 
-      {/* New Room Dialog */}
       <Dialog open={showNewRoomDialog} onOpenChange={setShowNewRoomDialog}>
-        <DialogContent className="sm:max-w-[500px]">
-          <DialogHeader>
-            <DialogTitle>Neuen Chat beginnen</DialogTitle>
-            <DialogDescription>
-              Wählen Sie eine Projektgruppe oder einen direkten Kontakt.
-            </DialogDescription>
-          </DialogHeader>
-
+        <DialogFrame
+          title="Neuen Chat beginnen"
+          description="Waehlen Sie eine Projektgruppe oder einen direkten Kontakt."
+          width="max-w-xl"
+          minWidth={560}
+          onClose={() => setShowNewRoomDialog(false)}
+        >
           <Tabs defaultValue="projects" className="w-full">
             <TabsList className="grid w-full grid-cols-3">
               <TabsTrigger value="projects">Projekte</TabsTrigger>
@@ -708,7 +695,7 @@ export function ChatInterface({
               </Button>
             </TabsContent>
           </Tabs>
-        </DialogContent>
+        </DialogFrame>
       </Dialog>
     </div>
   );

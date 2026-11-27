@@ -17,13 +17,16 @@ const defaultInstallDir = path.join(
   "Programs",
   packageName
 );
-const requestedInstallDir = path.join(os.tmpdir(), "bauplan-buddy-installer-smoke");
-const browserProfileDir = path.join(os.tmpdir(), "bauplan-buddy-installer-browser-smoke");
+const testRootDir = fs.mkdtempSync(path.join(os.tmpdir(), "bauplan-installer-test-"));
+const requestedInstallDir = path.join(testRootDir, "install");
+const browserProfileDir = path.join(testRootDir, "browser");
+const updaterProfileDir = path.join(testRootDir, "updater");
+const appProfileDir = path.join(testRootDir, "app-profile");
+const ownedDirectories = new Set([testRootDir, requestedInstallDir, browserProfileDir, updaterProfileDir, appProfileDir].map(dir => path.resolve(dir)));
 const startupLogPath = path.join(os.tmpdir(), "bauplan-buddy-desktop.log");
 
 function fail(message) {
-  process.stderr.write(`\n[smoke-desktop-installer] ERROR: ${message}\n`);
-  process.exit(1);
+  throw new Error(message);
 }
 
 function info(message) {
@@ -101,8 +104,8 @@ async function removeDirectoryIfSafe(targetDir, options = {}) {
   const resolvedTemp = path.resolve(os.tmpdir());
   const attempts = options.attempts || 10;
   const delayMs = options.delayMs || 500;
-  if (!resolvedTarget.startsWith(resolvedTemp + path.sep)) {
-    return;
+  if (!resolvedTarget.startsWith(resolvedTemp + path.sep) || !ownedDirectories.has(resolvedTarget)) {
+    throw new Error("Refusing cleanup outside this test's owned directories");
   }
 
   for (let attempt = 0; attempt < attempts; attempt += 1) {
@@ -132,29 +135,9 @@ async function waitForInstalledExe(candidates) {
   fail(`Installed executable not found. Checked: ${candidates.join(", ")}`);
 }
 
-async function verifyDefaultInstallPath(installerPath) {
-  info(`Checking default NSIS install path ${defaultInstallDir}`);
-  await runProcess(installerPath, ["/S"]);
-
-  const installedExePath = path.join(defaultInstallDir, `${productName}.exe`);
-  for (let attempt = 0; attempt < 60; attempt += 1) {
-    if (fs.existsSync(installedExePath)) {
-      await cleanupInstall(installedExePath);
-      return true;
-    }
-
-    await wait(500);
-  }
-
-  info(
-    `Default install path was not populated at ${installedExePath}; continuing with explicit smoke install path.`
-  );
-  return false;
-}
-
 async function smokeInstalledApp(exePath) {
   const previousLog = readLog();
-  const child = spawn(exePath, [], {
+  const child = spawn(exePath, [`--user-data-dir=${appProfileDir}`], {
     cwd: path.dirname(exePath),
     detached: false,
     stdio: "ignore",
@@ -174,8 +157,9 @@ async function smokeInstalledApp(exePath) {
       fail(`Installed desktop app exited before smoke completed with code ${exitCode}`);
     }
 
-    const appendedLog = readLog().slice(previousLog.length);
-    rendererUrl = extractRendererUrl(appendedLog);
+    const currentLog = readLog();
+    rendererUrl =
+      currentLog !== previousLog ? extractRendererUrl(currentLog) : null;
     if (rendererUrl) {
       ready = true;
       break;
@@ -204,7 +188,10 @@ function trackRuntimeErrors(page) {
   page.on("pageerror", (error) => runtimeErrors.push(error.message));
   page.on("console", (message) => {
     if (message.type() === "error") {
-      runtimeErrors.push(message.text());
+      const sourceUrl = message.location().url;
+      runtimeErrors.push(
+        sourceUrl ? `${message.text()} (${sourceUrl})` : message.text(),
+      );
     }
   });
 
@@ -251,25 +238,25 @@ async function prepareInstalledRenderer(context, rendererUrl) {
     localStorage.removeItem("bauplan_beta_user");
     localStorage.removeItem("bauplan_beta_store");
   });
-  await seedOfflineUser(page);
-
-  await page.goto(`${rendererUrl}/`, { waitUntil: "domcontentloaded" });
-  await page.goto(`${rendererUrl}/#/dashboard`, { waitUntil: "domcontentloaded" });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Anmelden", exact: true }).click();
+  await page.waitForURL("**/#/dashboard");
   await page.getByRole("heading", { name: "Dashboard" }).waitFor();
 
   await page.goto(`${rendererUrl}/#/projects`, { waitUntil: "domcontentloaded" });
   await page.getByPlaceholder("Projektname eingeben").fill("Installer Smoke Projekt");
   await page.getByRole("button", { name: "Projekt anlegen" }).click();
-  await page.getByText("Installer Smoke Projekt").waitFor();
+  await page.getByText("Installer Smoke Projekt", { exact: true }).waitFor();
 
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.getByText("Installer Smoke Projekt").waitFor();
+  await page.getByText("Installer Smoke Projekt", { exact: true }).waitFor();
 
   await page.goto(`${rendererUrl}/#/settings`, { waitUntil: "domcontentloaded" });
   const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Daten sichern" }).click();
+  await page.getByRole("button", { name: /^(Lokale )?Daten sichern$/ }).click();
   const download = await downloadPromise;
-  const backupPath = await download.path();
+  const backupPath = path.join(testRootDir, "synthetic-backup.json");
+  await download.saveAs(backupPath);
   if (!download.suggestedFilename().includes("bauplan-buddy-beta-backup")) {
     fail(`Unexpected backup filename: ${download.suggestedFilename()}`);
   }
@@ -293,7 +280,7 @@ async function verifyRestartAndBackupImport(context, rendererUrl, backupPath) {
   const runtimeErrors = trackRuntimeErrors(page);
 
   await page.goto(`${rendererUrl}/#/projects`, { waitUntil: "domcontentloaded" });
-  await page.getByText("Installer Smoke Projekt").waitFor();
+  await page.getByText("Installer Smoke Projekt", { exact: true }).waitFor();
 
   await page.goto(`${rendererUrl}/#/settings`, { waitUntil: "domcontentloaded" });
   page.once("dialog", async (dialog) => {
@@ -304,7 +291,7 @@ async function verifyRestartAndBackupImport(context, rendererUrl, backupPath) {
   });
   await page.getByRole("button", { name: "Beispieldaten zurücksetzen" }).click();
   await page.goto(`${rendererUrl}/#/projects`, { waitUntil: "domcontentloaded" });
-  await page.getByText("Installer Smoke Projekt").waitFor({ state: "hidden" });
+  await page.getByText("Installer Smoke Projekt", { exact: true }).waitFor({ state: "hidden" });
 
   await page.goto(`${rendererUrl}/#/settings`, { waitUntil: "domcontentloaded" });
   page.once("dialog", async (dialog) => {
@@ -313,26 +300,78 @@ async function verifyRestartAndBackupImport(context, rendererUrl, backupPath) {
     }
     await dialog.accept();
   });
+  const backupReload = page.waitForEvent("load");
   await page.getByLabel("Datensicherung auswählen").setInputFiles(backupPath);
-  await page.waitForURL("**/#/settings");
+  await backupReload;
   await page.goto(`${rendererUrl}/#/projects`, { waitUntil: "domcontentloaded" });
-  await page.getByText("Installer Smoke Projekt").waitFor();
+  await page.getByText("Installer Smoke Projekt", { exact: true }).waitFor();
 
   if (runtimeErrors.length > 0) {
     fail(`Restarted renderer reported runtime errors: ${runtimeErrors.join(" | ")}`);
   }
 }
 
-async function verifyInstalledUpdaterPanel(exePath) {
-  const electronApp = await electron.launch({
+function launchInstalledElectron(exePath, profileDir = updaterProfileDir) {
+  return electron.launch({
     executablePath: exePath,
     cwd: path.dirname(exePath),
+    args: [`--user-data-dir=${profileDir}`],
     timeout: 30000,
   });
+}
+
+async function verifyInstalledPrintPreview(electronApp, page, options) {
+  const popupPromise = electronApp.waitForEvent("window");
+  await page.getByRole("button", { name: options.triggerName }).click();
+  const preview = await popupPromise;
+  const runtimeErrors = trackRuntimeErrors(preview);
+
+  try {
+    await preview.waitForLoadState("domcontentloaded");
+    if (await preview.evaluate(() => typeof window.desktop !== "undefined")) {
+      fail("Print preview unexpectedly exposes the privileged desktop API");
+    }
+    await preview
+      .getByRole("heading", { name: options.expectedText, exact: true })
+      .waitFor();
+    const printButton = preview.getByRole("button", {
+      name: "Drucker-Einstellungen öffnen",
+    });
+    await printButton.waitFor();
+    await preview.evaluate(() => {
+      window.print = () => {
+        document.body.dataset.printTriggered = "true";
+      };
+    });
+    await printButton.click();
+    if (
+      (await preview.locator("body").getAttribute("data-print-triggered")) !==
+      "true"
+    ) {
+      fail(`Print action was not connected for ${options.expectedText}`);
+    }
+    if (runtimeErrors.length > 0) {
+      fail(
+        `Installed print preview reported runtime errors: ${runtimeErrors.join(" | ")}`,
+      );
+    }
+  } finally {
+    await preview.close().catch(() => undefined);
+  }
+}
+
+async function verifyInstalledElectronPersistenceAndUpdater(exePath) {
+  await removeDirectoryIfSafe(updaterProfileDir);
+  let electronApp = await launchInstalledElectron(exePath);
+  let expectedOrigin = null;
 
   try {
     const page = await electronApp.firstWindow();
     const runtimeErrors = trackRuntimeErrors(page);
+    await page.waitForFunction(async () => {
+      const diagnostics = await window.desktop?.getDiagnostics();
+      return diagnostics?.ok && diagnostics.startupLogTail.includes("app:startup-complete");
+    }, undefined, { timeout: 20000 });
 
     await page.goto(`${page.url()}#/login`, { waitUntil: "domcontentloaded" });
     await page.evaluate(() => {
@@ -343,42 +382,118 @@ async function verifyInstalledUpdaterPanel(exePath) {
 
     await page.getByRole("button", { name: "Anmelden" }).click();
     await page.waitForURL("**/#/dashboard");
-    await page.goto(`${page.url().split("#")[0]}#/settings`, {
+    expectedOrigin = new URL(page.url()).origin;
+    if (expectedOrigin !== "http://127.0.0.1:43877") {
+      fail(`Unexpected installed renderer origin: ${expectedOrigin}`);
+    }
+
+    await page.goto(`${expectedOrigin}/#/projects`, {
       waitUntil: "domcontentloaded",
     });
-
-    await page.getByText("Desktop-Updates").waitFor();
-    await page.getByRole("button", { name: "Updater prüfen" }).click();
     await page
-      .getByText("Update-Checks sind in dieser lokalen Desktop-Version derzeit deaktiviert.")
+      .getByPlaceholder("Projektname eingeben")
+      .fill("Nativer Installer Neustart");
+    await page.getByRole("button", { name: "Projekt anlegen" }).click();
+    await page
+      .getByText("Nativer Installer Neustart", { exact: true })
       .waitFor();
 
     if (runtimeErrors.length > 0) {
-      fail(`Installed updater panel reported runtime errors: ${runtimeErrors.join(" | ")}`);
+      fail(
+        `Installed Electron profile reported runtime errors: ${runtimeErrors.join(" | ")}`,
+      );
+    }
+
+    await electronApp.close();
+    electronApp = null;
+    await wait(1000);
+
+    electronApp = await launchInstalledElectron(exePath);
+    const restartedPage = await electronApp.firstWindow();
+    const restartRuntimeErrors = trackRuntimeErrors(restartedPage);
+    const restartedOrigin = new URL(restartedPage.url()).origin;
+    if (restartedOrigin !== expectedOrigin) {
+      fail(
+        `Installed renderer origin changed after restart: ${expectedOrigin} -> ${restartedOrigin}`,
+      );
+    }
+
+    await restartedPage.goto(`${restartedOrigin}/#/projects`, {
+      waitUntil: "domcontentloaded",
+    });
+    await restartedPage
+      .getByText("Nativer Installer Neustart", { exact: true })
+      .waitFor();
+    await restartedPage.goto(`${restartedOrigin}/#/settings`, {
+      waitUntil: "domcontentloaded",
+    });
+
+    await restartedPage
+      .getByRole("button", { name: "Logo auswählen" })
+      .waitFor();
+    await restartedPage
+      .getByRole("region", { name: "Drucklayout Vorschau" })
+      .waitFor();
+    await verifyInstalledPrintPreview(electronApp, restartedPage, {
+      triggerName: "Drucklayout-Vorschau öffnen",
+      expectedText: "Drucklayout-Vorschau",
+    });
+
+    await restartedPage.goto(`${restartedOrigin}/#/quotes`, {
+      waitUntil: "domcontentloaded",
+    });
+    await verifyInstalledPrintPreview(electronApp, restartedPage, {
+      triggerName: "Eintrag Metallbau Eingangsanlage Druckansicht öffnen",
+      expectedText: "Metallbau Eingangsanlage",
+    });
+
+    await restartedPage.goto(`${restartedOrigin}/#/invoices`, {
+      waitUntil: "domcontentloaded",
+    });
+    await verifyInstalledPrintPreview(electronApp, restartedPage, {
+      triggerName: "Eintrag Abschlagsrechnung Rohbau Druckansicht öffnen",
+      expectedText: "Abschlagsrechnung Rohbau",
+    });
+
+    await restartedPage.goto(`${restartedOrigin}/#/settings`, {
+      waitUntil: "domcontentloaded",
+    });
+    await restartedPage.getByText("Desktop-Updates").waitFor();
+    await restartedPage
+      .getByRole("button", { name: "Updater prüfen" })
+      .click();
+    await restartedPage
+      .getByText("Update-Checks sind in dieser lokalen Desktop-Version derzeit deaktiviert.")
+      .waitFor();
+
+    if (restartRuntimeErrors.length > 0) {
+      fail(
+        `Restarted Electron profile reported runtime errors: ${restartRuntimeErrors.join(" | ")}`,
+      );
     }
   } finally {
-    await electronApp.close();
+    await electronApp?.close().catch(() => undefined);
+    await removeDirectoryIfSafe(updaterProfileDir);
   }
 }
 
 async function cleanupInstall(installedExePath) {
   const installDir = path.dirname(installedExePath);
+  if (path.resolve(installDir) !== path.resolve(requestedInstallDir)) {
+    throw new Error("Refusing to uninstall outside this test's installation directory");
+  }
   const uninstaller = path.join(installDir, `Uninstall ${productName}.exe`);
 
   if (fs.existsSync(uninstaller)) {
-    await runProcess(uninstaller, ["/S"]).catch((error) => {
-      info(`Uninstaller warning: ${error.message}`);
-    });
+    await runProcess(uninstaller, ["/S"]);
+    for (let attempt = 0; attempt < 60 && fs.existsSync(installedExePath); attempt += 1) {
+      await wait(500);
+    }
+    if (fs.existsSync(installedExePath)) throw new Error("Uninstaller did not remove the installed executable");
   }
 
   if (path.resolve(installDir) === path.resolve(requestedInstallDir)) {
-    await removeDirectoryIfSafe(installDir, { attempts: 45, delayMs: 1000 }).catch(
-      (error) => {
-        info(
-          `Cleanup warning: temporary install directory is still locked (${error.message})`
-        );
-      }
-    );
+    await removeDirectoryIfSafe(installDir, { attempts: 45, delayMs: 1000 });
   }
 }
 
@@ -393,52 +508,87 @@ async function main() {
   info(`Installing ${path.relative(rootDir, installerPath)}`);
 
   if (fs.existsSync(defaultInstallDir)) {
-    info(
-      `Existing local installation found at ${defaultInstallDir}; leaving it untouched and using the temporary smoke install path.`
-    );
-  } else {
-    await verifyDefaultInstallPath(installerPath);
+    fail("Existing local installation found; isolated installer smoke requires a clean Windows user or VM.");
   }
 
   await runProcess(installerPath, ["/S", `/D=${requestedInstallDir}`]);
   const installedExePath = await waitForInstalledExe([
     path.join(requestedInstallDir, `${productName}.exe`),
   ]);
-  let rendererContext = null;
-  let appProcess = null;
+  let electronApp = null;
+  const startupOnly = process.argv.includes("--startup-only");
 
   try {
-    const smokeResult = await smokeInstalledApp(installedExePath);
-    appProcess = smokeResult.child;
-    rendererContext = await createRendererContext();
-    const backupPath = await prepareInstalledRenderer(rendererContext, smokeResult.rendererUrl);
-
-    await killProcessTree(appProcess.pid);
-    appProcess = null;
-
-    const restartResult = await smokeInstalledApp(installedExePath);
-    appProcess = restartResult.child;
+    electronApp = await launchInstalledElectron(installedExePath, appProfileDir);
+    let page = await electronApp.firstWindow();
+    await page.waitForFunction(async () => {
+      const diagnostics = await window.desktop?.getDiagnostics();
+      return diagnostics?.ok && diagnostics.startupLogTail.includes("app:startup-complete");
+    }, undefined, { timeout: 20000 });
+    const rendererUrl = new URL(page.url()).origin;
+    if (startupOnly) {
+      const errors = trackRuntimeErrors(page);
+      await page.getByRole("button", { name: "Anmelden", exact: true }).waitFor();
+      const ping = await page.evaluate(() => window.desktop?.ping());
+      if (!ping?.ok) fail("Installed desktop IPC ping failed");
+      await electronApp.close(); electronApp = null;
+      await wait(1000);
+      electronApp = await launchInstalledElectron(installedExePath, appProfileDir);
+      page = await electronApp.firstWindow();
+      const restartErrors = trackRuntimeErrors(page);
+      await page.waitForFunction(async () => {
+        const diagnostics = await window.desktop?.getDiagnostics();
+        return diagnostics?.ok && diagnostics.startupLogTail.includes("app:startup-complete");
+      }, undefined, { timeout: 20000 });
+      await page.getByRole("button", { name: "Anmelden", exact: true }).waitFor();
+      if (new URL(page.url()).origin !== rendererUrl) fail("Installed renderer origin changed after restart");
+      if (errors.length || restartErrors.length) fail("Installed renderer reported runtime errors");
+      info("PASS: installation, native startup, IPC and restart to login; authenticated workflows not exercised");
+      return;
+    }
+    const backupPath = await prepareInstalledRenderer(page.context(), rendererUrl);
+    await electronApp.close(); electronApp = null;
+    await wait(1000);
+    electronApp = await launchInstalledElectron(installedExePath, appProfileDir);
+    page = await electronApp.firstWindow();
+    await page.waitForFunction(async () => {
+      const diagnostics = await window.desktop?.getDiagnostics();
+      return diagnostics?.ok && diagnostics.startupLogTail.includes("app:startup-complete");
+    }, undefined, { timeout: 20000 });
     await verifyRestartAndBackupImport(
-      rendererContext,
-      restartResult.rendererUrl,
+      page.context(),
+      new URL(page.url()).origin,
       backupPath
     );
 
-    await killProcessTree(appProcess.pid);
-    appProcess = null;
-    await verifyInstalledUpdaterPanel(installedExePath);
+    await electronApp.close(); electronApp = null;
+    await wait(1000);
+    await verifyInstalledElectronPersistenceAndUpdater(installedExePath);
 
     info(`OK: installed, restarted and exercised ${installedExePath}`);
+  } catch (error) {
+    const page = (await electronApp?.windows())?.[0];
+    if (page && !page.isClosed()) {
+      const text = await page.locator("body").innerText().catch(() => "unavailable");
+      info(`Failed synthetic test screen: ${text.slice(0, 1500)}`);
+    }
+    throw error;
   } finally {
-    if (rendererContext) {
-      await rendererContext.close();
-    }
-    if (appProcess) {
-      await killProcessTree(appProcess.pid);
-    }
+    await electronApp?.close().catch(() => undefined);
     await removeDirectoryIfSafe(browserProfileDir);
+    await removeDirectoryIfSafe(updaterProfileDir);
     await cleanupInstall(installedExePath);
+    info("PASS: uninstaller removed the temporary installed executable");
   }
 }
 
-main().catch((error) => fail(error?.message || String(error)));
+main().catch((error) => {
+  process.stderr.write(`\n[smoke-desktop-installer] ERROR: ${error?.message || String(error)}\n`);
+  process.exitCode = 1;
+}).finally(async () => {
+  if (fs.existsSync(path.join(requestedInstallDir, `${productName}.exe`))) {
+    info(`Keeping failed test installation for inspection: ${testRootDir}`);
+  } else {
+    await removeDirectoryIfSafe(testRootDir);
+  }
+});

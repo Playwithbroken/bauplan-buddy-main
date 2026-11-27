@@ -18,6 +18,7 @@ export interface CreateDeliveryNotePayload {
   issuedAt?: string;
   notes?: string;
   items: CreateDeliveryNoteItem[];
+  issuedBy: string;
 }
 
 const toDecimal = (value: number | undefined): Prisma.Decimal => new Prisma.Decimal(value ?? 0);
@@ -39,6 +40,7 @@ export const createDeliveryNote = async (
       projectId: payload.projectId,
       customerId: payload.customerId,
       issuedAt: payload.issuedAt ? new Date(payload.issuedAt) : undefined,
+      issuedBy: payload.issuedBy,
       notes: payload.notes,
       items: {
         create: payload.items.map(item => ({

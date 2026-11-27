@@ -1,4 +1,3 @@
-import { useState, useEffect, useMemo, type ChangeEvent } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -14,11 +13,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   MultiWindowDialog,
   Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { DialogFrame } from "@/components/ui/dialog-frame";
@@ -70,48 +64,14 @@ import { LayoutWithSidebar } from "@/components/LayoutWithSidebar";
 
 import { VoiceInput } from "@/components/ui/voice-input";
 import { SignaturePad } from "@/components/ui/signature-pad";
-
-type IssueSeverity = "low" | "medium" | "high" | "critical";
-type IssueStatus = "open" | "in-progress" | "resolved";
-
-interface JournalEntry {
-  id: string;
-  date: string;
-  author: string;
-  shift: string;
-  summary: string;
-  weather: string;
-  crewCount: number;
-  attachments: number;
-  synced: boolean;
-  signature?: string | null;
-}
-
-interface IssueReport {
-  id: string;
-  title: string;
-  project: string;
-  location: string;
-  severity: IssueSeverity;
-  status: IssueStatus;
-  reportedAt: string;
-  description: string;
-  synced: boolean;
-}
-
-interface CommunicationEvent {
-  id: string;
-  type: "alert" | "update" | "delivery" | "safety";
-  title: string;
-  message: string;
-  timestamp: string;
-  channel: "Teams" | "Email" | "SMS" | "App";
-  actor: string;
-  relatedProject?: string;
-}
-
-const toIsoMinutesAgo = (minutes: number) =>
-  new Date(Date.now() - minutes * 60 * 1000).toISOString();
+import { type IssueSeverity } from "@/components/field/fieldWorkerForms";
+import {
+  type CommunicationEvent,
+  JOURNAL_SHIFT_OPTIONS,
+  JOURNAL_WEATHER_OPTIONS,
+  type IssueStatus,
+  useFieldWorkerPageState,
+} from "@/components/field/useFieldWorkerPageState";
 
 const SEVERITY_LABELS: Record<IssueSeverity, string> = {
   low: "Niedrig",
@@ -126,303 +86,50 @@ const ISSUE_STATUS_LABELS: Record<IssueStatus, string> = {
   resolved: "Behoben",
 };
 
-const INITIAL_JOURNAL_ENTRIES: JournalEntry[] = [
-  {
-    id: "journal-001",
-    date: toIsoMinutesAgo(180),
-    author: "Team Nord",
-    shift: "Fruehschicht",
-    summary:
-      "Fundamentbeton wurde abgenommen, Schalung nachgearbeitet und Materiallieferung dokumentiert.",
-    weather: "Bewoelkt 18 deg C",
-    crewCount: 11,
-    attachments: 3,
-    synced: true,
-  },
-  {
-    id: "journal-002",
-    date: toIsoMinutesAgo(540),
-    author: "Team West",
-    shift: "Spaetschicht",
-    summary:
-      "Sicherheitsbegehung abgeschlossen, Beleuchtung fuer Nachtschicht vorbereitet und Werkzeuge inventarisiert.",
-    weather: "Leichter Regen 16 deg C",
-    crewCount: 7,
-    attachments: 1,
-    synced: true,
-  },
-];
+const QUICK_ACTION_ICONS = {
+  Camera,
+  FileText,
+  AlertTriangle,
+  MapPin,
+} as const;
 
-const INITIAL_ISSUE_REPORTS: IssueReport[] = [
-  {
-    id: "issue-001",
-    title: "Absicherung Geruest",
-    project: "Wohnhaus Muenchen",
-    location: "Bauabschnitt A  -  Ebene 2",
-    severity: "high",
-    status: "in-progress",
-    reportedAt: toIsoMinutesAgo(95),
-    description:
-      "Geruestverschraubung geloest. Bereich wurde gesperrt, Ersatzmaterial angefordert.",
-    synced: true,
-  },
-  {
-    id: "issue-002",
-    title: "Materialabweichung Stahltraeger",
-    project: "Buerogebaeude Berlin",
-    location: "Logistikzone Ost",
-    severity: "medium",
-    status: "open",
-    reportedAt: toIsoMinutesAgo(260),
-    description:
-      "Anlieferung mit falscher Laenge festgestellt. Ruecksprache mit Lieferant laeuft.",
-    synced: true,
-  },
-];
-
-const INITIAL_COMMUNICATION_EVENTS: CommunicationEvent[] = [
-  {
-    id: "comm-001",
-    type: "alert",
-    title: "Sicherheitswarnung Baustelle A",
-    message:
-      "Bereich um Bauabschnitt A bleibt bis 11:30 Uhr gesperrt. Kontrollgang wird koordiniert.",
-    timestamp: toIsoMinutesAgo(45),
-    channel: "Teams",
-    actor: "Sicherheitsbeauftragter",
-    relatedProject: "Wohnhaus Muenchen",
-  },
-  {
-    id: "comm-002",
-    type: "delivery",
-    title: "Lieferung Betonstahl unterwegs",
-    message: "Spedition meldet Ankunft in 40 Minuten. Entladeteam einplanen.",
-    timestamp: toIsoMinutesAgo(70),
-    channel: "SMS",
-    actor: "Logistikzentrale",
-    relatedProject: "Buerogebaeude Berlin",
-  },
-  {
-    id: "comm-003",
-    type: "update",
-    title: "Voice-Notiz vom Vorarbeiter",
-    message:
-      "Betonteil #23 erfolgreich verbaut, Sichtbeton bestaetigt. Naechster Abschnitt startet 14:00 Uhr.",
-    timestamp: toIsoMinutesAgo(110),
-    channel: "App",
-    actor: "Vorarbeiter Team Nord",
-    relatedProject: "Wohnhaus Muenchen",
-  },
-  {
-    id: "comm-004",
-    type: "safety",
-    title: "PPE-Check abgeschlossen",
-    message:
-      "Team West vollstaendig mit PSA ausgestattet. Naechste Pruefung 17:00 Uhr.",
-    timestamp: toIsoMinutesAgo(180),
-    channel: "Email",
-    actor: "Sicherheitsassistenz",
-    relatedProject: "Buerogebaeude Berlin",
-  },
-];
-
-const JOURNAL_WEATHER_OPTIONS = [
-  "Bewoelkt 18 deg C",
-  "Leichter Regen 16 deg C",
-  "Sonne 22 deg C",
-  "Windig 14 deg C",
-];
-
-const JOURNAL_SHIFT_OPTIONS = [
-  { value: "Fruehschicht", label: "Fruehschicht" },
-  { value: "Spaetschicht", label: "Spaetschicht" },
-  { value: "Nachtschicht", label: "Nachtschicht" },
-];
 const FieldWorker = () => {
-  const [isOnline, setIsOnline] = useState(navigator.onLine);
-  const [currentLocation, setCurrentLocation] = useState<{
-    lat: number;
-    lng: number;
-  } | null>(null);
-  const [activeTab, setActiveTab] = useState("today");
-  const [searchTerm, setSearchTerm] = useState("");
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
-  const [journalEntries, setJournalEntries] = useState<JournalEntry[]>(
-    INITIAL_JOURNAL_ENTRIES
-  );
-  const [issueReports, setIssueReports] = useState<IssueReport[]>(
-    INITIAL_ISSUE_REPORTS
-  );
-  const [communicationEvents, setCommunicationEvents] = useState<
-    CommunicationEvent[]
-  >(INITIAL_COMMUNICATION_EVENTS);
-  const [pendingJournalEntries, setPendingJournalEntries] = useState<
-    JournalEntry[]
-  >([]);
-  const [pendingIssueReports, setPendingIssueReports] = useState<IssueReport[]>(
-    []
-  );
-  const [isJournalDialogOpen, setIsJournalDialogOpen] = useState(false);
-  const [isIssueDialogOpen, setIsIssueDialogOpen] = useState(false);
-  const [journalAttachmentCount, setJournalAttachmentCount] = useState(0);
-  const [newJournalEntry, setNewJournalEntry] = useState({
-    summary: "",
-    weather: JOURNAL_WEATHER_OPTIONS[0],
-    crewCount: 10,
-    shift: JOURNAL_SHIFT_OPTIONS[0].value,
-    signature: null as string | null,
-  });
-  const [newIssueReport, setNewIssueReport] = useState<{
-    title: string;
-    project: string;
-    location: string;
-    severity: IssueSeverity;
-    description: string;
-  }>({
-    title: "",
-    project: "",
-    location: "",
-    severity: "high",
-    description: "",
-  });
-
-  useEffect(() => {
-    const handleOnlineStatus = () => setIsOnline(navigator.onLine);
-    window.addEventListener("online", handleOnlineStatus);
-    window.addEventListener("offline", handleOnlineStatus);
-
-    return () => {
-      window.removeEventListener("online", handleOnlineStatus);
-      window.removeEventListener("offline", handleOnlineStatus);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!navigator.geolocation) {
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setCurrentLocation({
-          lat: position.coords.latitude,
-          lng: position.coords.longitude,
-        });
-      },
-      (error) => console.error("Geolocation error:", error),
-      { enableHighAccuracy: true }
-    );
-  }, []);
-
-  useEffect(() => {
-    if (!isOnline) {
-      return;
-    }
-
-    if (pendingJournalEntries.length > 0) {
-      setJournalEntries((prev) =>
-        prev.map((entry) =>
-          pendingJournalEntries.some((pending) => pending.id === entry.id)
-            ? { ...entry, synced: true }
-            : entry
-        )
-      );
-      setPendingJournalEntries([]);
-    }
-
-    if (pendingIssueReports.length > 0) {
-      setIssueReports((prev) =>
-        prev.map((issue) =>
-          pendingIssueReports.some((pending) => pending.id === issue.id)
-            ? { ...issue, synced: true }
-            : issue
-        )
-      );
-      setPendingIssueReports([]);
-    }
-  }, [isOnline, pendingJournalEntries, pendingIssueReports]);
-
-  const todayTasks = useMemo(
-    () => [
-      {
-        id: "TASK-001",
-        title: "Betonpruefung Fundament",
-        project: "Wohnhaus Muenchen",
-        priority: "high",
-        status: "pending",
-        deadline: "10:00",
-        location: "Musterstrasse 12, Muenchen",
-        description: "Qualitaetskontrolle des gegossenen Fundaments.",
-        equipment: ["Pruefgeraet", "Kamera"],
-        estimatedTime: "30 min",
-      },
-      {
-        id: "TASK-002",
-        title: "Materiallieferung pruefen",
-        project: "Buerogebaeude Berlin",
-        priority: "medium",
-        status: "in-progress",
-        deadline: "14:00",
-        location: "Alexanderplatz 5, Berlin",
-        description: "Eingehende Stahltraeger kontrollieren und dokumentieren.",
-        equipment: ["Tablet", "Messgeraet"],
-        estimatedTime: "45 min",
-      },
-      {
-        id: "TASK-003",
-        title: "Sicherheitsrundgang",
-        project: "Dachsanierung Hamburg",
-        priority: "high",
-        status: "pending",
-        deadline: "16:30",
-        location: "Hafenstrasse 88, Hamburg",
-        description: "Woechentlicher Sicherheitscheck aller Arbeitsbereiche.",
-        equipment: ["Checkliste", "Kamera"],
-        estimatedTime: "60 min",
-      },
-    ],
-    []
-  );
-
-  const quickActions = useMemo(
-    () => [
-      {
-        id: "photo",
-        icon: Camera,
-        label: "Foto aufnehmen",
-        color: "bg-blue-500",
-      },
-      {
-        id: "report",
-        icon: FileText,
-        label: "Bericht erstellen",
-        color: "bg-green-500",
-      },
-      {
-        id: "emergency",
-        icon: AlertTriangle,
-        label: "Notfall melden",
-        color: "bg-red-500",
-      },
-      {
-        id: "checkin",
-        icon: MapPin,
-        label: "Einchecken",
-        color: "bg-purple-500",
-      },
-    ],
-    []
-  );
-
-  const weatherInfo = useMemo(
-    () => ({
-      temperature: "18 deg C",
-      condition: "Bewoelkt",
-      humidity: "65%",
-      wind: "12 km/h",
-    }),
-    []
-  );
+  const {
+    isOnline,
+    currentLocation,
+    activeTab,
+    setActiveTab,
+    searchTerm,
+    setSearchTerm,
+    photoPreview,
+    todayTasks,
+    quickActions,
+    weatherInfo,
+    filteredTodayTasks,
+    filteredJournalEntries,
+    filteredIssueReports,
+    filteredCommunicationEvents,
+    journalEntriesToday,
+    openIssuesCount,
+    pendingDeliveriesCount,
+    pendingJournalCount,
+    pendingIssueCount,
+    unsyncedItemsCount,
+    offlineQueueCount,
+    isJournalDialogOpen,
+    setIsJournalDialogOpen,
+    isIssueDialogOpen,
+    setIsIssueDialogOpen,
+    journalAttachmentCount,
+    newJournalEntry,
+    setNewJournalEntry,
+    newIssueReport,
+    setNewIssueReport,
+    handlePhotoCapture,
+    handleJournalAttachmentChange,
+    handleSaveJournalEntry,
+    handleSaveIssueReport,
+  } = useFieldWorkerPageState();
   const getPriorityColor = (priority: string) => {
     switch (priority) {
       case "high":
@@ -534,239 +241,6 @@ const FieldWorker = () => {
       hour: "2-digit",
       minute: "2-digit",
     });
-
-  const isSameDay = (iso: string) => {
-    const date = new Date(iso);
-    const today = new Date();
-    return (
-      date.getFullYear() === today.getFullYear() &&
-      date.getMonth() === today.getMonth() &&
-      date.getDate() === today.getDate()
-    );
-  };
-
-  const filteredTodayTasks = useMemo(() => {
-    if (!searchTerm.trim()) {
-      return todayTasks;
-    }
-
-    const value = searchTerm.toLowerCase();
-    return todayTasks.filter((task) =>
-      [task.title, task.project, task.location].some((field) =>
-        field.toLowerCase().includes(value)
-      )
-    );
-  }, [todayTasks, searchTerm]);
-
-  const sortedJournalEntries = useMemo(
-    () =>
-      [...journalEntries].sort(
-        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-      ),
-    [journalEntries]
-  );
-
-  const filteredJournalEntries = useMemo(() => {
-    if (!searchTerm.trim()) {
-      return sortedJournalEntries;
-    }
-
-    const value = searchTerm.toLowerCase();
-    return sortedJournalEntries.filter((entry) =>
-      [entry.summary, entry.author, entry.weather].some((field) =>
-        field.toLowerCase().includes(value)
-      )
-    );
-  }, [sortedJournalEntries, searchTerm]);
-
-  const filteredIssueReports = useMemo(() => {
-    if (!searchTerm.trim()) {
-      return issueReports;
-    }
-
-    const value = searchTerm.toLowerCase();
-    return issueReports.filter((issue) =>
-      [issue.title, issue.project, issue.location, issue.description].some(
-        (field) => field.toLowerCase().includes(value)
-      )
-    );
-  }, [issueReports, searchTerm]);
-
-  const filteredCommunicationEvents = useMemo(() => {
-    if (!searchTerm.trim()) {
-      return communicationEvents;
-    }
-
-    const value = searchTerm.toLowerCase();
-    return communicationEvents.filter((event) =>
-      [
-        event.title,
-        event.message,
-        event.channel,
-        event.actor,
-        event.relatedProject || "",
-      ].some((field) => field.toLowerCase().includes(value))
-    );
-  }, [communicationEvents, searchTerm]);
-
-  const journalEntriesToday = useMemo(
-    () => journalEntries.filter((entry) => isSameDay(entry.date)).length,
-    [journalEntries]
-  );
-
-  const openIssuesCount = useMemo(
-    () => issueReports.filter((issue) => issue.status !== "resolved").length,
-    [issueReports]
-  );
-
-  const pendingDeliveriesCount = useMemo(
-    () =>
-      communicationEvents.filter((event) => event.type === "delivery").length,
-    [communicationEvents]
-  );
-
-  const unsyncedItemsCount = useMemo(
-    () =>
-      journalEntries.filter((entry) => !entry.synced).length +
-      issueReports.filter((issue) => !issue.synced).length,
-    [journalEntries, issueReports]
-  );
-
-  const offlineQueueCount =
-    pendingJournalEntries.length + pendingIssueReports.length;
-
-  const handlePhotoCapture = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) {
-      setPhotoPreview(null);
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      setPhotoPreview(e.target?.result as string);
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleJournalAttachmentChange = (
-    event: ChangeEvent<HTMLInputElement>
-  ) => {
-    const files = event.target.files;
-    setJournalAttachmentCount(files?.length ?? 0);
-
-    const file = files?.[0];
-    if (!file) {
-      setPhotoPreview(null);
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      setPhotoPreview(e.target?.result as string);
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleSaveJournalEntry = () => {
-    if (!newJournalEntry.summary.trim()) {
-      return;
-    }
-
-    const entry: JournalEntry = {
-      id: `journal-${Date.now()}`,
-      date: new Date().toISOString(),
-      author: "Teamleitung",
-      shift: newJournalEntry.shift,
-      summary: newJournalEntry.summary.trim(),
-      weather: newJournalEntry.weather,
-      crewCount: newJournalEntry.crewCount,
-      attachments: journalAttachmentCount,
-      synced: isOnline,
-      signature: newJournalEntry.signature,
-    };
-
-    setJournalEntries((prev) => [entry, ...prev]);
-
-    if (!isOnline) {
-      setPendingJournalEntries((prev) => [...prev, entry]);
-    }
-
-    setCommunicationEvents((prev) => [
-      {
-        id: `comm-${Date.now()}`,
-        type: "update",
-        title: "Journal aktualisiert",
-        message:
-          entry.summary.length > 120
-            ? `${entry.summary.slice(0, 120)}...`
-            : entry.summary,
-        timestamp: new Date().toISOString(),
-        channel: "App",
-        actor: entry.author,
-        relatedProject: todayTasks[0]?.project ?? "Baustelle",
-      },
-      ...prev,
-    ]);
-
-    setNewJournalEntry((prev) => ({ ...prev, summary: "", signature: null }));
-    setJournalAttachmentCount(0);
-    setPhotoPreview(null);
-    setIsJournalDialogOpen(false);
-  };
-
-  const handleSaveIssueReport = () => {
-    if (!newIssueReport.title.trim()) {
-      return;
-    }
-
-    const issue: IssueReport = {
-      id: `issue-${Date.now()}`,
-      title: newIssueReport.title.trim(),
-      project: newIssueReport.project.trim() || "Allgemein",
-      location:
-        newIssueReport.location.trim() ||
-        (currentLocation
-          ? `GPS ${currentLocation.lat.toFixed(
-              3
-            )}, ${currentLocation.lng.toFixed(3)}`
-          : "Ort wird nachgereicht"),
-      severity: newIssueReport.severity,
-      status: "open",
-      reportedAt: new Date().toISOString(),
-      description: newIssueReport.description.trim(),
-      synced: isOnline,
-    };
-
-    setIssueReports((prev) => [issue, ...prev]);
-
-    if (!isOnline) {
-      setPendingIssueReports((prev) => [...prev, issue]);
-    }
-
-    setCommunicationEvents((prev) => [
-      {
-        id: `comm-${Date.now() + 1}`,
-        type: issue.severity === "low" ? "update" : "alert",
-        title: `Vorfall: ${issue.title}`,
-        message: issue.description || "Neue Meldung ohne Beschreibung.",
-        timestamp: new Date().toISOString(),
-        channel: "App",
-        actor: "Baustellen-Team",
-        relatedProject: issue.project,
-      },
-      ...prev,
-    ]);
-
-    setNewIssueReport({
-      title: "",
-      project: "",
-      location: "",
-      severity: "high",
-      description: "",
-    });
-    setIsIssueDialogOpen(false);
-  };
   return (
     <LayoutWithSidebar
       breadcrumbItems={[
@@ -945,12 +419,8 @@ const FieldWorker = () => {
                   sobald eine Verbindung verfuegbar ist.
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  <Badge variant="outline">
-                    Journal: {pendingJournalEntries.length}
-                  </Badge>
-                  <Badge variant="outline">
-                    Vorfaelle: {pendingIssueReports.length}
-                  </Badge>
+                  <Badge variant="outline">Journal: {pendingJournalCount}</Badge>
+                  <Badge variant="outline">Vorfaelle: {pendingIssueCount}</Badge>
                   <Badge variant="outline">Unsync: {unsyncedItemsCount}</Badge>
                 </div>
               </div>
@@ -967,35 +437,37 @@ const FieldWorker = () => {
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-2 gap-3">
-              {quickActions.map((action) => (
-                <Dialog key={action.id}>
-                  <DialogTrigger asChild>
-                    <Button
-                      variant="outline"
-                      className="flex h-20 flex-col items-center justify-center space-y-2"
-                    >
-                      <div
-                        className={`flex h-8 w-8 items-center justify-center rounded-full ${action.color}`}
+              {quickActions.map((action) => {
+                const ActionIcon = QUICK_ACTION_ICONS[action.iconName];
+                return (
+                  <Dialog key={action.id}>
+                    <DialogTrigger asChild>
+                      <Button
+                        variant="outline"
+                        className="flex h-20 flex-col items-center justify-center space-y-2"
                       >
-                        <action.icon className="h-4 w-4 text-white" />
-                      </div>
-                      <span className="text-xs">{action.label}</span>
-                    </Button>
-                  </DialogTrigger>
-                  <DialogContent className="max-w-sm">
-                    <DialogHeader>
-                      <DialogTitle>{action.label}</DialogTitle>
-                      <DialogDescription>
-                        {action.id === "photo" &&
-                          "Dokumentationsfoto aufnehmen"}
-                        {action.id === "report" &&
-                          "Arbeitsfortschritt dokumentieren"}
-                        {action.id === "emergency" &&
-                          "Sicherheitsvorfall oder Notfall melden"}
-                        {action.id === "checkin" &&
-                          "Am Arbeitsplatz einchecken"}
-                      </DialogDescription>
-                    </DialogHeader>
+                        <div
+                          className={`flex h-8 w-8 items-center justify-center rounded-full ${action.color}`}
+                        >
+                          <ActionIcon className="h-4 w-4 text-white" />
+                        </div>
+                        <span className="text-xs">{action.label}</span>
+                      </Button>
+                    </DialogTrigger>
+                    <DialogFrame
+                      title={action.label}
+                      description={
+                        action.id === "photo"
+                          ? "Dokumentationsfoto aufnehmen"
+                          : action.id === "report"
+                            ? "Arbeitsfortschritt dokumentieren"
+                            : action.id === "emergency"
+                              ? "Sicherheitsvorfall oder Notfall melden"
+                              : "Am Arbeitsplatz einchecken"
+                      }
+                      width="max-w-md"
+                      minWidth={420}
+                    >
 
                     {action.id === "photo" && (
                       <div className="space-y-4">
@@ -1057,9 +529,10 @@ const FieldWorker = () => {
                         </Button>
                       </div>
                     )}
-                  </DialogContent>
-                </Dialog>
-              ))}
+                    </DialogFrame>
+                  </Dialog>
+                );
+              })}
             </div>
           </CardContent>
         </Card>

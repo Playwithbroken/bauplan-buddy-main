@@ -61,7 +61,7 @@ class EnhancedApiClient {
 
   constructor(config?: Partial<ApiClientConfig>) {
     this.config = {
-      baseUrl: import.meta.env.VITE_API_URL || "http://localhost:3001/api/v1",
+      baseUrl: import.meta.env.VITE_API_URL || "http://localhost:4000/api",
       timeout: 30000,
       retryAttempts: 3,
       retryDelay: 1000,

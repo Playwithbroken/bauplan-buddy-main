@@ -79,6 +79,13 @@ export function useThemeService(): UseThemeReturn {
         return;
       }
 
+      if (newTheme === 'sunshine') {
+        ThemeService.setTheme('light');
+        setBaseTheme('light');
+        setIsHighContrast(false);
+        return;
+      }
+
       ThemeService.setTheme(newTheme);
       setBaseTheme(newTheme);
       setIsHighContrast(false);

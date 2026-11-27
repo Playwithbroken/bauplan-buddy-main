@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { getDesktopBootDiagnostics } from "@/desktop/bootMode";
+import { UpdateRestartGuardDialog } from "@/components/UpdateRestartGuardDialog";
 import {
   ArrowRight,
   Bell,
@@ -31,6 +32,8 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
   const [isDownloadingDesktopUpdate, setIsDownloadingDesktopUpdate] = useState(false);
   const [isInstallingDesktopUpdate, setIsInstallingDesktopUpdate] = useState(false);
   const [desktopUpdateReady, setDesktopUpdateReady] = useState(false);
+  const [desktopUpdateAvailable, setDesktopUpdateAvailable] = useState(false);
+  const [installGuardOpen, setInstallGuardOpen] = useState(false);
   const [isLoadingDiagnostics, setIsLoadingDiagnostics] = useState(false);
   const [bootDiagnostics, setBootDiagnostics] = useState(() => getDesktopBootDiagnostics());
   const [desktopDiagnostics, setDesktopDiagnostics] = useState<null | {
@@ -81,9 +84,13 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
         setDesktopUpdateStatus("Suche nach Updates...");
       } else if (event.type === "update-available") {
         setDesktopUpdateReady(false);
-        setDesktopUpdateStatus("Update verfügbar");
+        setDesktopUpdateAvailable(true);
+        setDesktopUpdateStatus(
+          event.version ? `Version ${event.version} verfügbar` : "Update verfügbar",
+        );
       } else if (event.type === "update-not-available") {
         setDesktopUpdateReady(false);
+        setDesktopUpdateAvailable(false);
         setIsDownloadingDesktopUpdate(false);
         setDesktopUpdateStatus("Keine Updates gefunden");
       } else if (event.type === "download-progress" && event.progress) {
@@ -94,6 +101,7 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
         );
       } else if (event.type === "update-downloaded") {
         setIsDownloadingDesktopUpdate(false);
+        setDesktopUpdateAvailable(false);
         setDesktopUpdateReady(true);
         setDesktopDownloadProgress(100);
         setDesktopUpdateStatus("Update heruntergeladen - bereit zur Installation");
@@ -157,6 +165,8 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
           setDesktopUpdateStatus("Deaktiviert im Entwicklungsmodus");
         } else if (result.reason === "check_failed") {
           setDesktopUpdateStatus(DESKTOP_UPDATE_LIMITATION);
+        } else if (result.reason === "operation_in_progress") {
+          setDesktopUpdateStatus("Eine Update-Aktion läuft bereits.");
         } else {
           setDesktopUpdateStatus(
             result.message || "Update-Check konnte nicht ausgeführt werden"
@@ -167,8 +177,15 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
 
       if (result.updateReadyToInstall) {
         setDesktopUpdateReady(true);
+        setDesktopUpdateAvailable(false);
+        setDesktopUpdateStatus("Update ist installationsbereit");
+      } else if (result.update?.version) {
+        setDesktopUpdateAvailable(true);
+        setDesktopUpdateStatus(`Version ${result.update.version} verfügbar`);
+      } else {
+        setDesktopUpdateAvailable(false);
+        setDesktopUpdateStatus("Keine Updates gefunden");
       }
-      setDesktopUpdateStatus("Update-Check erfolgreich gestartet");
       toast({
         title: "Update-Check gestartet",
         description: "Der Desktop-Updater prüft auf neue Versionen.",
@@ -225,10 +242,18 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
     try {
       const result = await window.desktop.downloadUpdate();
       if (!result.ok) {
-        setDesktopUpdateStatus(result.message || "Update-Download fehlgeschlagen");
+        const description =
+          result.reason === "no_update_available"
+            ? "Bitte zuerst nach einer neuen Version suchen."
+            : result.reason === "already_downloaded"
+              ? "Das Update wurde bereits heruntergeladen."
+              : result.reason === "operation_in_progress"
+                ? "Eine Update-Aktion läuft bereits."
+                : result.message || "Update-Download fehlgeschlagen";
+        setDesktopUpdateStatus(description);
         toast({
           title: "Download fehlgeschlagen",
-          description: result.message || result.reason || "Unbekannter Fehler",
+          description,
           variant: "destructive",
         });
       }
@@ -333,7 +358,11 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
           <Button
             variant="outline"
             onClick={handleDesktopUpdateDownload}
-            disabled={!isDesktopApp || isDownloadingDesktopUpdate}
+            disabled={
+              !isDesktopApp ||
+              !desktopUpdateAvailable ||
+              isDownloadingDesktopUpdate
+            }
           >
             {isDownloadingDesktopUpdate ? (
               <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
@@ -343,7 +372,7 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
             Update herunterladen
           </Button>
           <Button
-            onClick={handleDesktopUpdateInstall}
+            onClick={() => setInstallGuardOpen(true)}
             disabled={!isDesktopApp || !desktopUpdateReady || isInstallingDesktopUpdate}
           >
             {isInstallingDesktopUpdate ? (
@@ -461,6 +490,16 @@ const DesktopUpdaterPanel: React.FC<DesktopUpdaterPanelProps> = ({ className }) 
           </pre>
         </div>
       </CardContent>
+      <UpdateRestartGuardDialog
+        open={installGuardOpen}
+        onOpenChange={setInstallGuardOpen}
+        targetLabel="Windows-App aktualisieren"
+        versionLabel={desktopDiagnostics?.appVersion}
+        onConfirmRestart={async () => {
+          setInstallGuardOpen(false);
+          await handleDesktopUpdateInstall();
+        }}
+      />
     </Card>
   );
 };

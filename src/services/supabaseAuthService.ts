@@ -1,5 +1,7 @@
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import type { User, Session } from '@supabase/supabase-js';
+import { resolveTrustedApplicationRole, resolveTrustedOrganizationId } from '@/domain/authSecurity';
+import { AUTH_TRANSPORT_TIMEOUT_MESSAGE } from '@/domain/authSessionBoundary';
 
 export interface SupabaseAuthUser {
   id: string;
@@ -9,9 +11,21 @@ export interface SupabaseAuthUser {
   avatar?: string;
   user_metadata?: {
     organizationId?: string;
-    [key: string]: any;
+    [key: string]: unknown;
   };
 }
+
+export const mapSupabaseAuthUser = (source: User): SupabaseAuthUser => {
+  const organizationId = resolveTrustedOrganizationId(source.app_metadata);
+  return {
+    id: source.id,
+    email: source.email ?? '',
+    name: source.user_metadata?.name || source.email?.split('@')[0] || 'Benutzer',
+    role: resolveTrustedApplicationRole(source.app_metadata?.role),
+    avatar: source.user_metadata?.avatar_url,
+    user_metadata: organizationId ? { organizationId } : undefined,
+  };
+};
 
 class SupabaseAuthService {
   private static instance: SupabaseAuthService;
@@ -58,13 +72,7 @@ class SupabaseAuthService {
         return { user: null, error: new Error('No user returned') };
       }
 
-      const user: SupabaseAuthUser = {
-        id: data.user.id,
-        email: data.user.email!,
-        name: data.user.user_metadata.name || email.split('@')[0],
-        role: data.user.user_metadata.role || 'USER',
-        avatar: data.user.user_metadata.avatar_url,
-      };
+      const user = mapSupabaseAuthUser(data.user);
 
       return { user, error: null };
     } catch (error) {
@@ -87,20 +95,17 @@ class SupabaseAuthService {
       });
 
       if (error) {
-        return { user: null, session: null, error };
+        const visibleError = error.name === 'AuthRetryableFetchError'
+          ? new Error(error.message === AUTH_TRANSPORT_TIMEOUT_MESSAGE ? error.message : 'Der Anmeldedienst ist gerade nicht erreichbar. Bitte die Verbindung prüfen und erneut versuchen.')
+          : error;
+        return { user: null, session: null, error: visibleError };
       }
 
       if (!data.user) {
         return { user: null, session: null, error: new Error('No user returned') };
       }
 
-      const user: SupabaseAuthUser = {
-        id: data.user.id,
-        email: data.user.email!,
-        name: data.user.user_metadata.name || email.split('@')[0],
-        role: data.user.user_metadata.role || 'USER',
-        avatar: data.user.user_metadata.avatar_url,
-      };
+      const user = mapSupabaseAuthUser(data.user);
 
       return { user, session: data.session, error: null };
     } catch (error) {
@@ -150,13 +155,7 @@ class SupabaseAuthService {
       return { user: null, error };
     }
 
-    const user: SupabaseAuthUser = {
-      id: session.user.id,
-      email: session.user.email!,
-      name: session.user.user_metadata.name || session.user.email!.split('@')[0],
-      role: session.user.user_metadata.role || 'USER',
-      avatar: session.user.user_metadata.avatar_url,
-    };
+    const user = mapSupabaseAuthUser(session.user);
 
     return { user, error: null };
   }

@@ -1,7 +1,13 @@
+import { parseDocumentLetterhead } from '@/domain/documentTemplates';
 import {
+  ChangeEvent,
   Component,
+  ComponentPropsWithoutRef,
   ErrorInfo,
+  forwardRef,
+  lazy,
   ReactNode,
+  Suspense,
   useEffect,
   useMemo,
   useRef,
@@ -18,6 +24,7 @@ import {
 } from "react-router-dom";
 import {
   BarChart3,
+  BriefcaseBusiness,
   Calendar,
   Download,
   FileText,
@@ -26,16 +33,19 @@ import {
   Printer,
   Receipt,
   RotateCcw,
-  Search,
   Settings,
+  ShieldCheck,
+  ShoppingCart,
   Upload,
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { LayoutWithSidebar } from "@/components/LayoutWithSidebar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { FirstLoginSetup } from "@/components/onboarding/FirstLoginSetup";
 import {
   Sidebar,
   SidebarContent,
@@ -50,59 +60,348 @@ import {
   SidebarMenuItem,
   SidebarProvider,
   SidebarTrigger,
+  useSidebar,
 } from "@/components/ui/sidebar";
-import { AuthProvider } from "@/contexts/AuthContext";
+import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { applyOrganizationProfile, organizationProfileApi, type OrganizationProfile } from "@/services/api/organizationProfile.api";
+import { getEnvVar } from "@/utils/env";
 import { LanguageProvider } from "@/contexts/LanguageContext";
+import {
+  APPOINTMENT_STATUSES,
+  getAppointmentSummary,
+} from "@/domain/appointments";
+import { getDocumentPath, getFileNameFromPath } from "@/domain/documents";
+import type { BackupDocumentFile } from "@/domain/documents";
+import type { EInvoiceBackupArtifact } from "@/domain/eInvoiceBackup";
+import { parseDeliverySignatureDataUrl } from "@/domain/deliverySignature";
+import {
+  buildTenderCalculationSnapshot,
+  normalizeTenderCalculationSnapshot,
+  type TenderCalculationRecipe,
+} from "@/domain/tenderCalculation";
+import {
+  defaultCalculationProfile,
+  normalizeCalculationProfile,
+  type CalculationProfile,
+} from "@/domain/calculationProfile";
+import {
+  formatEuroAmount as formatAmount,
+  formatCommercialLineItem,
+  getCommercialLineItems,
+  getCommercialLineItemsNetAmount,
+  parseCommercialLineItemsText,
+  serializeCommercialLineItems,
+} from "@/domain/lineItems";
+import {
+  getInvoiceAmounts,
+  getInvoiceDiscountDays,
+  getInvoiceDiscountPercent,
+  getInvoicePaymentTermsDays,
+  getInvoiceRequiredFieldCodes,
+  getInvoiceTaxRate,
+  getNumberInRange,
+  isInvoiceOverdue,
+  isIsoDateBefore,
+  isNumberInRange,
+  isValidIsoDate,
+  MAX_DISCOUNT_DAYS,
+  MAX_DISCOUNT_PERCENT,
+  MAX_PAYMENT_TERMS_DAYS,
+  localReverseChargeIssue,
+} from "@/domain/invoiceConditions";
+import type { InvoiceRequiredFieldCode } from "@/domain/invoiceConditions";
+import { ThemeProvider } from "@/contexts/ThemeContext";
+import {
+  buildInvoiceAuditHashPayload,
+  calculateLocalAuditHash,
+  inspectInvoiceAuditConsistency,
+  validateInvoiceAuditJournalChain,
+} from "@/domain/invoiceAuditConsistency";
+import {
+  AuditedWorkspaceTransactionError,
+  commitAuditedWorkspaceTransaction,
+} from "@/domain/auditedWorkspaceTransaction";
+import {
+  commitLocalStorageTransaction,
+  LocalStorageTransactionError,
+} from "@/domain/localStorageTransaction";
+import { createLocalStorageWorkspaceRepository } from "@/domain/localStorageWorkspaceRepository";
+import { createWorkspaceEntityRepository } from "@/domain/workspaceEntityRepository";
+import {
+  assessEInvoiceReadiness,
+  germanVatIdentifier,
+  mapCommercialUnitToUneceCode,
+  normalizeReverseChargeConfirmation,
+  resolveVatCategoryCode,
+  reverseChargeNotice,
+} from "@/domain/eInvoiceReadiness";
+import type {
+  EInvoiceReadinessInput,
+  EInvoiceValidatorState,
+} from "@/domain/eInvoiceReadiness";
+import {
+  getQuoteAmounts,
+  getQuoteDiscountPercent,
+  getQuotePaymentTermsDays,
+} from "@/domain/quoteConditions";
+import { convertWonQuoteToProject } from "@/domain/quoteProjectConversion";
+import { normalizeProjectPhases } from "@/domain/projectPlanningNormalization";
+import {
+  getMemberDailyActualHours,
+  normalizeProjectTimeEntries,
+} from "@/domain/projectActuals";
+import { normalizeProjectDirectCostEntries } from "@/domain/projectDirectCosts";
+import {
+  normalizeWorkforceCapacityEvents,
+  normalizeWorkforceMembers,
+} from "@/domain/workforceCapacityNormalization";
+import {
+  normalizeProjectBufferPlan,
+  normalizeProjectRiskCatalog,
+  normalizeProjectRisks,
+} from "@/domain/projectRiskNormalization";
+import { normalizeWeeklyPlanningApprovals } from "@/domain/steeringDashboardNormalization";
+import {
+  getIsoWeekForDate,
+  getPlanningReleaseGate,
+} from "@/domain/planningApproval";
+import type {
+  ProjectBufferPlan,
+  ProjectDirectCostEntry,
+  ProjectPhase,
+  ProjectRisk,
+  ProjectRiskCatalogItem,
+  ProjectTimeEntry,
+  WeeklyPlanningApproval,
+  WorkforceCapacityEvent,
+  WorkforceMember,
+} from "@/domain/workspace";
+import {
+  deleteWorkspaceItem,
+  updateWorkspaceRelation,
+} from "@/domain/relationships";
+import { buildTenderImportSession } from "@/domain/tenderImportSession";
+import { buildTenderAutomaticCalculationPlan } from "@/domain/tenderAutomaticCalculation";
+import type {
+  TenderImportSession,
+  TenderLineItemCorrection,
+} from "@/domain/tenderImportSession";
+import type { TenderLineItem } from "@/domain/tenderLv";
+import type {
+  TenderItemDraft,
+  TenderRecipeDraft,
+} from "@/components/quote/TenderPositionWorkbench";
+import CustomerContactPreview from "@/components/entity/CustomerContactPreview";
+import DocumentFileBadges from "@/components/entity/DocumentFileBadges";
+import EntityItemHeader, {
+  getEntityStatusBadgeClass,
+} from "@/components/entity/EntityItemHeader";
+import EntityBasicEditFields from "@/components/entity/EntityBasicEditFields";
+import CustomerEditFields from "@/components/entity/CustomerEditFields";
+import QuoteConditionsEditFields from "@/components/entity/QuoteConditionsEditFields";
+import EntityWorkspaceToolbar, {
+  type EntitySortMode,
+} from "@/components/entity/EntityWorkspaceToolbar";
+import { filterTenderLineItems } from "@/domain/tenderPositionFilter";
+import type { TenderPositionFilter } from "@/domain/tenderPositionFilter";
+import {
+  normalizeTenderPlanPageCalibrationRecord,
+  normalizeTenderPlanPageCalibrationRecords,
+  normalizeTenderPlanReviewRecord,
+  normalizeTenderPlanReviewRecords,
+  upsertTenderPlanPageCalibration,
+  upsertTenderPlanReviewWithRevisionHistory,
+} from "@/domain/tenderPlanReview";
+import type {
+  TenderPlanPageCalibrationRecord,
+  TenderPlanReviewRecord,
+} from "@/domain/tenderPlanReview";
+import {
+  createTenderTabularProfile,
+  listTenderTabularProfiles,
+  normalizeTenderTabularProfile,
+} from "@/domain/tenderTabularProfiles";
+import type {
+  TenderTabularColumnKey,
+  TenderTabularProfile,
+  TenderTabularProfileSelection,
+} from "@/domain/tenderTabularProfiles";
+import {
+  buildTenderReviewExport,
+  getTenderReviewFilenameStem,
+  tenderReviewExportToCsv,
+} from "@/domain/tenderReviewExport";
+import {
+  buildBulkTenderTemplateApplication,
+  createTenderExperienceRecord,
+  createTenderSuggestionAdoption,
+  getTenderRecipeTemplateId,
+  listTenderRecipeTemplates,
+  normalizeTenderExperienceRecord,
+  normalizeTenderSuggestionAdoptions,
+  reconcileCompanyArchiveExperienceRecords,
+  updateTenderRecipeTemplate as updateTenderRecipeTemplateRecord,
+} from "@/domain/tenderLearning";
+import type {
+  TenderExperienceRecord,
+  TenderPriceSuggestion,
+  TenderSuggestionAdoption,
+} from "@/domain/tenderLearning";
+import type { CompanyArchiveApprovedExperience } from "@/domain/companyArchiveAnalysisModel";
+import type { CompanyArchiveLearningReview } from "@/domain/companyArchiveZip";
+import type {
+  LocalWorkspace,
+  QuotePipelineHistoryEntry,
+  QuotePipelineMigrationMapping,
+  QuotePipelineSettings,
+  WorkspaceCollection,
+  WorkspaceItem,
+} from "@/domain/workspace";
+import {
+  defaultQuotePipelineSettings,
+  buildQuotePipelineHistoryEntries,
+  getQuotePipelineWarnings,
+  getWeightedQuoteAmount,
+  isClosedQuote,
+  isWonQuote,
+  normalizeQuotePipelineSettings,
+  quotePipelineStatuses,
+  type QuotePipelineUpdate,
+} from "@/domain/quotePipeline";
+import {
+  createEmptyPostalAddress,
+  formatPostalAddress,
+  normalizeOptionalPostalAddress,
+  normalizePostalAddress,
+} from "@/domain/postalAddress";
+import {
+  inspectBankTransactions,
+  mergeBankTransactions,
+  parseBankImport,
+} from "@/domain/bankTransactions";
+import type { BankTransaction } from "@/domain/bankTransactions";
+import { findAutomaticBankMatch } from "@/domain/bankMatching";
+import type { ExcelCalculationQuoteDraft } from "@/components/quote/excelCalculationWorkflow";
+import { getPrintLayout } from "@/components/settings/printLayout";
+import {
+  canTransitionDeliveryNote,
+  canTransitionPurchaseOrder,
+  canTransitionSupplierInvoice,
+  buildSupplierInvoiceMatch,
+  defaultCostCenters,
+  defaultRoleProfiles,
+  getOpenPurchaseCommitment,
+  hasOperationsPermission,
+  normalizeCostCenters,
+  normalizeDeliveryNotes,
+  normalizeGoodsReceipts,
+  normalizePurchaseOrders,
+  normalizeRoleProfiles,
+  normalizeSupplierInvoices,
+  reconcilePurchaseOrdersWithGoodsReceipts,
+  type CreateGoodsReceiptInput,
+  type CreateDeliveryNoteInput,
+  type CreatePurchaseOrderInput,
+  type CreateSupplierInvoiceInput,
+  type DeliveryNoteStatus,
+  type OperationsPermission,
+  type PurchaseOrderStatus,
+  type SupplierInvoiceStatus,
+  type WorkspaceRoleProfile,
+} from "@/domain/operations";
+import type {
+  BillingProfile,
+  PrintSettings,
+} from "@/components/settings/printSettingsTypes";
+import { recordGoodsReceiptInWorkspace } from "@/domain/operationsWorkspace";
 import { cn } from "@/lib/utils";
 import ProductLoginPage from "@/pages/LoginPage";
+import ProductRegisterPage from "@/components/auth/CompanyRegistrationPage";
+import ForgotPasswordPage from "@/components/auth/PasswordRecoveryPage";
+import ResetPasswordPage from "@/components/auth/PasswordResetPage";
 import { getAppCapabilities } from "@/utils/appCapabilities";
 import { isDesktopRuntime } from "@/utils/runtime";
 
-type BetaEntity = {
-  id: string;
-  title: string;
-  subtitle: string;
-  status: string;
-  amount?: number;
-  date: string;
-  customerId?: string;
-  projectId?: string;
-  quoteId?: string;
-  customerEmail?: string;
-  customerPhone?: string;
-  customerAddress?: string;
-  quoteValidUntil?: string;
-  supplierName?: string;
-  supplierAddress?: string;
-  supplierTaxId?: string;
-  recipientName?: string;
-  recipientAddress?: string;
-  invoiceNumber?: string;
-  serviceDate?: string;
-  dueDate?: string;
-  paymentTermsDays?: number;
-  discountPercent?: number;
-  discountDays?: number;
-  serviceDescription?: string;
-  taxRate?: number;
-  reductionNote?: string;
-  taxExemptionNote?: string;
-  reverseChargeNote?: string;
-  finalizedAt?: string;
-  correctionOfInvoiceId?: string;
-  correctionCreatedAt?: string;
-  paidAt?: string;
-  paymentSource?: "bank_match" | "manual";
-  paymentReversedAt?: string;
-  reminderLevel?: number;
-  reminderDate?: string;
-  documentSource?: "manual" | "imported" | "linked";
-  documentPath?: string;
-  originalPath?: string;
-  fileSize?: number;
-  mimeType?: string;
-  missing?: boolean;
-};
+const TenderTemplateManager = lazy(
+  () => import("@/components/quote/TenderTemplateManager"),
+);
+const CompanyArchiveImportPanel = lazy(
+  () => import("@/components/quote/CompanyArchiveImportPanel"),
+);
+const TenderTabularProfileManager = lazy(
+  () => import("@/components/quote/TenderTabularProfileManager"),
+);
+const TenderPositionWorkbench = lazy(
+  () => import("@/components/quote/TenderPositionWorkbench"),
+);
+const QuoteCalculationSnapshotPreview = lazy(
+  () => import("@/components/quote/QuoteCalculationSnapshotPreview"),
+);
+const QuoteConditionsPreview = lazy(() =>
+  import("@/components/entity/CommercialConditionsPreview").then((module) => ({
+    default: module.QuoteConditionsPreview,
+  })),
+);
+const InvoiceConditionsPreview = lazy(() =>
+  import("@/components/entity/CommercialConditionsPreview").then((module) => ({
+    default: module.InvoiceConditionsPreview,
+  })),
+);
+const InvoiceRequiredEditFields = lazy(
+  () => import("@/components/entity/InvoiceRequiredEditFields"),
+);
+const EntityItemControls = lazy(
+  () => import("@/components/entity/EntityItemControls"),
+);
+const ExcelCalculationWorkbench = lazy(() =>
+  import("@/components/quote/ExcelCalculationWorkbench").then((module) => ({
+    default: module.ExcelCalculationWorkbench,
+  })),
+);
+const DesktopSettingsContent = lazy(
+  () => import("@/components/settings/DesktopSettingsContent"),
+);
+const DesktopDashboardContent = lazy(
+  () => import("@/components/dashboard/DesktopDashboardContent"),
+);
+const SteeringDashboardBoard = lazy(
+  () => import("@/components/dashboard/SteeringDashboardBoard"),
+);
+const ExecutiveDashboardBoard = lazy(
+  () => import("@/components/dashboard/ExecutiveDashboardBoard"),
+);
+const DesktopModuleSummary = lazy(
+  () => import("@/components/modules/DesktopModuleSummary"),
+);
+const ProjectPlanningBoard = lazy(
+  () => import("@/components/project/ProjectPlanningBoard"),
+);
+const WorkforceCapacityBoard = lazy(
+  () => import("@/components/project/WorkforceCapacityBoard"),
+);
+const ProjectRiskBoard = lazy(
+  () => import("@/components/project/ProjectRiskBoard"),
+);
+const QuotePipelinePage = lazy(
+  () => import("@/components/quote/QuotePipelinePage"),
+);
+const OperationsBoard = lazy(
+  () => import("@/components/operations/OperationsBoard"),
+);
+const AccessControlBoard = lazy(
+  () => import("@/components/settings/AccessControlBoard"),
+);
+const TeamMembersBoard = lazy(() => import("@/components/settings/TeamMembersBoard"));
+const CentralWorkspacePage = lazy(() => import("@/components/modules/CentralWorkspacePage"));
+const CentralInvoicesPage = lazy(() => import("@/pages/CentralInvoices"));
+const CentralManagementPage = lazy(() => import("@/pages/CentralManagement"));
+const CentralCompanyData = lazy(() => import("@/components/business-partner/CentralCompanyData"));
+const CentralCalendarPage = lazy(() => import("@/pages/CentralCalendar"));
+const CentralProjectPlanPage = lazy(() => import("@/pages/CentralProjectPlan"));
+const CentralWeekPlanPage = lazy(() => import("@/pages/CentralWeekPlan"));
+
+// Temporary compatibility aliases while the local store is moved behind a repository.
+type BetaEntity = WorkspaceItem;
 
 type BetaUser = {
   email: string;
@@ -110,49 +409,104 @@ type BetaUser = {
   role: "Admin" | "Projektleitung" | "Team";
 };
 
-type BetaStore = {
-  projects: BetaEntity[];
-  quotes: BetaEntity[];
-  invoices: BetaEntity[];
-  customers: BetaEntity[];
-  appointments: BetaEntity[];
-  documents: BetaEntity[];
-};
+type BetaStore = LocalWorkspace;
+
+async function cleanupDesktopEInvoiceArtifacts(paths: string[]) {
+  const uniquePaths = [...new Set(paths.filter(Boolean))];
+  if (!uniquePaths.length) return [] as string[];
+  const deleteArtifact = window.desktop?.deleteEInvoiceArtifact;
+  if (!deleteArtifact) {
+    return uniquePaths.map(
+      (targetPath) =>
+        `${getFileNameFromPath(targetPath)}: lokale E-Rechnungsdatei konnte nicht entfernt werden.`,
+    );
+  }
+
+  const warnings: string[] = [];
+  for (const targetPath of uniquePaths) {
+    try {
+      const result = await deleteArtifact(targetPath);
+      if (result.ok) continue;
+    } catch {
+      // The warning below keeps cleanup failures inside the visible flow.
+    }
+    warnings.push(
+      `${getFileNameFromPath(targetPath)}: lokale E-Rechnungsdatei konnte nicht entfernt werden.`,
+    );
+  }
+  return warnings;
+}
+
+function parseTenderDraftNumber(value: string) {
+  const compact = value.trim().replace(/\s/g, "");
+  if (!compact) return null;
+  const normalized = compact.includes(",")
+    ? compact.replace(/\./g, "").replace(",", ".")
+    : compact;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
+function tenderRecipeToDraft(
+  recipe: TenderCalculationRecipe,
+): TenderRecipeDraft {
+  return {
+    materialCost: String(recipe.materialCost),
+    laborHours: String(recipe.laborHours),
+    laborRate: String(recipe.laborRate),
+    equipmentCost: String(recipe.equipmentCost),
+    subcontractorCost: String(recipe.subcontractorCost),
+    overheadPercent: String(recipe.overheadPercent),
+    riskPercent: String(recipe.riskPercent),
+    marginPercent: String(recipe.marginPercent),
+    explicitUnitPrice: String(recipe.explicitUnitPrice),
+  };
+}
+
+function getTenderWorkspaceKey(
+  session: TenderImportSession,
+  sourceFilename: string,
+) {
+  const document = session.parseResult.document;
+  const normalizePart = (value: string | undefined, fallback: string) =>
+    (value?.trim() || fallback)
+      .toLocaleLowerCase("de-DE")
+      .replace(/\.pdf$/i, "")
+      .replace(/[^a-z0-9äöüß]+/gi, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 100);
+
+  return [
+    normalizePart(
+      document.projectNumber || document.projectName,
+      "projekt-unbekannt",
+    ),
+    normalizePart(
+      document.lvNumber || document.lvName || sourceFilename,
+      "lv-unbekannt",
+    ),
+  ].join("::");
+}
 
 interface WebAppProps {
   onDesktopReady?: () => void;
   onDesktopError?: (error: Error, errorInfo: ErrorInfo) => void;
 }
 
-type PrintSettings = {
-  logoDataUrl: string;
-  logoName: string;
-  logoSize: "small" | "medium" | "large";
-  logoPlacement: "beside" | "above";
-  letterhead: string;
-  footer: string;
-  paperSize: "A4" | "Letter";
-  orientation: "portrait" | "landscape";
-  marginPreset: "compact" | "normal" | "wide";
-};
-
-type BetaBackupFile = {
-  documentId: string;
-  filename: string;
-  source: "imported" | "linked";
-  mimeType?: string;
-  size?: number;
-  dataBase64: string;
-};
+type BetaBackupFile = BackupDocumentFile;
 
 type BetaAuditAction =
   | "invoice.created"
   | "invoice.updated"
+  | "invoice.deleted"
   | "invoice.finalized"
   | "invoice.payment_confirmed"
   | "invoice.payment_reversed"
   | "invoice.reminder_recorded"
-  | "invoice.correction_created";
+  | "invoice.correction_created"
+  | "invoice.bank_match_assigned"
+  | "invoice.bank_match_removed"
+  | "invoice.einvoice_validated";
 
 type BetaAuditEntry = {
   id: string;
@@ -168,33 +522,15 @@ type BetaAuditEntry = {
   entryHash?: string;
 };
 
+type BetaAuditMutation = {
+  action: BetaAuditAction;
+  item: BetaEntity;
+  details?: Record<string, unknown>;
+};
+
 type NumberingState = {
   invoiceNext: number;
   creditNext: number;
-};
-
-type BankTransaction = {
-  id: string;
-  date: string;
-  name: string;
-  purpose: string;
-  amount: number;
-  currency: "EUR";
-  fingerprint?: string;
-  matchedInvoiceId?: string;
-  importedAt: string;
-};
-
-type BillingProfile = {
-  supplierName: string;
-  supplierAddress: string;
-  supplierTaxId: string;
-  bankName: string;
-  iban: string;
-  bic: string;
-  paymentNote: string;
-  defaultTaxRate: number;
-  defaultPaymentTermsDays: number;
 };
 
 type BetaBackupPayload = {
@@ -206,13 +542,18 @@ type BetaBackupPayload = {
   store: BetaStore;
   printSettings: PrintSettings;
   billingProfile: BillingProfile;
+  calculationProfile: CalculationProfile;
   conditionCounts: LocalConditionCounts;
   numbering: NumberingState;
   auditJournal: BetaAuditEntry[];
+  auditAnchor: ProtectedAuditAnchorStatus;
   bankTransactions: BankTransaction[];
+  companyArchiveReviews: CompanyArchiveLearningReview[];
   documentStorage: string;
   documentFiles: BetaBackupFile[];
   documentFileWarnings: string[];
+  eInvoiceFiles: EInvoiceBackupArtifact[];
+  eInvoiceFileWarnings: string[];
 };
 
 type LocalConditionCounts = {
@@ -225,19 +566,17 @@ const USER_KEY = "bauplan_beta_user";
 const STORE_KEY = "bauplan_beta_store";
 const PRINT_SETTINGS_KEY = "bauplan_beta_print_settings";
 const BILLING_PROFILE_KEY = "bauplan_beta_billing_profile";
+const CALCULATION_PROFILE_KEY = "bauplan_beta_calculation_profile";
 const AUDIT_JOURNAL_KEY = "bauplan_beta_audit_journal";
 const NUMBERING_KEY = "bauplan_beta_numbering";
 const BANK_TRANSACTIONS_KEY = "bauplan_beta_bank_transactions";
 const PENDING_BACKUP_WARNINGS_KEY = "bauplan_beta_pending_backup_warnings";
-const BETA_BACKUP_SCHEMA_VERSION = 2;
+const BETA_BACKUP_SCHEMA_VERSION = 13;
 const UNSUPPORTED_BACKUP_SCHEMA_ERROR = "unsupported backup schema";
 const DESKTOP_BETA_UPDATE_LIMITATION =
   "Update-Checks sind in dieser lokalen Desktop-Version derzeit deaktiviert.";
 const MAX_PRINT_LOGO_BYTES = 1024 * 1024;
 const MAX_BACKUP_DOCUMENT_BYTES = 25 * 1024 * 1024;
-const MAX_PAYMENT_TERMS_DAYS = 365;
-const MAX_DISCOUNT_DAYS = 365;
-const MAX_DISCOUNT_PERCENT = 100;
 const PRINT_LOGO_MIME_TYPES = ["image/png", "image/jpeg", "image/webp"];
 
 const defaultPrintSettings: PrintSettings = {
@@ -256,10 +595,15 @@ const defaultPrintSettings: PrintSettings = {
 const defaultBillingProfile: BillingProfile = {
   supplierName: "Bauplan Buddy GmbH",
   supplierAddress: "Musterstraße 12\n12345 Musterstadt",
+  supplierPostalAddress: createEmptyPostalAddress(),
   supplierTaxId: "",
+  supplierPhone: "",
+  supplierElectronicAddress: "",
+  supplierElectronicAddressScheme: "",
   bankName: "",
   iban: "",
   bic: "",
+  paymentMeansCode: "58",
   paymentNote: "",
   defaultTaxRate: 19,
   defaultPaymentTermsDays: 14,
@@ -284,12 +628,33 @@ const defaultStore: BetaStore = {
       subtitle: "Familie Müller",
       status: "Entwurf",
       amount: 18500,
+      lineItems: [
+        {
+          id: "POS-001",
+          description: "Metallbau Eingangsanlage",
+          quantity: 1,
+          unitPrice: 18500,
+          unit: "Pauschal",
+        },
+      ],
       date: "2026-05-16",
       customerId: "KND-001",
       projectId: "PRJ-001",
       quoteValidUntil: "2026-06-15",
       paymentTermsDays: 14,
       discountPercent: 0,
+      pipelineStatus: "Angebot abgegeben",
+      winProbability: 20,
+      expectedDecisionDate: "2026-06-25",
+      nextFollowUpDate: "2026-06-10",
+      lastCustomerContact: "2026-06-02",
+      responsibleEstimator: "M. Höfelmeyer",
+      competitionSituation: "Normal",
+      executionStart: "2026-08-03",
+      executionEnd: "2026-08-28",
+      constructionHours: 32,
+      workshopHours: 180,
+      assemblyHours: 64,
     },
   ],
   invoices: [
@@ -299,14 +664,35 @@ const defaultStore: BetaStore = {
       subtitle: "Wohnhaus Südtor",
       status: "Offen",
       amount: 32000,
+      lineItems: [
+        {
+          id: "POS-001",
+          description: "Abschlagsrechnung Rohbau",
+          quantity: 1,
+          unitPrice: 32000,
+          unit: "Pauschal",
+        },
+      ],
       date: "2026-05-16",
       customerId: "KND-001",
       projectId: "PRJ-001",
       supplierName: "Bauplan Buddy GmbH",
       supplierAddress: "Musterstraße 12\n12345 Musterstadt",
+      supplierPostalAddress: {
+        street: "Musterstraße 12",
+        postalCode: "12345",
+        city: "Musterstadt",
+        countryCode: "DE",
+      },
       supplierTaxId: "St.-Nr. bitte ersetzen",
       recipientName: "Familie Müller",
       recipientAddress: "Adresse bitte ergänzen",
+      recipientPostalAddress: {
+        street: "",
+        postalCode: "",
+        city: "",
+        countryCode: "DE",
+      },
       invoiceNumber: "RE-001",
       serviceDate: "2026-05-16",
       dueDate: "2026-05-30",
@@ -327,6 +713,12 @@ const defaultStore: BetaStore = {
       customerEmail: "muster@example.de",
       customerPhone: "+49 30 123456",
       customerAddress: "Kundenweg 4\n12345 Musterstadt",
+      customerPostalAddress: {
+        street: "Kundenweg 4",
+        postalCode: "12345",
+        city: "Musterstadt",
+        countryCode: "DE",
+      },
     },
   ],
   appointments: [
@@ -351,6 +743,25 @@ const defaultStore: BetaStore = {
       documentSource: "manual",
     },
   ],
+  tenderExperiences: [],
+  tenderTabularProfiles: [],
+  tenderPlanReviews: [],
+  tenderPlanCalibrations: [],
+  quotePipelineSettings: defaultQuotePipelineSettings,
+  quotePipelineHistory: [],
+  quotePipelineMigrationMappings: [],
+  workforceMembers: [],
+  workforceCapacityEvents: [],
+  projectRiskCatalog: [],
+  weeklyPlanningApprovals: [],
+  projectTimeEntries: [],
+  projectDirectCostEntries: [],
+  costCenters: defaultCostCenters,
+  purchaseOrders: [],
+  goodsReceipts: [],
+  supplierInvoices: [],
+  deliveryNotes: [],
+  roleProfiles: defaultRoleProfiles,
 };
 
 const navItems = [
@@ -358,9 +769,31 @@ const navItems = [
   { href: "/projects", label: "Projekte", icon: FolderOpen },
   { href: "/customers", label: "Kunden", icon: Users },
   { href: "/quotes", label: "Angebote", icon: FileText },
+  {
+    href: "/quote-pipeline",
+    label: "Angebotspipeline",
+    icon: BriefcaseBusiness,
+  },
   { href: "/invoices", label: "Rechnungen", icon: Receipt },
   { href: "/calendar", label: "Kalender", icon: Calendar },
+  {
+    href: "/operations",
+    label: "Einkauf & Lieferungen",
+    icon: ShoppingCart,
+  },
   { href: "/documents", label: "Dokumente", icon: Upload },
+  {
+    href: "/team",
+    label: "Team & Benutzer",
+    icon: Users,
+    roles: ["Admin", "Projektleitung"] as BetaUser["role"][],
+  },
+  {
+    href: "/access-control",
+    label: "Rollen & Rechte",
+    icon: ShieldCheck,
+    roles: ["Admin"] as BetaUser["role"][],
+  },
   { href: "/settings", label: "Einstellungen", icon: Settings },
 ];
 
@@ -376,7 +809,6 @@ function readJson<T>(key: string, fallback: T): T {
 function readPendingBackupWarnings() {
   try {
     const raw = sessionStorage.getItem(PENDING_BACKUP_WARNINGS_KEY);
-    sessionStorage.removeItem(PENDING_BACKUP_WARNINGS_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed)
       ? parsed.filter((item): item is string => typeof item === "string")
@@ -387,13 +819,50 @@ function readPendingBackupWarnings() {
 }
 
 function savePendingBackupWarnings(warnings: string[]) {
-  if (!warnings.length) return;
+  if (!warnings.length) {
+    sessionStorage.removeItem(PENDING_BACKUP_WARNINGS_KEY);
+    return;
+  }
   sessionStorage.setItem(PENDING_BACKUP_WARNINGS_KEY, JSON.stringify(warnings));
+}
+
+function normalizeEInvoiceEvidence(
+  value: BetaEntity["eInvoiceEvidence"],
+): BetaEntity["eInvoiceEvidence"] {
+  if (!value || typeof value !== "object" || value.accepted !== true) {
+    return undefined;
+  }
+  const requiredStrings = [
+    value.invoiceId,
+    value.invoiceNumber,
+    value.validatedAt,
+    value.invoiceXmlPath,
+    value.reportXmlPath,
+    value.reportHtmlPath,
+    value.documentSha256,
+    value.reportXmlSha256,
+    value.reportHtmlSha256,
+  ];
+  if (
+    requiredStrings.some((entry) => typeof entry !== "string" || !entry) ||
+    !/^[a-f0-9]{64}$/.test(value.documentSha256) ||
+    !/^[a-f0-9]{64}$/.test(value.reportXmlSha256) ||
+    !/^[a-f0-9]{64}$/.test(value.reportHtmlSha256) ||
+    (value.profile !== "EN16931_CORE" && value.profile !== "XRECHNUNG") ||
+    !value.policy ||
+    typeof value.policy !== "object"
+  ) {
+    return undefined;
+  }
+  return value;
 }
 
 function normalizeBetaEntity(value: unknown, fallback: BetaEntity): BetaEntity {
   if (!value || typeof value !== "object") return fallback;
   const source = value as Partial<BetaEntity>;
+  const projectId =
+    typeof source.id === "string" && source.id ? source.id : fallback.id;
+  const projectPhases = normalizeProjectPhases(source.projectPhases, projectId);
   return {
     id: typeof source.id === "string" && source.id ? source.id : fallback.id,
     title:
@@ -407,12 +876,27 @@ function normalizeBetaEntity(value: unknown, fallback: BetaEntity): BetaEntity {
         ? source.status
         : fallback.status,
     amount: typeof source.amount === "number" ? source.amount : fallback.amount,
+    lineItems: Array.isArray(source.lineItems)
+      ? getCommercialLineItems({ ...fallback, lineItems: source.lineItems })
+      : undefined,
+    tenderSuggestionAdoptions: normalizeTenderSuggestionAdoptions(
+      source.tenderSuggestionAdoptions,
+    ),
+    tenderCalculationSnapshot:
+      normalizeTenderCalculationSnapshot(source.tenderCalculationSnapshot) ??
+      undefined,
     date:
-      typeof source.date === "string" && source.date ? source.date : fallback.date,
+      typeof source.date === "string" && source.date
+        ? source.date
+        : fallback.date,
     customerId:
-      typeof source.customerId === "string" ? source.customerId : fallback.customerId,
+      typeof source.customerId === "string"
+        ? source.customerId
+        : fallback.customerId,
     projectId:
-      typeof source.projectId === "string" ? source.projectId : fallback.projectId,
+      typeof source.projectId === "string"
+        ? source.projectId
+        : fallback.projectId,
     quoteId:
       typeof source.quoteId === "string" ? source.quoteId : fallback.quoteId,
     customerEmail:
@@ -427,10 +911,77 @@ function normalizeBetaEntity(value: unknown, fallback: BetaEntity): BetaEntity {
       typeof source.customerAddress === "string"
         ? source.customerAddress
         : fallback.customerAddress,
+    customerPostalAddress: normalizeOptionalPostalAddress(
+      source.customerPostalAddress,
+    ),
     quoteValidUntil:
       typeof source.quoteValidUntil === "string"
         ? source.quoteValidUntil
         : fallback.quoteValidUntil,
+    pipelineStatus:
+      source.pipelineStatus &&
+      quotePipelineStatuses.includes(source.pipelineStatus)
+        ? source.pipelineStatus
+        : fallback.pipelineStatus,
+    winProbability:
+      typeof source.winProbability === "number" &&
+      Number.isFinite(source.winProbability)
+        ? Math.min(100, Math.max(0, source.winProbability))
+        : fallback.winProbability,
+    expectedDecisionDate:
+      typeof source.expectedDecisionDate === "string"
+        ? source.expectedDecisionDate
+        : fallback.expectedDecisionDate,
+    lastCustomerContact:
+      typeof source.lastCustomerContact === "string"
+        ? source.lastCustomerContact
+        : fallback.lastCustomerContact,
+    nextFollowUpDate:
+      typeof source.nextFollowUpDate === "string"
+        ? source.nextFollowUpDate
+        : fallback.nextFollowUpDate,
+    responsibleEstimator:
+      typeof source.responsibleEstimator === "string"
+        ? source.responsibleEstimator
+        : fallback.responsibleEstimator,
+    competitionSituation:
+      source.competitionSituation === "Unbekannt" ||
+      source.competitionSituation === "Gering" ||
+      source.competitionSituation === "Normal" ||
+      source.competitionSituation === "Stark"
+        ? source.competitionSituation
+        : fallback.competitionSituation,
+    rejectionReason:
+      typeof source.rejectionReason === "string"
+        ? source.rejectionReason
+        : fallback.rejectionReason,
+    executionStart:
+      typeof source.executionStart === "string"
+        ? source.executionStart
+        : fallback.executionStart,
+    executionEnd:
+      typeof source.executionEnd === "string"
+        ? source.executionEnd
+        : fallback.executionEnd,
+    constructionHours:
+      typeof source.constructionHours === "number" &&
+      Number.isFinite(source.constructionHours)
+        ? Math.max(0, source.constructionHours)
+        : fallback.constructionHours,
+    workshopHours:
+      typeof source.workshopHours === "number" &&
+      Number.isFinite(source.workshopHours)
+        ? Math.max(0, source.workshopHours)
+        : fallback.workshopHours,
+    assemblyHours:
+      typeof source.assemblyHours === "number" &&
+      Number.isFinite(source.assemblyHours)
+        ? Math.max(0, source.assemblyHours)
+        : fallback.assemblyHours,
+    pipelineNotes:
+      typeof source.pipelineNotes === "string"
+        ? source.pipelineNotes
+        : fallback.pipelineNotes,
     supplierName:
       typeof source.supplierName === "string"
         ? source.supplierName
@@ -439,10 +990,25 @@ function normalizeBetaEntity(value: unknown, fallback: BetaEntity): BetaEntity {
       typeof source.supplierAddress === "string"
         ? source.supplierAddress
         : fallback.supplierAddress,
+    supplierPostalAddress: normalizeOptionalPostalAddress(
+      source.supplierPostalAddress,
+    ),
     supplierTaxId:
       typeof source.supplierTaxId === "string"
         ? source.supplierTaxId
         : fallback.supplierTaxId,
+    supplierPhone:
+      typeof source.supplierPhone === "string"
+        ? source.supplierPhone
+        : fallback.supplierPhone,
+    supplierElectronicAddress:
+      typeof source.supplierElectronicAddress === "string"
+        ? source.supplierElectronicAddress
+        : fallback.supplierElectronicAddress,
+    supplierElectronicAddressScheme:
+      typeof source.supplierElectronicAddressScheme === "string"
+        ? source.supplierElectronicAddressScheme
+        : fallback.supplierElectronicAddressScheme,
     recipientName:
       typeof source.recipientName === "string"
         ? source.recipientName
@@ -451,6 +1017,23 @@ function normalizeBetaEntity(value: unknown, fallback: BetaEntity): BetaEntity {
       typeof source.recipientAddress === "string"
         ? source.recipientAddress
         : fallback.recipientAddress,
+    recipientPostalAddress: normalizeOptionalPostalAddress(
+      source.recipientPostalAddress,
+    ),
+    recipientElectronicAddress:
+      typeof source.recipientElectronicAddress === "string"
+        ? source.recipientElectronicAddress
+        : fallback.recipientElectronicAddress,
+    recipientElectronicAddressScheme:
+      typeof source.recipientElectronicAddressScheme === "string"
+        ? source.recipientElectronicAddressScheme
+        : fallback.recipientElectronicAddressScheme,
+    recipientTaxId:
+      typeof source.recipientTaxId === "string" ? source.recipientTaxId : fallback.recipientTaxId,
+    buyerReference:
+      typeof source.buyerReference === "string"
+        ? source.buyerReference
+        : fallback.buyerReference,
     invoiceNumber:
       typeof source.invoiceNumber === "string"
         ? source.invoiceNumber
@@ -491,6 +1074,7 @@ function normalizeBetaEntity(value: unknown, fallback: BetaEntity): BetaEntity {
       typeof source.reverseChargeNote === "string"
         ? source.reverseChargeNote
         : fallback.reverseChargeNote,
+    reverseChargeConfirmation: normalizeReverseChargeConfirmation(source.reverseChargeConfirmation),
     finalizedAt:
       typeof source.finalizedAt === "string"
         ? source.finalizedAt
@@ -503,8 +1087,7 @@ function normalizeBetaEntity(value: unknown, fallback: BetaEntity): BetaEntity {
       typeof source.correctionCreatedAt === "string"
         ? source.correctionCreatedAt
         : fallback.correctionCreatedAt,
-    paidAt:
-      typeof source.paidAt === "string" ? source.paidAt : fallback.paidAt,
+    paidAt: typeof source.paidAt === "string" ? source.paidAt : fallback.paidAt,
     paymentSource:
       source.paymentSource === "bank_match" || source.paymentSource === "manual"
         ? source.paymentSource
@@ -521,6 +1104,7 @@ function normalizeBetaEntity(value: unknown, fallback: BetaEntity): BetaEntity {
       typeof source.reminderDate === "string"
         ? source.reminderDate
         : fallback.reminderDate,
+    eInvoiceEvidence: normalizeEInvoiceEvidence(source.eInvoiceEvidence),
     documentSource:
       source.documentSource === "imported" ||
       source.documentSource === "linked" ||
@@ -541,6 +1125,31 @@ function normalizeBetaEntity(value: unknown, fallback: BetaEntity): BetaEntity {
       typeof source.mimeType === "string" ? source.mimeType : fallback.mimeType,
     missing:
       typeof source.missing === "boolean" ? source.missing : fallback.missing,
+    documentKind:
+      source.documentKind === "tender-plan" || source.documentKind === "general"
+        ? source.documentKind
+        : fallback.documentKind,
+    planNumber:
+      typeof source.planNumber === "string"
+        ? source.planNumber
+        : fallback.planNumber,
+    planRevision:
+      typeof source.planRevision === "string"
+        ? source.planRevision
+        : fallback.planRevision,
+    pageCount:
+      typeof source.pageCount === "number" &&
+      Number.isInteger(source.pageCount) &&
+      source.pageCount > 0
+        ? source.pageCount
+        : fallback.pageCount,
+    projectPhases,
+    projectBuffers: normalizeProjectBufferPlan(source.projectBuffers),
+    projectRisks: normalizeProjectRisks(
+      source.projectRisks,
+      projectId,
+      projectPhases?.map((phase) => phase.id) ?? [],
+    ),
   };
 }
 
@@ -549,25 +1158,237 @@ function normalizeBetaEntityList(
   fallback: BetaEntity[],
 ): BetaEntity[] {
   if (!Array.isArray(value)) return fallback;
-  return value.map((item, index) =>
-    normalizeBetaEntity(item, fallback[index] ?? fallback[0]),
+  const fallbackById = new Map(fallback.map((item) => [item.id, item]));
+  const emptyFallback: BetaEntity = {
+    id: "",
+    title: "",
+    subtitle: "",
+    status: "",
+    date: "",
+  };
+  return value
+    .map((item) => {
+      const sourceId =
+        item &&
+        typeof item === "object" &&
+        typeof (item as Partial<BetaEntity>).id === "string"
+          ? (item as Partial<BetaEntity>).id
+          : "";
+      return normalizeBetaEntity(
+        item,
+        fallbackById.get(sourceId) ?? emptyFallback,
+      );
+    })
+    .filter(
+      (item) =>
+        Boolean(item.id) &&
+        Boolean(item.title) &&
+        Boolean(item.status) &&
+        Boolean(item.date),
+    );
+}
+
+function normalizeTenderExperienceRecords(value: unknown) {
+  if (!Array.isArray(value)) return defaultStore.tenderExperiences;
+  return value
+    .map(normalizeTenderExperienceRecord)
+    .filter((item): item is NonNullable<typeof item> => item !== null);
+}
+
+function normalizeTenderTabularProfiles(value: unknown) {
+  if (!Array.isArray(value)) return defaultStore.tenderTabularProfiles;
+  const normalized = value
+    .map(normalizeTenderTabularProfile)
+    .filter((item): item is NonNullable<typeof item> => item !== null);
+  return Array.from(
+    new Map(normalized.map((profile) => [profile.id, profile])).values(),
   );
+}
+
+function normalizeQuotePipelineHistory(
+  value: unknown,
+): QuotePipelineHistoryEntry[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter(
+      (entry): entry is Record<string, unknown> =>
+        Boolean(entry) && typeof entry === "object",
+    )
+    .map((entry) => {
+      const field =
+        entry.field === "pipelineStatus" || entry.field === "winProbability"
+          ? entry.field
+          : null;
+      if (
+        !field ||
+        typeof entry.id !== "string" ||
+        typeof entry.quoteId !== "string" ||
+        typeof entry.quoteTitle !== "string" ||
+        typeof entry.timestamp !== "string" ||
+        Number.isNaN(Date.parse(entry.timestamp))
+      ) {
+        return null;
+      }
+      const normalizeValue = (item: unknown) =>
+        typeof item === "string" || typeof item === "number" ? item : null;
+      return {
+        id: entry.id,
+        quoteId: entry.quoteId,
+        quoteTitle: entry.quoteTitle,
+        field,
+        previousValue: normalizeValue(entry.previousValue),
+        nextValue: normalizeValue(entry.nextValue),
+        timestamp: entry.timestamp,
+      };
+    })
+    .filter((entry): entry is QuotePipelineHistoryEntry => entry !== null)
+    .slice(0, 500);
+}
+
+function normalizeQuotePipelineMigrationMappings(
+  value: unknown,
+): QuotePipelineMigrationMapping[] {
+  if (!Array.isArray(value)) return [];
+  const localQuoteIds = new Set<string>();
+  const remoteQuoteIds = new Set<string>();
+  const mappings: QuotePipelineMigrationMapping[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const source = item as Record<string, unknown>;
+    if (
+      typeof source.localQuoteId !== "string" ||
+      typeof source.remoteQuoteId !== "string" ||
+      typeof source.remoteQuoteNumber !== "string" ||
+      typeof source.confirmedAt !== "string" ||
+      Number.isNaN(Date.parse(source.confirmedAt))
+    ) {
+      continue;
+    }
+    const mapping = {
+      localQuoteId: source.localQuoteId.trim(),
+      remoteQuoteId: source.remoteQuoteId.trim(),
+      remoteQuoteNumber: source.remoteQuoteNumber.trim(),
+      confirmedAt: source.confirmedAt,
+    };
+    if (
+      !mapping.localQuoteId ||
+      !mapping.remoteQuoteId ||
+      !mapping.remoteQuoteNumber ||
+      localQuoteIds.has(mapping.localQuoteId) ||
+      remoteQuoteIds.has(mapping.remoteQuoteId)
+    ) {
+      continue;
+    }
+    localQuoteIds.add(mapping.localQuoteId);
+    remoteQuoteIds.add(mapping.remoteQuoteId);
+    mappings.push(mapping);
+    if (mappings.length >= 1_000) break;
+  }
+  return mappings;
 }
 
 function normalizeBetaStore(value: unknown): BetaStore {
   const source =
     value && typeof value === "object" ? (value as Partial<BetaStore>) : {};
 
+  const workforceMembers = normalizeWorkforceMembers(source.workforceMembers);
+  const projects = normalizeBetaEntityList(
+    source.projects,
+    defaultStore.projects,
+  );
+  const customers = normalizeBetaEntityList(
+    source.customers,
+    defaultStore.customers,
+  );
+  const costCenters = normalizeCostCenters(source.costCenters);
+  const purchaseOrders = normalizePurchaseOrders(
+    source.purchaseOrders,
+    projects,
+    costCenters,
+  );
+  const goodsReceipts = normalizeGoodsReceipts(source.goodsReceipts, purchaseOrders);
+  const reconciledPurchaseOrders = source.goodsReceipts === undefined
+    ? purchaseOrders
+    : reconcilePurchaseOrdersWithGoodsReceipts(purchaseOrders, goodsReceipts);
+  const roleProfiles = normalizeRoleProfiles(source.roleProfiles);
+  const migratedRoleProfiles =
+    source.goodsReceipts === undefined && source.supplierInvoices === undefined
+      ? roleProfiles.map((profile) => {
+          const defaults = defaultRoleProfiles.find((item) => item.id === profile.id);
+          const newPermissions = defaults?.permissions.filter((permission) =>
+            permission.startsWith("supplier_invoice."),
+          ) ?? [];
+          return {
+            ...profile,
+            permissions: [...new Set([...profile.permissions, ...newPermissions])],
+          };
+        })
+      : roleProfiles;
   return {
-    projects: normalizeBetaEntityList(source.projects, defaultStore.projects),
+    projects,
     quotes: normalizeBetaEntityList(source.quotes, defaultStore.quotes),
     invoices: normalizeBetaEntityList(source.invoices, defaultStore.invoices),
-    customers: normalizeBetaEntityList(source.customers, defaultStore.customers),
+    customers,
     appointments: normalizeBetaEntityList(
       source.appointments,
       defaultStore.appointments,
     ),
-    documents: normalizeBetaEntityList(source.documents, defaultStore.documents),
+    documents: normalizeBetaEntityList(
+      source.documents,
+      defaultStore.documents,
+    ),
+    tenderExperiences: normalizeTenderExperienceRecords(
+      source.tenderExperiences,
+    ),
+    tenderTabularProfiles: normalizeTenderTabularProfiles(
+      source.tenderTabularProfiles,
+    ),
+    tenderPlanReviews: normalizeTenderPlanReviewRecords(
+      source.tenderPlanReviews,
+    ),
+    tenderPlanCalibrations: normalizeTenderPlanPageCalibrationRecords(
+      source.tenderPlanCalibrations,
+    ),
+    quotePipelineSettings: normalizeQuotePipelineSettings(
+      source.quotePipelineSettings,
+    ),
+    quotePipelineHistory: normalizeQuotePipelineHistory(
+      source.quotePipelineHistory,
+    ),
+    quotePipelineMigrationMappings: normalizeQuotePipelineMigrationMappings(
+      source.quotePipelineMigrationMappings,
+    ),
+    workforceMembers,
+    workforceCapacityEvents: normalizeWorkforceCapacityEvents(
+      source.workforceCapacityEvents,
+      workforceMembers,
+    ),
+    projectRiskCatalog: normalizeProjectRiskCatalog(source.projectRiskCatalog),
+    weeklyPlanningApprovals: normalizeWeeklyPlanningApprovals(
+      source.weeklyPlanningApprovals,
+    ),
+    projectTimeEntries: normalizeProjectTimeEntries(
+      source.projectTimeEntries,
+      projects,
+      workforceMembers,
+    ),
+    projectDirectCostEntries: normalizeProjectDirectCostEntries(
+      source.projectDirectCostEntries,
+      projects,
+    ),
+    costCenters,
+    purchaseOrders: reconciledPurchaseOrders,
+    goodsReceipts,
+    supplierInvoices: normalizeSupplierInvoices(
+      source.supplierInvoices,
+      reconciledPurchaseOrders,
+    ),
+    deliveryNotes: normalizeDeliveryNotes(
+      source.deliveryNotes,
+      projects,
+      customers,
+    ),
+    roleProfiles: migratedRoleProfiles,
   };
 }
 
@@ -578,10 +1399,13 @@ function assertSupportedBetaBackupPayload(value: unknown): asserts value is {
   store: BetaStore;
   printSettings?: unknown;
   billingProfile?: unknown;
+  calculationProfile?: unknown;
   numbering?: unknown;
   auditJournal?: unknown;
   bankTransactions?: unknown;
+  companyArchiveReviews?: unknown;
   documentFiles?: BetaBackupFile[];
+  eInvoiceFiles?: EInvoiceBackupArtifact[];
 } {
   if (!value || typeof value !== "object") {
     throw new Error("invalid backup");
@@ -618,12 +1442,23 @@ function assertSupportedBetaBackupPayload(value: unknown): asserts value is {
 }
 
 function readBetaStore(): BetaStore {
-  try {
-    const raw = localStorage.getItem(STORE_KEY);
-    return normalizeBetaStore(raw ? JSON.parse(raw) : defaultStore);
-  } catch {
-    return defaultStore;
+  return getBetaWorkspaceRepository().read();
+}
+
+let betaWorkspaceRepository:
+  ReturnType<typeof createLocalStorageWorkspaceRepository> | undefined;
+
+function getBetaWorkspaceRepository() {
+  if (!betaWorkspaceRepository) {
+    betaWorkspaceRepository = createLocalStorageWorkspaceRepository({
+      storage: localStorage,
+      key: STORE_KEY,
+      fallback: defaultStore,
+      normalize: normalizeBetaStore,
+    });
   }
+
+  return betaWorkspaceRepository;
 }
 
 function normalizePrintSettings(value: unknown): PrintSettings {
@@ -650,6 +1485,8 @@ function normalizePrintSettings(value: unknown): PrintSettings {
   const logoPlacement = source.logoPlacement === "above" ? "above" : "beside";
 
   return {
+    paper: source.paper === 'letterhead' ? 'letterhead' : 'digital',
+    letterheadBackground: parseDocumentLetterhead(source.letterheadBackground) ?? undefined,
     logoDataUrl,
     logoName:
       logoDataUrl && typeof source.logoName === "string" && source.logoName
@@ -684,7 +1521,12 @@ function savePrintSettings(settings: PrintSettings) {
   localStorage.setItem(PRINT_SETTINGS_KEY, JSON.stringify(settings));
 }
 
-function clampNumber(value: unknown, fallback: number, min: number, max: number) {
+function clampNumber(
+  value: unknown,
+  fallback: number,
+  min: number,
+  max: number,
+) {
   const parsed =
     typeof value === "number"
       ? value
@@ -704,7 +1546,16 @@ function normalizeBankIdentifier(value: unknown) {
 
 function normalizeBillingProfile(value: unknown): BillingProfile {
   const source =
-    value && typeof value === "object" ? (value as Partial<BillingProfile>) : {};
+    value && typeof value === "object"
+      ? (value as Partial<BillingProfile>)
+      : {};
+
+  const supplierPostalAddress = normalizePostalAddress(
+    source.supplierPostalAddress,
+  );
+  const structuredSupplierAddress = formatPostalAddress(
+    normalizeOptionalPostalAddress(supplierPostalAddress),
+  );
 
   return {
     supplierName:
@@ -712,13 +1563,27 @@ function normalizeBillingProfile(value: unknown): BillingProfile {
         ? source.supplierName
         : defaultBillingProfile.supplierName,
     supplierAddress:
-      typeof source.supplierAddress === "string"
+      structuredSupplierAddress ||
+      (typeof source.supplierAddress === "string"
         ? source.supplierAddress
-        : defaultBillingProfile.supplierAddress,
+        : defaultBillingProfile.supplierAddress),
+    supplierPostalAddress,
     supplierTaxId:
       typeof source.supplierTaxId === "string"
         ? source.supplierTaxId
         : defaultBillingProfile.supplierTaxId,
+    supplierPhone:
+      typeof source.supplierPhone === "string"
+        ? source.supplierPhone
+        : defaultBillingProfile.supplierPhone,
+    supplierElectronicAddress:
+      typeof source.supplierElectronicAddress === "string"
+        ? source.supplierElectronicAddress
+        : defaultBillingProfile.supplierElectronicAddress,
+    supplierElectronicAddressScheme:
+      typeof source.supplierElectronicAddressScheme === "string"
+        ? source.supplierElectronicAddressScheme
+        : defaultBillingProfile.supplierElectronicAddressScheme,
     bankName:
       typeof source.bankName === "string"
         ? source.bankName
@@ -731,6 +1596,15 @@ function normalizeBillingProfile(value: unknown): BillingProfile {
       typeof source.bic === "string"
         ? normalizeBankIdentifier(source.bic)
         : defaultBillingProfile.bic,
+    paymentMeansCode:
+      source.paymentMeansCode === "30" || source.paymentMeansCode === "58"
+        ? source.paymentMeansCode
+        : defaultBillingProfile.paymentMeansCode,
+    eInvoiceProfile:
+      source.eInvoiceProfile === "EN16931_CORE" ||
+      source.eInvoiceProfile === "XRECHNUNG"
+        ? source.eInvoiceProfile
+        : undefined,
     paymentNote:
       typeof source.paymentNote === "string"
         ? source.paymentNote
@@ -755,7 +1629,9 @@ function normalizeBillingProfile(value: unknown): BillingProfile {
 function readBillingProfile(): BillingProfile {
   try {
     const raw = localStorage.getItem(BILLING_PROFILE_KEY);
-    return normalizeBillingProfile(raw ? JSON.parse(raw) : defaultBillingProfile);
+    return normalizeBillingProfile(
+      raw ? JSON.parse(raw) : defaultBillingProfile,
+    );
   } catch {
     return defaultBillingProfile;
   }
@@ -768,49 +1644,28 @@ function saveBillingProfile(profile: BillingProfile) {
   );
 }
 
-function stableJsonStringify(value: unknown): string {
-  if (value === null || typeof value !== "object") {
-    return JSON.stringify(value);
+function readCalculationProfile(): CalculationProfile {
+  try {
+    const raw = localStorage.getItem(CALCULATION_PROFILE_KEY);
+    return normalizeCalculationProfile(
+      raw ? JSON.parse(raw) : defaultCalculationProfile,
+    );
+  } catch {
+    return defaultCalculationProfile;
   }
-  if (Array.isArray(value)) {
-    return `[${value.map(stableJsonStringify).join(",")}]`;
-  }
-
-  const record = value as Record<string, unknown>;
-  return `{${Object.keys(record)
-    .sort()
-    .map((key) => `${JSON.stringify(key)}:${stableJsonStringify(record[key])}`)
-    .join(",")}}`;
 }
 
-function calculateLocalAuditHash(value: unknown) {
-  const input = stableJsonStringify(value);
-  let hash = 0x811c9dc5;
-
-  for (let index = 0; index < input.length; index += 1) {
-    hash ^= input.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193);
-  }
-
-  return `fnv1a-${(hash >>> 0).toString(16).padStart(8, "0")}`;
+function saveCalculationProfile(profile: CalculationProfile) {
+  localStorage.setItem(
+    CALCULATION_PROFILE_KEY,
+    JSON.stringify(normalizeCalculationProfile(profile)),
+  );
 }
 
-function buildAuditHashPayload(entry: BetaAuditEntry) {
-  return {
-    id: entry.id,
-    action: entry.action,
-    entityType: entry.entityType,
-    entityId: entry.entityId,
-    entityNumber: entry.entityNumber,
-    timestamp: entry.timestamp,
-    userEmail: entry.userEmail,
-    userRole: entry.userRole,
-    details: entry.details,
-    previousHash: entry.previousHash,
-  };
-}
-
-function signAuditEntry(entry: BetaAuditEntry, previousHash?: string): BetaAuditEntry {
+function signAuditEntry(
+  entry: BetaAuditEntry,
+  previousHash?: string,
+): BetaAuditEntry {
   const nextEntry = {
     ...entry,
     previousHash,
@@ -818,29 +1673,7 @@ function signAuditEntry(entry: BetaAuditEntry, previousHash?: string): BetaAudit
 
   return {
     ...nextEntry,
-    entryHash: calculateLocalAuditHash(buildAuditHashPayload(nextEntry)),
-  };
-}
-
-function validateAuditJournalChain(entries: BetaAuditEntry[]) {
-  const invalidEntries: string[] = [];
-
-  entries.forEach((entry, index) => {
-    const expectedPreviousHash = entries[index + 1]?.entryHash;
-    const expectedEntryHash = calculateLocalAuditHash(buildAuditHashPayload(entry));
-
-    if (entry.previousHash !== expectedPreviousHash) {
-      invalidEntries.push(`${entry.id}: previousHash`);
-    }
-    if (entry.entryHash !== expectedEntryHash) {
-      invalidEntries.push(`${entry.id}: entryHash`);
-    }
-  });
-
-  return {
-    checked: entries.length,
-    valid: invalidEntries.length === 0,
-    invalidEntries,
+    entryHash: calculateLocalAuditHash(buildInvoiceAuditHashPayload(nextEntry)),
   };
 }
 
@@ -850,11 +1683,15 @@ function normalizeAuditEntry(value: unknown): BetaAuditEntry | null {
   const allowedActions: BetaAuditAction[] = [
     "invoice.created",
     "invoice.updated",
+    "invoice.deleted",
     "invoice.finalized",
     "invoice.payment_confirmed",
     "invoice.payment_reversed",
     "invoice.reminder_recorded",
     "invoice.correction_created",
+    "invoice.bank_match_assigned",
+    "invoice.bank_match_removed",
+    "invoice.einvoice_validated",
   ];
 
   if (
@@ -881,23 +1718,55 @@ function normalizeAuditEntry(value: unknown): BetaAuditEntry | null {
       typeof source.userEmail === "string" ? source.userEmail : undefined,
     userRole: typeof source.userRole === "string" ? source.userRole : undefined,
     details:
-      source.details && typeof source.details === "object" ? source.details : {},
+      source.details && typeof source.details === "object"
+        ? source.details
+        : {},
     previousHash:
       typeof source.previousHash === "string" ? source.previousHash : undefined,
-    entryHash: typeof source.entryHash === "string" ? source.entryHash : undefined,
+    entryHash:
+      typeof source.entryHash === "string" ? source.entryHash : undefined,
   };
 }
 
-function readAuditJournal(): BetaAuditEntry[] {
+function inspectAuditJournal(value: unknown) {
+  if (!Array.isArray(value)) {
+    return {
+      entries: [] as BetaAuditEntry[],
+      checked: 0,
+      valid: false,
+      invalidEntries: ["journal: invalid_structure"],
+    };
+  }
+
+  const normalizedEntries = value.map(normalizeAuditEntry);
+  if (normalizedEntries.some((entry) => !entry)) {
+    return {
+      entries: [] as BetaAuditEntry[],
+      checked: value.length,
+      valid: false,
+      invalidEntries: ["journal: invalid_entry"],
+    };
+  }
+
+  const entries = normalizedEntries as BetaAuditEntry[];
+  return {
+    entries,
+    ...validateInvoiceAuditJournalChain(entries),
+  };
+}
+
+function readAuditJournalIntegrity() {
   try {
     const raw = localStorage.getItem(AUDIT_JOURNAL_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .map(normalizeAuditEntry)
-      .filter((entry): entry is BetaAuditEntry => Boolean(entry));
+    if (raw === null) return inspectAuditJournal([]);
+    return inspectAuditJournal(JSON.parse(raw));
   } catch {
-    return [];
+    return {
+      entries: [] as BetaAuditEntry[],
+      checked: 0,
+      valid: false,
+      invalidEntries: ["journal: invalid_json"],
+    };
   }
 }
 
@@ -905,7 +1774,72 @@ function saveAuditJournal(entries: BetaAuditEntry[]) {
   localStorage.setItem(AUDIT_JOURNAL_KEY, JSON.stringify(entries));
 }
 
-function highestNumericSuffix(values: Array<string | undefined>, prefix: string) {
+function createAuditAnchorSnapshot(entries: BetaAuditEntry[]): DesktopAuditAnchorSnapshot {
+  return {
+    entryCount: entries.length,
+    headHash: entries[0]?.entryHash ?? null,
+  };
+}
+
+type ProtectedAuditAnchorStatus = {
+  required: boolean;
+  available: boolean;
+  valid: boolean;
+  status: string;
+  reason?: string;
+};
+
+async function inspectProtectedAuditAnchor(
+  entries: BetaAuditEntry[],
+): Promise<ProtectedAuditAnchorStatus> {
+  if (!isDesktopRuntime()) {
+    return {
+      required: false,
+      available: false,
+      valid: true,
+      status: "not_desktop",
+    };
+  }
+  const desktop = window.desktop;
+  if (!desktop?.inspectAuditAnchor || !desktop.initializeAuditAnchor) {
+    return {
+      required: true,
+      available: false,
+      valid: false,
+      status: "api_unavailable",
+      reason: "desktop_api_unavailable",
+    };
+  }
+  try {
+    const snapshot = createAuditAnchorSnapshot(entries);
+    let result = await desktop.inspectAuditAnchor(snapshot);
+    if (result.ok && result.status === "uninitialized") {
+      result = await desktop.initializeAuditAnchor(snapshot);
+    }
+    const valid =
+      result.ok && ["match", "initialized"].includes(result.status ?? "");
+    return {
+      required: true,
+      available: result.reason !== "encryption_unavailable",
+      valid,
+      status: result.status ?? (result.ok ? "unknown" : "error"),
+      ...(result.reason ? { reason: result.reason } : {}),
+    };
+  } catch {
+    return {
+      required: true,
+      available: false,
+      valid: false,
+      status: "ipc_failed",
+      reason: "desktop_ipc_failed",
+    };
+  }
+}
+
+function highestNumericSuffix(
+  values: Array<string | undefined>,
+  prefix: string,
+) {
   return values.reduce((max, value) => {
     if (!value) return max;
     const match = value.match(new RegExp(`^${prefix}-(\\d+)$`));
@@ -913,9 +1847,14 @@ function highestNumericSuffix(values: Array<string | undefined>, prefix: string)
   }, 0);
 }
 
-function normalizeNumberingState(value: unknown, store = readBetaStore()): NumberingState {
+function normalizeNumberingState(
+  value: unknown,
+  store = readBetaStore(),
+): NumberingState {
   const source =
-    value && typeof value === "object" ? (value as Partial<NumberingState>) : {};
+    value && typeof value === "object"
+      ? (value as Partial<NumberingState>)
+      : {};
   const invoiceHighest = highestNumericSuffix(
     store.invoices
       .filter((item) => !isCorrectionInvoice(item))
@@ -954,10 +1893,14 @@ function saveNumberingState(numbering: NumberingState) {
   localStorage.setItem(NUMBERING_KEY, JSON.stringify(numbering));
 }
 
-function reserveInvoiceNumber(kind: "invoice" | "credit", store = readBetaStore()) {
+function reserveInvoiceNumber(
+  kind: "invoice" | "credit",
+  store = readBetaStore(),
+) {
   const numbering = readNumberingState(store);
   const prefix = kind === "credit" ? "GS" : "RE";
-  const current = kind === "credit" ? numbering.creditNext : numbering.invoiceNext;
+  const current =
+    kind === "credit" ? numbering.creditNext : numbering.invoiceNext;
   const nextNumber = `${prefix}-${String(current).padStart(3, "0")}`;
   saveNumberingState({
     invoiceNext: kind === "invoice" ? current + 1 : numbering.invoiceNext,
@@ -966,78 +1909,17 @@ function reserveInvoiceNumber(kind: "invoice" | "credit", store = readBetaStore(
   return nextNumber;
 }
 
-function buildBankTransactionFingerprint(transaction: {
-  date: string;
-  name: string;
-  purpose: string;
-  amount: number;
-}) {
-  const normalized = {
-    date: transaction.date.trim(),
-    name: transaction.name.trim().replace(/\s+/g, " ").toLocaleLowerCase("de-DE"),
-    purpose: transaction.purpose
-      .trim()
-      .replace(/\s+/g, " ")
-      .toLocaleLowerCase("de-DE"),
-    amount: Math.round(transaction.amount * 100) / 100,
-  };
-
-  return calculateLocalAuditHash(normalized);
-}
-
-function normalizeBankTransaction(value: unknown): BankTransaction | null {
-  if (!value || typeof value !== "object") return null;
-  const source = value as Partial<BankTransaction>;
-
-  if (
-    typeof source.id !== "string" ||
-    !source.id ||
-    typeof source.date !== "string" ||
-    typeof source.name !== "string" ||
-    typeof source.purpose !== "string" ||
-    typeof source.amount !== "number" ||
-    !Number.isFinite(source.amount)
-  ) {
-    return null;
-  }
-
-  return {
-    id: source.id,
-    date: source.date,
-    name: source.name,
-    purpose: source.purpose,
-    amount: Math.round(source.amount * 100) / 100,
-    currency: "EUR",
-    fingerprint:
-      typeof source.fingerprint === "string" && source.fingerprint
-        ? source.fingerprint
-        : buildBankTransactionFingerprint({
-            date: source.date,
-            name: source.name,
-            purpose: source.purpose,
-            amount: source.amount,
-          }),
-    matchedInvoiceId:
-      typeof source.matchedInvoiceId === "string"
-        ? source.matchedInvoiceId
-        : undefined,
-    importedAt:
-      typeof source.importedAt === "string"
-        ? source.importedAt
-        : new Date().toISOString(),
-  };
-}
-
-function readBankTransactions(): BankTransaction[] {
+function readBankTransactionsIntegrity() {
   try {
     const raw = localStorage.getItem(BANK_TRANSACTIONS_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .map(normalizeBankTransaction)
-      .filter((item): item is BankTransaction => Boolean(item));
+    return inspectBankTransactions(raw === null ? [] : JSON.parse(raw));
   } catch {
-    return [];
+    return {
+      transactions: [] as BankTransaction[],
+      valid: false,
+      invalidEntries: 1,
+      issue: "invalid_structure" as const,
+    };
   }
 }
 
@@ -1045,176 +1927,17 @@ function saveBankTransactions(transactions: BankTransaction[]) {
   localStorage.setItem(BANK_TRANSACTIONS_KEY, JSON.stringify(transactions));
 }
 
-function parseBankAmount(value: string) {
-  const trimmed = value
-    .trim()
-    .replace(/\s/g, "")
-    .replace(/â‚¬|EUR/gi, "")
-    .replace(/\+/g, "");
-  if (!trimmed) return null;
-
-  const negative =
-    trimmed.startsWith("-") ||
-    trimmed.endsWith("-") ||
-    /^\(.*\)$/.test(trimmed) ||
-    /(^|[^\p{L}])S(oll)?$/iu.test(trimmed);
-  const compact = trimmed
-    .replace(/^-/, "")
-    .replace(/-$/, "")
-    .replace(/^\(|\)$/g, "")
-    .replace(/S(oll)?$/iu, "");
-  if (!/^\d[\d.,]*$/.test(compact)) return null;
-
-  const lastComma = compact.lastIndexOf(",");
-  const lastDot = compact.lastIndexOf(".");
-  let normalized = compact;
-
-  if (lastComma >= 0 && lastDot >= 0) {
-    normalized =
-      lastComma > lastDot
-        ? compact.replace(/\./g, "").replace(",", ".")
-        : compact.replace(/,/g, "");
-  } else if (lastComma >= 0) {
-    normalized = compact.replace(",", ".");
-  } else if (lastDot >= 0) {
-    const parts = compact.split(".");
-    normalized =
-      parts.length > 2 || parts.at(-1)?.length === 3
-        ? compact.replace(/\./g, "")
-        : compact;
-  }
-
-  const parsed = Number(normalized);
-  if (!Number.isFinite(parsed)) return null;
-  return Math.round((negative ? -parsed : parsed) * 100) / 100;
-}
-
-function splitBankCsvLine(line: string, separator: string) {
-  const cells: string[] = [];
-  let current = "";
-  let quoted = false;
-
-  for (let index = 0; index < line.length; index += 1) {
-    const character = line[index];
-    const next = line[index + 1];
-    if (character === '"' && next === '"') {
-      current += '"';
-      index += 1;
-    } else if (character === '"') {
-      quoted = !quoted;
-    } else if (character === separator && !quoted) {
-      cells.push(current.trim());
-      current = "";
-    } else {
-      current += character;
-    }
-  }
-
-  cells.push(current.trim());
-  return cells.map((cell) => cell.replace(/^"|"$/g, ""));
-}
-
-function detectBankCsvSeparator(line: string) {
-  const candidates = [";", ",", "\t"];
-  return candidates
-    .map((separator) => ({
-      separator,
-      count: splitBankCsvLine(line, separator).length,
-    }))
-    .sort((left, right) => right.count - left.count)[0].separator;
-}
-
-function resolveBankCsvIndexes(headerCells: string[]) {
-  const normalized = headerCells.map((cell) => cell.toLocaleLowerCase("de-DE"));
-  const findIndex = (keywords: string[], fallback: number) => {
-    const found = normalized.findIndex((cell) =>
-      keywords.some((keyword) => cell.includes(keyword)),
-    );
-    return found >= 0 ? found : fallback;
-  };
-
-  return {
-    date: findIndex(["datum", "date", "buchung"], 0),
-    name: findIndex(["name", "auftraggeber", "empfaenger", "empfänger"], 1),
-    purpose: findIndex(["verwendungszweck", "purpose", "text", "referenz"], 2),
-    amount: findIndex(["betrag", "amount", "umsatz", "wert"], 3),
-  };
-}
-
-function parseBankCsv(source: string): BankTransaction[] {
-  const lines = source
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  if (!lines.length) return [];
-
-  const separator = detectBankCsvSeparator(lines[0]);
-  const firstLineCells = splitBankCsvLine(lines[0], separator);
-  const hasHeader = firstLineCells.some((cell) =>
-    /betrag|amount|umsatz|verwendungszweck|purpose|datum|date/i.test(cell),
-  );
-  const indexes = hasHeader
-    ? resolveBankCsvIndexes(firstLineCells)
-    : { date: 0, name: 1, purpose: 2, amount: 3 };
-  const dataLines = hasHeader ? lines.slice(1) : lines;
-  const importedAt = new Date().toISOString();
-
-  return dataLines.flatMap((line, index) => {
-    const cells = splitBankCsvLine(line, separator);
-    const date = cells[indexes.date] || "";
-    const name = cells[indexes.name] || "";
-    const purpose = cells[indexes.purpose] || "";
-    const amountRaw = cells[indexes.amount] || "";
-    const amount = parseBankAmount(amountRaw);
-    if (!date || amount === null) return [];
-    const fingerprint = buildBankTransactionFingerprint({
-      date,
-      name,
-      purpose,
-      amount,
-    });
-
-    return [
-      {
-        id: `BNK-${fingerprint}`,
-        date,
-        name,
-        purpose,
-        amount,
-        currency: "EUR" as const,
-        fingerprint,
-        importedAt,
-      },
-    ];
-  });
-}
-
-function findBankMatch(transaction: BankTransaction, invoices: BetaEntity[]) {
-  const haystack = `${transaction.name} ${transaction.purpose}`.toLocaleLowerCase(
-    "de-DE",
-  );
-  return (
-    invoices.find((invoice) => {
-      const invoiceNumber = (invoice.invoiceNumber || invoice.id).toLocaleLowerCase(
-        "de-DE",
-      );
-      const amount = getInvoiceAmounts(invoice).grossAmount ?? invoice.amount;
-      return (
-        invoiceNumber &&
-        haystack.includes(invoiceNumber) &&
-        typeof amount === "number" &&
-        Math.abs(Math.abs(transaction.amount) - Math.abs(amount)) < 0.01
-      );
-    }) ?? null
-  );
-}
-
-function appendAuditEntry(
+function createSignedAuditEntry(
   action: BetaAuditAction,
   item: BetaEntity,
-  details: Record<string, unknown> = {},
+  details: Record<string, unknown>,
+  previousHash?: string,
 ) {
   const user = readJson<BetaUser | null>(USER_KEY, null);
+  const persistedDetails = JSON.parse(JSON.stringify(details)) as Record<
+    string,
+    unknown
+  >;
   const entry: BetaAuditEntry = {
     id: crypto.randomUUID(),
     action,
@@ -1224,12 +1947,10 @@ function appendAuditEntry(
     timestamp: new Date().toISOString(),
     userEmail: user?.email,
     userRole: user?.role,
-    details,
+    details: persistedDetails,
   };
 
-  const journal = readAuditJournal();
-  const signedEntry = signAuditEntry(entry, journal[0]?.entryHash);
-  saveAuditJournal([signedEntry, ...journal].slice(0, 1000));
+  return signAuditEntry(entry, previousHash);
 }
 
 function readLogoFileAsDataUrl(file: File): Promise<string> {
@@ -1256,18 +1977,9 @@ function nextEntityId(items: BetaEntity[], prefix: string) {
   return `${prefix}-${String(highest + 1).padStart(3, "0")}`;
 }
 
-function formatAmount(value?: number) {
-  if (typeof value !== "number") return null;
-  return new Intl.NumberFormat("de-DE", {
-    style: "currency",
-    currency: "EUR",
-    maximumFractionDigits: 0,
-  }).format(value);
-}
-
-function parseLocalAmountInput(value: string):
-  | { ok: true; value: number | null }
-  | { ok: false } {
+function parseLocalAmountInput(
+  value: string,
+): { ok: true; value: number | null } | { ok: false } {
   const trimmed = value.trim();
   if (!trimmed) return { ok: true, value: null };
 
@@ -1303,116 +2015,6 @@ function formatFileSize(value?: number) {
   if (value < 1024) return `${value} B`;
   if (value < 1024 * 1024) return `${Math.round(value / 1024)} KB`;
   return `${(value / 1024 / 1024).toFixed(1)} MB`;
-}
-
-function getStatusBadgeClass(status: string) {
-  const normalizedStatus = status.toLocaleLowerCase("de-DE");
-
-  if (
-    ["bezahlt", "erledigt", "angenommen", "abgeschlossen", "geprüft"].includes(
-      normalizedStatus,
-    )
-  ) {
-    return "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
-  }
-
-  if (
-    ["offen", "entwurf", "geplant", "aktiv", "verfügbar"].includes(
-      normalizedStatus,
-    )
-  ) {
-    return "bg-blue-50 text-blue-700 ring-1 ring-blue-200";
-  }
-
-  if (
-    ["pausiert", "gesendet", "exportiert", "interessent"].includes(
-      normalizedStatus,
-    )
-  ) {
-    return "bg-amber-50 text-amber-700 ring-1 ring-amber-200";
-  }
-
-  if (["abgesagt", "archiviert"].includes(normalizedStatus)) {
-    return "bg-slate-100 text-slate-600 ring-1 ring-slate-200";
-  }
-
-  return "bg-muted text-muted-foreground";
-}
-
-function getFileNameFromPath(filePath: string) {
-  return filePath.split(/[\\/]/).filter(Boolean).pop() || "Dokument";
-}
-
-function getDocumentPath(item: BetaEntity) {
-  return item.documentSource === "imported"
-    ? item.documentPath
-    : item.originalPath || item.documentPath;
-}
-
-function sanitizeBackupFilename(value: unknown) {
-  const fallback = "Dokument";
-  if (typeof value !== "string") return fallback;
-
-  const filename = getFileNameFromPath(value)
-    .split("")
-    .map((char) => (char.charCodeAt(0) < 32 || /[<>:"|?*]/.test(char) ? "_" : char))
-    .join("")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 128);
-
-  return filename || fallback;
-}
-
-function isLikelyBase64(value: unknown) {
-  return (
-    typeof value === "string" &&
-    value.length > 0 &&
-    value.length <= Math.ceil(MAX_BACKUP_DOCUMENT_BYTES / 3) * 4 + 4 &&
-    /^[A-Za-z0-9+/]+={0,2}$/.test(value)
-  );
-}
-
-function normalizeBackupDocumentFile(
-  value: unknown,
-  knownDocumentIds: Set<string>,
-): BetaBackupFile | null {
-  if (!value || typeof value !== "object") return null;
-  const source = value as Partial<BetaBackupFile>;
-
-  if (
-    typeof source.documentId !== "string" ||
-    !knownDocumentIds.has(source.documentId) ||
-    !isLikelyBase64(source.dataBase64)
-  ) {
-    return null;
-  }
-
-  const size =
-    typeof source.size === "number" &&
-    Number.isFinite(source.size) &&
-    source.size >= 0 &&
-    source.size <= MAX_BACKUP_DOCUMENT_BYTES
-      ? Math.round(source.size)
-      : undefined;
-
-  if (typeof source.size === "number" && size === undefined) {
-    return null;
-  }
-
-  const sourceType =
-    source.source === "linked" || source.source === "imported"
-      ? source.source
-      : "imported";
-
-  return {
-    documentId: source.documentId,
-    filename: sanitizeBackupFilename(source.filename),
-    source: sourceType,
-    mimeType: typeof source.mimeType === "string" ? source.mimeType : undefined,
-    size,
-    dataBase64: source.dataBase64,
-  };
 }
 
 function findEntityTitle(items: BetaEntity[], id?: string) {
@@ -1457,169 +2059,33 @@ function addDaysToIsoDate(date: string, days: number) {
   return parsed.toISOString().slice(0, 10);
 }
 
-function isInvoiceOverdue(item: BetaEntity, now = new Date()) {
-  if (item.status === "Bezahlt" || item.status === "Gutschrift" || item.paidAt) {
-    return false;
-  }
-  if (!item.dueDate) return false;
-  const dueDate = new Date(`${item.dueDate}T23:59:59`);
-  return Number.isFinite(dueDate.getTime()) && dueDate < now;
-}
-
-function isIncompleteInvoiceField(value: unknown) {
-  const normalized = String(value ?? "").trim().toLocaleLowerCase("de-DE");
-  if (!normalized) return true;
-  return (
-    normalized.includes("bitte ergänzen") ||
-    normalized.includes("bitte ersetzen") ||
-    normalized.includes("adresse bitte")
-  );
-}
-
-function isValidIsoDate(value: unknown) {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return false;
-  }
-  const [year, month, day] = value.split("-").map(Number);
-  const parsed = new Date(Date.UTC(year, month - 1, day));
-
-  return (
-    parsed.getUTCFullYear() === year &&
-    parsed.getUTCMonth() === month - 1 &&
-    parsed.getUTCDate() === day
-  );
-}
-
-function isIsoDateBefore(left: unknown, right: unknown) {
-  if (!isValidIsoDate(left) || !isValidIsoDate(right)) return false;
-  return String(left) < String(right);
-}
-
-function isNumberInRange(value: unknown, min: number, max: number) {
-  return (
-    typeof value === "number" &&
-    Number.isFinite(value) &&
-    value >= min &&
-    value <= max
-  );
-}
-
-function getNumberInRange(value: unknown, min: number, max: number, fallback: number) {
-  return isNumberInRange(value, min, max) ? (value as number) : fallback;
-}
-
-function isValidInvoiceNumber(value: unknown) {
-  if (isIncompleteInvoiceField(value)) return false;
-  const normalized = String(value ?? "").trim();
-  return /^[A-Za-z0-9][A-Za-z0-9._/-]{1,39}$/.test(normalized);
-}
-
 function getInvoiceRequiredFieldStatus(item: BetaEntity) {
-  const requiredFields = [
-    ["Leistendes Unternehmen", item.supplierName],
-    ["Anschrift leistendes Unternehmen", item.supplierAddress],
-    ["Steuernummer oder USt-IdNr.", item.supplierTaxId],
-    ["Rechnungsempfänger", item.recipientName],
-    ["Anschrift Rechnungsempfänger", item.recipientAddress],
-    ["Rechnungsnummer", item.invoiceNumber || item.id],
-    ["Ausstellungsdatum", item.date],
-    ["Leistungsdatum", item.serviceDate],
-    ["Fälligkeitsdatum", item.dueDate],
-    ["Leistungsbeschreibung", item.serviceDescription || item.subtitle],
-    ["Nettoentgelt", typeof item.amount === "number" ? String(item.amount) : ""],
-    ["Steuersatz", typeof item.taxRate === "number" ? String(item.taxRate) : ""],
-  ] as const;
-  const missing = requiredFields
-    .filter(([, value]) => isIncompleteInvoiceField(value))
-    .map(([label]) => label as string);
-  const addMissing = (label: string) => {
-    if (!missing.includes(label)) missing.push(label);
+  const labels: Record<InvoiceRequiredFieldCode, string> = {
+    supplier_name: "Leistendes Unternehmen",
+    supplier_address: "Anschrift leistendes Unternehmen",
+    supplier_tax_id: "Steuernummer oder USt-IdNr.",
+    recipient_name: "Rechnungsempfänger",
+    recipient_address: "Anschrift Rechnungsempfänger",
+    invoice_number: "Rechnungsnummer",
+    issue_date: "Ausstellungsdatum",
+    service_date: "Leistungsdatum",
+    due_date: "Fälligkeitsdatum",
+    service_description: "Leistungsbeschreibung",
+    net_amount: "Nettoentgelt",
+    tax_rate: "Steuersatz",
+    payment_terms: "Zahlungsziel",
+    discount_percent: "Rabatt/Skonto",
+    discount_days: "Skontofrist",
+    tax_explanation: "Steuerhinweis bei 0 % Steuersatz",
   };
-
-  if (!isValidIsoDate(item.date)) addMissing("Ausstellungsdatum");
-  if (!isValidIsoDate(item.serviceDate)) addMissing("Leistungsdatum");
-  if (!isValidIsoDate(item.dueDate)) addMissing("Fälligkeitsdatum");
-  if (!isValidInvoiceNumber(item.invoiceNumber || item.id)) {
-    addMissing("Rechnungsnummer");
-  }
-
-  if (
-    typeof item.amount !== "number" ||
-    !Number.isFinite(item.amount) ||
-    (isCorrectionInvoice(item) ? item.amount >= 0 : item.amount <= 0)
-  ) {
-    addMissing("Nettoentgelt");
-  }
-  if (!isNumberInRange(item.taxRate, 0, MAX_DISCOUNT_PERCENT)) {
-    addMissing("Steuersatz");
-  }
-  if (!isNumberInRange(item.paymentTermsDays, 0, MAX_PAYMENT_TERMS_DAYS)) {
-    addMissing("Zahlungsziel");
-  }
-  if (!isNumberInRange(item.discountPercent ?? 0, 0, MAX_DISCOUNT_PERCENT)) {
-    addMissing("Rabatt/Skonto");
-  }
-  if (!isNumberInRange(item.discountDays ?? 0, 0, MAX_DISCOUNT_DAYS)) {
-    addMissing("Skontofrist");
-  }
-  if (
-    isNumberInRange(item.paymentTermsDays, 0, MAX_PAYMENT_TERMS_DAYS) &&
-    isNumberInRange(item.discountDays ?? 0, 0, MAX_DISCOUNT_DAYS) &&
-    typeof item.discountDays === "number" &&
-    item.discountDays > 0 &&
-    typeof item.paymentTermsDays === "number" &&
-    item.discountDays > item.paymentTermsDays
-  ) {
-    addMissing("Skontofrist");
-  }
-  if (isIsoDateBefore(item.dueDate, item.date)) {
-    addMissing("Fälligkeitsdatum");
-  }
-
-  const hasZeroTaxRate = typeof item.taxRate === "number" && item.taxRate === 0;
-  const hasTaxExplanation =
-    !isIncompleteInvoiceField(item.taxExemptionNote) ||
-    !isIncompleteInvoiceField(item.reverseChargeNote);
-
-  if (hasZeroTaxRate && !hasTaxExplanation) {
-    addMissing("Steuerhinweis bei 0 % Steuersatz");
-  }
+  const missing = getInvoiceRequiredFieldCodes(item, {
+    isCorrection: isCorrectionInvoice(item),
+  }).map((code) => labels[code]);
 
   return {
     complete: missing.length === 0,
     missing,
   };
-}
-
-function getInvoiceTaxRate(item: BetaEntity) {
-  return getNumberInRange(item.taxRate, 0, MAX_DISCOUNT_PERCENT, 19);
-}
-
-function getInvoicePaymentTermsDays(item: BetaEntity) {
-  return isNumberInRange(item.paymentTermsDays, 0, MAX_PAYMENT_TERMS_DAYS)
-    ? Math.round(item.paymentTermsDays as number)
-    : null;
-}
-
-function getInvoiceDiscountPercent(item: BetaEntity) {
-  return getNumberInRange(
-    item.discountPercent,
-    0,
-    MAX_DISCOUNT_PERCENT,
-    0,
-  );
-}
-
-function getInvoiceDiscountDays(item: BetaEntity) {
-  if (!isNumberInRange(item.discountDays ?? 0, 0, MAX_DISCOUNT_DAYS)) {
-    return null;
-  }
-  const discountDays = Math.round((item.discountDays ?? 0) as number);
-  const paymentTermsDays = getInvoicePaymentTermsDays(item);
-  if (discountDays > 0 && paymentTermsDays !== null && discountDays > paymentTermsDays) {
-    return null;
-  }
-  return discountDays;
 }
 
 function getInvoiceConditionWarnings(item: BetaEntity) {
@@ -1649,49 +2115,10 @@ function getInvoiceConditionWarnings(item: BetaEntity) {
   return warnings;
 }
 
-function getInvoiceAmounts(item: BetaEntity) {
-  const netAmount = typeof item.amount === "number" ? item.amount : null;
-  const taxRate = getInvoiceTaxRate(item);
-  const discountPercent = getInvoiceDiscountPercent(item);
-  const taxAmount =
-    netAmount === null ? null : Math.round(netAmount * taxRate) / 100;
-  const grossAmount =
-    netAmount === null || taxAmount === null
-      ? null
-      : Math.round((netAmount + taxAmount) * 100) / 100;
-  const discountAmount =
-    grossAmount === null || discountPercent <= 0
-      ? null
-      : Math.round(grossAmount * discountPercent) / 100;
-  const payableWithDiscount =
-    grossAmount === null || discountAmount === null
-      ? null
-      : Math.round((grossAmount - discountAmount) * 100) / 100;
-
-  return {
-    netAmount,
-    taxRate,
-    taxAmount,
-    grossAmount,
-    discountAmount,
-    payableWithDiscount,
-  };
-}
-
 function getInvoiceDiscountDueDate(item: BetaEntity) {
   const discountDays = getInvoiceDiscountDays(item);
   if (discountDays === null || discountDays <= 0) return undefined;
   return addDaysToIsoDate(item.date, Math.round(discountDays));
-}
-
-function getQuotePaymentTermsDays(item: BetaEntity) {
-  return isNumberInRange(item.paymentTermsDays, 0, MAX_PAYMENT_TERMS_DAYS)
-    ? Math.round(item.paymentTermsDays as number)
-    : null;
-}
-
-function getQuoteDiscountPercent(item: BetaEntity) {
-  return getNumberInRange(item.discountPercent, 0, MAX_DISCOUNT_PERCENT, 0);
 }
 
 function getQuoteConditionWarnings(item: BetaEntity) {
@@ -1711,24 +2138,56 @@ function getQuoteConditionWarnings(item: BetaEntity) {
   return warnings;
 }
 
-function getQuoteAmounts(item: BetaEntity) {
-  const baseAmount = typeof item.amount === "number" ? item.amount : null;
-  const discountPercent = getQuoteDiscountPercent(item);
-  const discountAmount =
-    baseAmount === null || discountPercent <= 0
-      ? null
-      : Math.round(baseAmount * discountPercent) / 100;
-  const amountAfterDiscount =
-    baseAmount === null || discountAmount === null
-      ? baseAmount
-      : Math.round((baseAmount - discountAmount) * 100) / 100;
+function getQuoteDisplayAmount(item: BetaEntity) {
+  const amounts = getQuoteAmounts(item);
+  return amounts.amountAfterDiscount ?? amounts.baseAmount ?? item.amount;
+}
 
-  return { baseAmount, discountPercent, discountAmount, amountAfterDiscount };
+function getInvoiceDisplayAmount(item: BetaEntity) {
+  const amounts = getInvoiceAmounts(item);
+  return amounts.grossAmount ?? item.amount;
+}
+
+function getEntityDisplayAmount(
+  entityKey: WorkspaceCollection | undefined,
+  item: BetaEntity,
+) {
+  if (entityKey === "quotes") return getQuoteDisplayAmount(item);
+  if (entityKey === "invoices") return getInvoiceDisplayAmount(item);
+  return item.amount;
+}
+
+function getDashboardDisplayAmount(store: BetaStore, item: BetaEntity) {
+  if (store.quotes.some((quote) => quote.id === item.id)) {
+    return getQuoteDisplayAmount(item);
+  }
+  if (store.invoices.some((invoice) => invoice.id === item.id)) {
+    return getInvoiceDisplayAmount(item);
+  }
+  return item.amount;
+}
+
+function getCommercialLineItemExportDetails(item: BetaEntity) {
+  const items = getCommercialLineItems(item).map((lineItem) => ({
+    id: lineItem.id,
+    description: lineItem.description,
+    quantity: lineItem.quantity,
+    unit: lineItem.unit,
+    unitPrice: lineItem.unitPrice,
+    netAmount: Math.round(lineItem.quantity * lineItem.unitPrice * 100) / 100,
+  }));
+
+  return {
+    items,
+    netAmount: getCommercialLineItemsNetAmount(item),
+    source: items.length > 0 ? "line-items" : "legacy-amount",
+  };
 }
 
 function getQuoteExportDetails(item: BetaEntity) {
   const amounts = getQuoteAmounts(item);
   const conditionWarnings = getQuoteConditionWarnings(item);
+  const lineItems = getCommercialLineItemExportDetails(item);
 
   return {
     quote: {
@@ -1738,6 +2197,9 @@ function getQuoteExportDetails(item: BetaEntity) {
       baseAmount: amounts.baseAmount,
       discountAmount: amounts.discountAmount,
       amountAfterDiscount: amounts.amountAfterDiscount,
+      lineItems,
+      suggestionAdoptions: item.tenderSuggestionAdoptions ?? [],
+      calculationSnapshot: item.tenderCalculationSnapshot,
       conditionWarnings,
       requiredConditionsComplete: conditionWarnings.length === 0,
     },
@@ -1758,27 +2220,108 @@ function getLocalConditionCounts(store: BetaStore): LocalConditionCounts {
   };
 }
 
+let desktopEInvoiceValidatorState: EInvoiceValidatorState = {
+  available: false,
+};
+
+function getEInvoiceReadinessInput(
+  item: BetaEntity,
+  validator: EInvoiceValidatorState,
+): EInvoiceReadinessInput {
+  const amounts = getInvoiceAmounts(item);
+  const billingProfile = readBillingProfile();
+  const lineItems = getCommercialLineItemExportDetails(item);
+  const reverseCharge = Boolean(item.reverseChargeConfirmation || item.reverseChargeNote?.trim());
+  return {
+    profile: billingProfile.eInvoiceProfile,
+    validator,
+    finalized: isFinalizedInvoice(item),
+    invoiceNumber: item.invoiceNumber || item.id,
+    issueDate: item.date,
+    serviceDate: item.serviceDate,
+    dueDate: item.dueDate,
+    currencyCode: "EUR",
+    reverseCharge,
+    reverseChargeConfirmation: item.reverseChargeConfirmation,
+    seller: {
+      name: item.supplierName,
+      taxIdentifier: item.supplierTaxId,
+      contactTelephone: item.supplierPhone,
+      electronicAddress: item.supplierElectronicAddress,
+      electronicAddressScheme: item.supplierElectronicAddressScheme,
+      postalAddress: item.supplierPostalAddress,
+    },
+    buyer: {
+      name: item.recipientName,
+      taxIdentifier: item.recipientTaxId,
+      electronicAddress: item.recipientElectronicAddress,
+      electronicAddressScheme: item.recipientElectronicAddressScheme,
+      postalAddress: item.recipientPostalAddress,
+    },
+    buyerReference: item.buyerReference,
+    lines: lineItems.items.map((lineItem) => ({
+      id: lineItem.id,
+      description: lineItem.description,
+      quantity: lineItem.quantity,
+      unitPrice: lineItem.unitPrice,
+      netAmount: lineItem.netAmount,
+      unitCode: mapCommercialUnitToUneceCode(lineItem.unit),
+      vatCategoryCode: resolveVatCategoryCode(amounts.taxRate, reverseCharge),
+      vatRate: amounts.taxRate,
+    })),
+    paymentMeansCode: billingProfile.paymentMeansCode,
+    paymentAccountIdentifier: billingProfile.iban,
+    netAmount: amounts.netAmount,
+    taxAmount: amounts.taxAmount,
+    grossAmount: amounts.grossAmount,
+  };
+}
+
 function getInvoiceExportDetails(item: BetaEntity) {
   const requiredFieldStatus = getInvoiceRequiredFieldStatus(item);
   const amounts = getInvoiceAmounts(item);
   const billingProfile = readBillingProfile();
   const conditionWarnings = getInvoiceConditionWarnings(item);
+  const lineItems = getCommercialLineItemExportDetails(item);
+  const evidence = item.eInvoiceEvidence;
+  const documentValidated = Boolean(
+    evidence?.accepted &&
+    evidence.invoiceId === item.id &&
+    evidence.invoiceNumber === (item.invoiceNumber || item.id) &&
+    evidence.profile === billingProfile.eInvoiceProfile,
+  );
+  const eInvoiceReadiness = assessEInvoiceReadiness(
+    getEInvoiceReadinessInput(item, {
+      ...desktopEInvoiceValidatorState,
+      documentValidated,
+    }),
+  );
 
   return {
     requiredFieldStatus,
+    eInvoiceReadiness,
     supplier: {
       name: item.supplierName,
       address: item.supplierAddress,
+      postalAddress: item.supplierPostalAddress,
       taxId: item.supplierTaxId,
+      phone: item.supplierPhone,
+      electronicAddress: item.supplierElectronicAddress,
+      electronicAddressScheme: item.supplierElectronicAddressScheme,
     },
     recipient: {
       name: item.recipientName,
       address: item.recipientAddress,
+      postalAddress: item.recipientPostalAddress,
+      electronicAddress: item.recipientElectronicAddress,
+      electronicAddressScheme: item.recipientElectronicAddressScheme,
+      buyerReference: item.buyerReference,
     },
     payment: {
       bankName: billingProfile.bankName,
       iban: billingProfile.iban,
       bic: billingProfile.bic,
+      meansCode: billingProfile.paymentMeansCode,
       note: billingProfile.paymentNote,
     },
     invoice: {
@@ -1805,6 +2348,7 @@ function getInvoiceExportDetails(item: BetaEntity) {
       correctionOfInvoiceId: item.correctionOfInvoiceId,
       correctionCreatedAt: item.correctionCreatedAt,
       netAmount: amounts.netAmount,
+      lineItems,
       taxRate: amounts.taxRate,
       taxAmount: amounts.taxAmount,
       grossAmount: amounts.grossAmount,
@@ -1820,6 +2364,24 @@ function isFinalizedInvoice(item: BetaEntity) {
 
 function isCorrectionInvoice(item: BetaEntity) {
   return item.status === "Gutschrift" || Boolean(item.correctionOfInvoiceId);
+}
+
+function getFinalInvoiceOutputBlockReason(item: BetaEntity) {
+  if (!isFinalizedInvoice(item)) {
+    return "Rechnungs-PDF erst nach erfolgreicher Finalisierung verfügbar.";
+  }
+
+  const requiredFieldStatus = getInvoiceRequiredFieldStatus(item);
+  if (!requiredFieldStatus.complete) {
+    return `Rechnungs-PDF blockiert. Fehlende Pflichtangaben: ${requiredFieldStatus.missing.join(", ")}.`;
+  }
+
+  const conditionWarnings = getInvoiceConditionWarnings(item);
+  if (conditionWarnings.length > 0) {
+    return `Rechnungs-PDF blockiert. Rechnungswerte prüfen: ${conditionWarnings.join(", ")}.`;
+  }
+
+  return null;
 }
 
 function findDuplicateInvoiceNumber(
@@ -1840,59 +2402,51 @@ function findDuplicateInvoiceNumber(
   );
 }
 
-async function collectDocumentFilesForBackup(store: BetaStore) {
-  const capabilities = getAppCapabilities("desktop-beta");
-  const documentFiles: BetaBackupFile[] = [];
-  const documentFileWarnings: string[] = [];
-
-  if (!capabilities.canReadLocalFiles || !window.desktop?.readFile) {
-    const hasFileDocuments = store.documents.some(
-      (item) => item.documentSource === "imported" || item.documentSource === "linked",
-    );
-    if (hasFileDocuments) {
-      documentFileWarnings.push(
-        "Dateiinhalte konnten in dieser Umgebung nicht gelesen werden.",
-      );
-    }
-    return { documentFiles, documentFileWarnings };
-  }
-
-  for (const item of store.documents) {
-    if (item.documentSource !== "imported" && item.documentSource !== "linked") {
-      continue;
-    }
-
-    const targetPath = getDocumentPath(item);
-    if (!targetPath) {
-      documentFileWarnings.push(`${item.id}: kein Dateipfad vorhanden.`);
-      continue;
-    }
-
-    const result = await window.desktop.readFile(targetPath);
-    if (!result.ok || !result.dataBase64) {
-      documentFileWarnings.push(
-        `${item.id}: Datei konnte nicht in die Sicherung aufgenommen werden.`,
-      );
-      continue;
-    }
-
-    documentFiles.push({
-      documentId: item.id,
-      filename: result.name || item.title || getFileNameFromPath(targetPath),
-      source: item.documentSource,
-      mimeType: result.mimeType || item.mimeType,
-      size: result.size ?? item.fileSize,
-      dataBase64: result.dataBase64,
-    });
-  }
-
-  return { documentFiles, documentFileWarnings };
-}
-
 async function buildBetaBackup(): Promise<BetaBackupPayload> {
+  const { loadCompanyArchiveLearningReviews } =
+    await import("@/domain/companyArchiveReviewRepository");
   const store = readBetaStore();
+  const auditJournalIntegrity = readAuditJournalIntegrity();
+  if (!auditJournalIntegrity.valid) {
+    throw new Error("invalid_local_audit_journal");
+  }
+  const invoiceAuditConsistency = inspectInvoiceAuditConsistency(
+    store.invoices,
+    auditJournalIntegrity.entries,
+  );
+  if (!invoiceAuditConsistency.valid) {
+    throw new Error("invalid_local_invoice_audit_consistency");
+  }
+  const auditAnchor = await inspectProtectedAuditAnchor(
+    auditJournalIntegrity.entries,
+  );
+  if (!auditAnchor.valid) {
+    throw new Error("invalid_protected_audit_anchor");
+  }
+  const bankTransactionsIntegrity = readBankTransactionsIntegrity();
+  if (!bankTransactionsIntegrity.valid) {
+    throw new Error("invalid_local_bank_transactions");
+  }
+  const { collectDocumentBackupFiles } =
+    await import("@/domain/documentBackup");
+  const capabilities = getAppCapabilities("desktop-beta");
   const { documentFiles, documentFileWarnings } =
-    await collectDocumentFilesForBackup(store);
+    await collectDocumentBackupFiles(
+      store.documents,
+      capabilities.canReadLocalFiles && window.desktop?.readFile
+        ? (targetPath) => window.desktop!.readFile(targetPath)
+        : undefined,
+    );
+  const { collectEInvoiceBackupArtifacts } =
+    await import("@/domain/eInvoiceBackup");
+  const { artifacts: eInvoiceFiles, warnings: eInvoiceFileWarnings } =
+    await collectEInvoiceBackupArtifacts(
+      store.invoices,
+      capabilities.canReadLocalFiles && window.desktop?.readFile
+        ? (targetPath) => window.desktop!.readFile(targetPath)
+        : undefined,
+      MAX_BACKUP_DOCUMENT_BYTES,
+    );
 
   return {
     app: "Bauplan Buddy",
@@ -1903,14 +2457,19 @@ async function buildBetaBackup(): Promise<BetaBackupPayload> {
     store,
     printSettings: readPrintSettings(),
     billingProfile: readBillingProfile(),
+    calculationProfile: readCalculationProfile(),
     conditionCounts: getLocalConditionCounts(store),
     numbering: readNumberingState(store),
-    auditJournal: readAuditJournal(),
-    bankTransactions: readBankTransactions(),
+    auditJournal: auditJournalIntegrity.entries,
+    auditAnchor,
+    bankTransactions: bankTransactionsIntegrity.transactions,
+    companyArchiveReviews: loadCompanyArchiveLearningReviews(localStorage),
     documentStorage:
-      "Metadaten, Dateipfade und verfügbare lokale Dokumentdateien werden gesichert.",
+      "Metadaten, verfügbare lokale Dokumentdateien und vollständige E-Rechnungsnachweise werden gesichert.",
     documentFiles,
     documentFileWarnings,
+    eInvoiceFiles,
+    eInvoiceFileWarnings,
   };
 }
 
@@ -1932,14 +2491,31 @@ function downloadJsonFile(filenamePrefix: string, payload: unknown) {
   URL.revokeObjectURL(url);
 }
 
-function downloadBetaSupportReport() {
+function downloadCsvFile(filenamePrefix: string, content: string) {
+  const blob = new Blob([content], {
+    type: "text/csv;charset=utf-8",
+  });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `${filenamePrefix}-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+async function downloadBetaSupportReport() {
   const store = readBetaStore();
   const user = readJson<BetaUser | null>(USER_KEY, null);
   const printSettings = readPrintSettings();
   const billingProfile = readBillingProfile();
   const numbering = readNumberingState(store);
-  const auditJournal = readAuditJournal();
-  const auditChain = validateAuditJournalChain(auditJournal);
+  const auditChain = readAuditJournalIntegrity();
+  const auditJournal = auditChain.entries;
+  const auditAnchor = await inspectProtectedAuditAnchor(auditJournal);
+  const bankTransactionsIntegrity = readBankTransactionsIntegrity();
+  const bankTransactions = bankTransactionsIntegrity.transactions;
   const conditionCounts = getLocalConditionCounts(store);
   downloadJsonFile("bauplan-buddy-beta-supportbericht", {
     app: "Bauplan Buddy",
@@ -1965,34 +2541,48 @@ function downloadBetaSupportReport() {
       customers: store.customers.length,
       appointments: store.appointments.length,
       documents: store.documents.length,
+      tenderPlanReviews: store.tenderPlanReviews.length,
+      projectTimeEntries: store.projectTimeEntries.length,
+      projectDirectCostEntries: store.projectDirectCostEntries.length,
     },
     conditionCounts,
     documentCounts: {
-      imported: store.documents.filter((item) => item.documentSource === "imported")
-        .length,
+      imported: store.documents.filter(
+        (item) => item.documentSource === "imported",
+      ).length,
       linked: store.documents.filter((item) => item.documentSource === "linked")
         .length,
       missing: store.documents.filter((item) => item.missing).length,
-      assigned: store.documents.filter((item) => item.projectId || item.customerId)
-        .length,
+      assigned: store.documents.filter(
+        (item) => item.projectId || item.customerId,
+      ).length,
     },
     auditCounts: {
       entries: auditJournal.length,
-      invoiceEvents: auditJournal.filter((entry) => entry.entityType === "invoice")
-        .length,
+      invoiceEvents: auditJournal.filter(
+        (entry) => entry.entityType === "invoice",
+      ).length,
       lastEntryAt: auditJournal[0]?.timestamp,
       chainValid: auditChain.valid,
       chainChecked: auditChain.checked,
       chainInvalidEntries: auditChain.invalidEntries.length,
+      protectedAnchor: auditAnchor,
     },
     numbering: {
       invoiceNext: numbering.invoiceNext,
       creditNext: numbering.creditNext,
     },
     bankImport: {
-      transactions: readBankTransactions().length,
-      matched: readBankTransactions().filter((item) => item.matchedInvoiceId)
-        .length,
+      storageValid: bankTransactionsIntegrity.valid,
+      invalidEntries: bankTransactionsIntegrity.invalidEntries,
+      transactions: bankTransactions.length,
+      matched: bankTransactions.filter((item) => item.matchedInvoiceId).length,
+      automaticMatches: bankTransactions.filter(
+        (item) => item.matchedBy === "auto",
+      ).length,
+      manualMatches: bankTransactions.filter(
+        (item) => item.matchedBy === "manual",
+      ).length,
     },
     printLayout: {
       paperSize: printSettings.paperSize,
@@ -2007,10 +2597,26 @@ function downloadBetaSupportReport() {
     billingProfile: {
       supplierNameSet: Boolean(billingProfile.supplierName.trim()),
       supplierAddressSet: Boolean(billingProfile.supplierAddress.trim()),
+      supplierStructuredAddressComplete: Boolean(
+        billingProfile.supplierPostalAddress.street.trim() &&
+        billingProfile.supplierPostalAddress.postalCode.trim() &&
+        billingProfile.supplierPostalAddress.city.trim() &&
+        /^[A-Z]{2}$/.test(
+          billingProfile.supplierPostalAddress.countryCode.trim(),
+        ),
+      ),
       supplierTaxIdSet: Boolean(billingProfile.supplierTaxId.trim()),
+      eInvoiceProfile: billingProfile.eInvoiceProfile,
+      supplierElectronicAddressSet: Boolean(
+        billingProfile.supplierElectronicAddress.trim(),
+      ),
+      supplierElectronicAddressSchemeSet: Boolean(
+        billingProfile.supplierElectronicAddressScheme.trim(),
+      ),
       bankNameSet: Boolean(billingProfile.bankName.trim()),
       ibanSet: Boolean(billingProfile.iban.trim()),
       bicSet: Boolean(billingProfile.bic.trim()),
+      paymentMeansCode: billingProfile.paymentMeansCode,
       paymentNoteSet: Boolean(billingProfile.paymentNote.trim()),
       defaultTaxRate: billingProfile.defaultTaxRate,
       defaultPaymentTermsDays: billingProfile.defaultPaymentTermsDays,
@@ -2018,12 +2624,17 @@ function downloadBetaSupportReport() {
   });
 }
 
-function downloadBetaComplianceExport() {
+async function downloadBetaComplianceExport() {
   const store = readBetaStore();
-  const auditJournal = readAuditJournal();
-  const bankTransactions = readBankTransactions();
+  const auditChain = readAuditJournalIntegrity();
+  const auditJournal = auditChain.entries;
+  const auditAnchor = await inspectProtectedAuditAnchor(auditJournal);
+  if (!auditChain.valid || !auditAnchor.valid) {
+    return false;
+  }
+  const bankTransactionsIntegrity = readBankTransactionsIntegrity();
+  const bankTransactions = bankTransactionsIntegrity.transactions;
   const numbering = readNumberingState(store);
-  const auditChain = validateAuditJournalChain(auditJournal);
   const conditionCounts = getLocalConditionCounts(store);
 
   downloadJsonFile("bauplan-buddy-beta-rechnungs-audit-export", {
@@ -2032,7 +2643,7 @@ function downloadBetaComplianceExport() {
     version: "0.0.2-beta.17",
     exportedAt: new Date().toISOString(),
     notice:
-      "Lokaler Beta-Pruefexport. Keine GoBD-, E-Rechnungs- oder steuerliche Produktivfreigabe.",
+      "Lokaler Beta-Prüfexport. Keine GoBD-, E-Rechnungs- oder steuerliche Produktivfreigabe.",
     numbering,
     invoices: store.invoices.map((invoice) => ({
       id: invoice.id,
@@ -2059,7 +2670,13 @@ function downloadBetaComplianceExport() {
     })),
     auditJournal,
     auditChain,
+    auditAnchor,
     bankTransactions,
+    bankTransactionsIntegrity: {
+      valid: bankTransactionsIntegrity.valid,
+      invalidEntries: bankTransactionsIntegrity.invalidEntries,
+      issue: bankTransactionsIntegrity.issue,
+    },
     summary: {
       invoices: store.invoices.length,
       finalizedInvoices: store.invoices.filter(isFinalizedInvoice).length,
@@ -2069,17 +2686,24 @@ function downloadBetaComplianceExport() {
       matchedBankTransactions: bankTransactions.filter(
         (transaction) => transaction.matchedInvoiceId,
       ).length,
-      remindedInvoices: store.invoices.filter((invoice) => invoice.reminderLevel)
-        .length,
+      remindedInvoices: store.invoices.filter(
+        (invoice) => invoice.reminderLevel,
+      ).length,
       incompleteInvoices: conditionCounts.incompleteInvoices,
       invoicesWithConditionWarnings: conditionCounts.invoicesWithWarnings,
     },
   });
+  return true;
 }
 
-function downloadBetaEntityExport(entityKey: keyof BetaStore, item: BetaEntity) {
+function downloadBetaEntityExport(
+  entityKey: WorkspaceCollection,
+  item: BetaEntity,
+) {
   const store = readBetaStore();
-  const exportLabels: Record<keyof BetaStore, string> = {
+  const invoiceDetails =
+    entityKey === "invoices" ? getInvoiceExportDetails(item) : undefined;
+  const exportLabels: Record<WorkspaceCollection, string> = {
     projects: "projekt",
     quotes: "angebot",
     invoices: "rechnung",
@@ -2099,12 +2723,15 @@ function downloadBetaEntityExport(entityKey: keyof BetaStore, item: BetaEntity) 
       runtime: "desktop-local-storage",
       localExport: true,
       goBDApproved: false,
-      eInvoiceReady: false,
       automaticBankSync: false,
       requiredFieldsComplete:
         entityKey === "invoices"
-          ? getInvoiceRequiredFieldStatus(item).complete
+          ? invoiceDetails?.requiredFieldStatus.complete
           : undefined,
+      eInvoiceReady:
+        entityKey === "invoices"
+          ? Boolean(invoiceDetails?.eInvoiceReadiness.ready)
+          : false,
       conditionsComplete:
         entityKey === "invoices"
           ? getInvoiceConditionWarnings(item).length === 0
@@ -2116,100 +2743,73 @@ function downloadBetaEntityExport(entityKey: keyof BetaStore, item: BetaEntity) 
     context: getEntityExportContext(item, store),
     quoteDetails:
       entityKey === "quotes" ? getQuoteExportDetails(item) : undefined,
-    invoiceDetails:
-      entityKey === "invoices" ? getInvoiceExportDetails(item) : undefined,
+    invoiceDetails,
     record: item,
   });
 }
 
-async function restoreDocumentFilesFromBackup(
-  store: BetaStore,
-  documentFiles: BetaBackupFile[],
+async function downloadBetaEntityPdf(
+  entityKey: "quotes" | "invoices",
+  item: BetaEntity,
+  notify?: (message: string) => void,
 ) {
-  const capabilities = getAppCapabilities("desktop-beta");
-  const documentFileWarnings: string[] = [];
-
-  if (
-    !documentFiles.length ||
-    !capabilities.canWriteLocalFiles ||
-    !window.desktop?.writeFile
-  ) {
-    return {
-      store,
-      documentFileWarnings:
-        documentFiles.length && (!capabilities.canWriteLocalFiles || !window.desktop?.writeFile)
-          ? ["Dokumentdateien konnten in dieser Umgebung nicht wiederhergestellt werden."]
-          : [],
-    };
-  }
-
-  const knownDocumentIds = new Set(store.documents.map((item) => item.id));
-  const safeDocumentFiles: BetaBackupFile[] = [];
-  let invalidDocumentFileCount = 0;
-
-  for (const file of documentFiles) {
-    const normalized = normalizeBackupDocumentFile(file, knownDocumentIds);
-    if (normalized) {
-      safeDocumentFiles.push(normalized);
-    } else {
-      invalidDocumentFileCount += 1;
+  if (entityKey === "invoices") {
+    const blockReason = getFinalInvoiceOutputBlockReason(item);
+    if (blockReason) {
+      notify?.(blockReason);
+      return;
     }
   }
 
-  if (invalidDocumentFileCount > 0) {
-    documentFileWarnings.push(
-      `${invalidDocumentFileCount} Dokumentdatei-Eintr${
-        invalidDocumentFileCount === 1 ? "ag" : "äge"
-      } aus der Datensicherung ${
-        invalidDocumentFileCount === 1 ? "wurde" : "wurden"
-      } wegen ungültiger Metadaten übersprungen.`,
-    );
-  }
+  const store = readBetaStore();
+  const context = getEntityExportContext(item, store);
+  const printSettings = readPrintSettings();
 
-  if (!safeDocumentFiles.length) return { store, documentFileWarnings };
-
-  const restoredById = new Map<string, BetaBackupFile & { path: string }>();
-
-  for (const file of safeDocumentFiles) {
-    const safeName = `${Date.now()}-${file.documentId}-${file.filename}`;
-    const result = await window.desktop.writeFile(safeName, file.dataBase64);
-    if (result.ok && result.path) {
-      restoredById.set(file.documentId, {
-        ...file,
-        path: result.path,
-        mimeType: file.mimeType || result.mimeType,
-      });
+  try {
+    const { downloadLocalPdf } = await import("@/domain/localPdfExport");
+    if (entityKey === "quotes") {
+      const details = getQuoteExportDetails(item);
+      const amounts = getQuoteAmounts(item);
+      const lineItems = getCommercialLineItems(item);
+      const { buildQuotePdfDocument } = await import("@/domain/quotePdf");
+      await downloadLocalPdf(buildQuotePdfDocument({
+        number: item.id,
+        customerNumber: item.customerId,
+        customerName: context.customerTitle || item.subtitle,
+        customerAddress: item.customerAddress,
+        customerContact: item.customerPhone ? `Tel.: ${item.customerPhone}` : undefined,
+        projectName: context.projectTitle || item.title,
+        issueDate: item.date,
+        validUntil: details.quote.validUntil,
+        status: item.status,
+        lines: lineItems,
+        baseAmount: amounts.baseAmount ?? item.amount ?? 0,
+        discountPercent: amounts.discountPercent,
+        discountAmount: amounts.discountAmount ?? undefined,
+        totalAmount: amounts.amountAfterDiscount ?? item.amount ?? 0,
+        paymentTermsDays: details.quote.paymentTermsDays,
+        taxTreatment: item.reverseChargeNote ? "reverse_charge_13b" : "standard",
+        taxRate: item.taxRate ?? readBillingProfile().defaultTaxRate,
+        notes: details.quote.conditionWarnings.length
+          ? `Konditionen prüfen: ${details.quote.conditionWarnings.join(", ")}.`
+          : undefined,
+      }, printSettings, readBillingProfile()));
     } else {
-      documentFileWarnings.push(
-        `${file.documentId}: Dokumentdatei konnte nicht wiederhergestellt werden.`,
-      );
+      const details = getInvoiceExportDetails(item);
+      const amounts = getInvoiceAmounts(item);
+      const { buildInvoicePdfDocument } = await import("@/domain/invoicePdf");
+      await downloadLocalPdf(buildInvoicePdfDocument(
+        item,
+        context,
+        amounts,
+        printSettings,
+        readBillingProfile(),
+      ));
     }
+    notify?.("PDF wurde heruntergeladen.");
+  } catch {
+    notify?.("Die PDF-Datei konnte nicht erstellt werden.");
   }
-
-  if (!restoredById.size) return { store, documentFileWarnings };
-
-  return {
-    store: {
-      ...store,
-      documents: store.documents.map((item) => {
-        const restored = restoredById.get(item.id);
-        if (!restored) return item;
-
-        return {
-          ...item,
-          title: item.title || restored.filename,
-          subtitle: "Aus Datensicherung wiederhergestellt",
-          documentSource: "imported" as const,
-          documentPath: restored.path,
-          originalPath: item.originalPath,
-          fileSize: restored.size,
-          mimeType: restored.mimeType,
-          missing: false,
-        };
-      }),
-    },
-    documentFileWarnings,
-  };
 }
 
 function escapeHtml(value: string) {
@@ -2233,65 +2833,60 @@ function getPrintBrandClass(settings: PrintSettings) {
   return settings.logoPlacement === "above" ? "brand brand-above" : "brand";
 }
 
-function getPrintLogoPreviewClass(settings: PrintSettings) {
-  const sizeClass =
-    settings.logoSize === "small"
-      ? "max-h-9 max-w-16"
-      : settings.logoSize === "large"
-        ? "max-h-16 max-w-32"
-        : "max-h-12 max-w-24";
-
-  return `${sizeClass} object-contain`;
-}
-
-function getPrintBrandPreviewClass(settings: PrintSettings) {
-  return settings.logoPlacement === "above"
-    ? "flex min-w-0 flex-col items-start gap-2"
-    : "flex min-w-0 items-start gap-3";
-}
-
 function renderPrintLogoHtml(settings: PrintSettings) {
   if (!settings.logoDataUrl) return "";
 
-  const alt = settings.logoName
-    ? `Logo ${settings.logoName}`
-    : "Logo";
+  const alt = settings.logoName ? `Logo ${settings.logoName}` : "Logo";
 
   return `<img class="${getPrintLogoClass(settings)}" src="${escapeHtml(settings.logoDataUrl)}" alt="${escapeHtml(alt)}" />`;
 }
 
-function getPrintLayout(settings: PrintSettings) {
-  const paper =
-    settings.paperSize === "Letter"
-      ? { portraitWidth: "216mm", portraitHeight: "279mm" }
-      : { portraitWidth: "210mm", portraitHeight: "297mm" };
-  const marginMm =
-    settings.marginPreset === "compact"
-      ? 12
-      : settings.marginPreset === "wide"
-        ? 24
-        : 18;
-  const isLandscape = settings.orientation === "landscape";
+function renderPrintLineItemsHtml(item: BetaEntity) {
+  const lineItems = getCommercialLineItems(item);
+  if (!lineItems.length) return "";
 
-  return {
-    pageWidth: isLandscape ? paper.portraitHeight : paper.portraitWidth,
-    pageHeight: isLandscape ? paper.portraitWidth : paper.portraitHeight,
-    marginMm,
-    label: `${settings.paperSize}, ${
-      isLandscape ? "Querformat" : "Hochformat"
-    }, ${settings.marginPreset === "compact" ? "schmale" : settings.marginPreset === "wide" ? "breite" : "normale"} Ränder`,
-  };
+  const rows = lineItems
+    .map(
+      (lineItem, index) => `
+        <tr>
+          <td>${index + 1}</td>
+          <td>${escapeHtml(lineItem.description)}</td>
+          <td class="numeric">${escapeHtml(String(lineItem.quantity))}</td>
+          <td>${escapeHtml(lineItem.unit || "")}</td>
+          <td class="numeric">${escapeHtml(formatAmount(lineItem.unitPrice) || "")}</td>
+          <td class="numeric">${escapeHtml(formatAmount(lineItem.quantity * lineItem.unitPrice) || "")}</td>
+        </tr>`,
+    )
+    .join("");
+
+  return `
+    <section class="line-items" aria-label="Positionen">
+      <h2>Positionen</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Nr.</th>
+            <th>Beschreibung</th>
+            <th class="numeric">Menge</th>
+            <th>Einheit</th>
+            <th class="numeric">Einzelpreis</th>
+            <th class="numeric">Summe</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </section>`;
 }
 
 function openBetaPrintPreview(
-  entityKey: keyof BetaStore,
+  entityKey: WorkspaceCollection,
   item: BetaEntity,
   notify?: (message: string) => void,
 ) {
   const store = readBetaStore();
   const printSettings = readPrintSettings();
   const printLayout = getPrintLayout(printSettings);
-  const documentLabels: Record<keyof BetaStore, string> = {
+  const documentLabels: Record<WorkspaceCollection, string> = {
     projects: "Projekt",
     quotes: "Angebot",
     invoices: "Rechnung",
@@ -2299,7 +2894,7 @@ function openBetaPrintPreview(
     appointments: "Termin",
     documents: "Dokument",
   };
-  const amount = formatAmount(item.amount);
+  const amount = formatAmount(getEntityDisplayAmount(entityKey, item));
   const context = getEntityExportContext(item, store);
   const quoteDetails =
     entityKey === "quotes" ? getQuoteExportDetails(item) : null;
@@ -2307,6 +2902,10 @@ function openBetaPrintPreview(
   const invoiceDetails =
     entityKey === "invoices" ? getInvoiceExportDetails(item) : null;
   const invoiceAmounts = invoiceDetails ? getInvoiceAmounts(item) : null;
+  const lineItemsHtml =
+    entityKey === "quotes" || entityKey === "invoices"
+      ? renderPrintLineItemsHtml(item)
+      : "";
   const preview = window.open("", "_blank", "width=980,height=760");
 
   if (!preview) {
@@ -2405,9 +3004,37 @@ function openBetaPrintPreview(
       gap: 8px 18px;
       margin: 28px 0;
     }
-    .meta dt { color: #6b7280; }
-    .meta dd { margin: 0; font-weight: 600; }
-    .notice {
+	    .meta dt { color: #6b7280; }
+	    .meta dd { margin: 0; font-weight: 600; }
+	    .line-items {
+	      margin: 28px 0;
+	    }
+	    .line-items h2 {
+	      margin: 0 0 10px;
+	      font-size: 16px;
+	    }
+	    .line-items table {
+	      width: 100%;
+	      border-collapse: collapse;
+	      font-size: 12px;
+	    }
+	    .line-items th,
+	    .line-items td {
+	      border-bottom: 1px solid #e5e7eb;
+	      padding: 8px 6px;
+	      text-align: left;
+	      vertical-align: top;
+	    }
+	    .line-items th {
+	      color: #4b5563;
+	      background: #f9fafb;
+	      font-weight: 700;
+	    }
+	    .line-items .numeric {
+	      text-align: right;
+	      white-space: nowrap;
+	    }
+	    .notice {
       margin-top: 24px;
       border: 1px solid #fde68a;
       background: #fffbeb;
@@ -2438,8 +3065,8 @@ function openBetaPrintPreview(
 </head>
 <body>
   <div class="toolbar">
-    <button type="button" onclick="window.print()">Drucker-Einstellungen &ouml;ffnen</button>
-    <button type="button" onclick="window.close()">Schließen</button>
+    <button id="print-document" type="button">Drucker-Einstellungen &ouml;ffnen</button>
+    <button id="close-print-preview" type="button">Schließen</button>
   </div>
   <main class="page">
     <header>
@@ -2447,7 +3074,7 @@ function openBetaPrintPreview(
         ${renderPrintLogoHtml(printSettings)}
         <div>${formatPrintBlock(printSettings.letterhead)}</div>
       </div>
-      <div class="doc-type">Lokale Druckansicht<br />${documentLabels[entityKey]}<br />${printLayout.label}</div>
+      <div class="doc-type">Druckansicht<br />${documentLabels[entityKey]}<br />${printLayout.label}</div>
     </header>
     <h1>${escapeHtml(item.title)}</h1>
     <p>${escapeHtml(item.subtitle)}</p>
@@ -2469,7 +3096,8 @@ function openBetaPrintPreview(
       }
       <dt>Zahlungsziel nach Rechnung</dt><dd>${escapeHtml(typeof quoteDetails.quote.paymentTermsDays === "number" ? `${quoteDetails.quote.paymentTermsDays} Tage` : "")}</dd>
       ${
-        quoteDetails.quote.discountPercent && quoteDetails.quote.discountPercent > 0
+        quoteDetails.quote.discountPercent &&
+        quoteDetails.quote.discountPercent > 0
           ? `<dt>Angebotsrabatt</dt><dd>${escapeHtml(`${quoteDetails.quote.discountPercent} %`)}</dd>`
           : ""
       }
@@ -2494,7 +3122,8 @@ function openBetaPrintPreview(
       }
       <dt>Zahlungsziel</dt><dd>${escapeHtml(typeof invoiceDetails.invoice.paymentTermsDays === "number" ? `${invoiceDetails.invoice.paymentTermsDays} Tage` : "")}</dd>
       ${
-        invoiceDetails.invoice.discountPercent && invoiceDetails.invoice.discountPercent > 0
+        invoiceDetails.invoice.discountPercent &&
+        invoiceDetails.invoice.discountPercent > 0
           ? `<dt>Rabatt / Skonto</dt><dd>${escapeHtml(`${invoiceDetails.invoice.discountPercent} %${invoiceDetails.invoice.discountDays ? ` innerhalb ${invoiceDetails.invoice.discountDays} Tagen` : ""}${invoiceDetails.invoice.discountDueDate ? ` bis ${invoiceDetails.invoice.discountDueDate}` : ""}`)}</dd>`
           : ""
       }
@@ -2515,16 +3144,22 @@ function openBetaPrintPreview(
         invoiceDetails.payment.bankName ||
         invoiceDetails.payment.iban ||
         invoiceDetails.payment.bic ||
+        invoiceDetails.payment.meansCode ||
         invoiceDetails.payment.note
           ? `<dt>Zahlungsdaten</dt><dd>${formatPrintBlock(
               [
                 invoiceDetails.payment.bankName
                   ? `Bank: ${invoiceDetails.payment.bankName}`
                   : "",
+                invoiceDetails.payment.meansCode === "58"
+                  ? "Zahlungsart: SEPA-Überweisung (58)"
+                  : "Zahlungsart: Überweisung (30)",
                 invoiceDetails.payment.iban
                   ? `IBAN: ${invoiceDetails.payment.iban}`
                   : "",
-                invoiceDetails.payment.bic ? `BIC: ${invoiceDetails.payment.bic}` : "",
+                invoiceDetails.payment.bic
+                  ? `BIC: ${invoiceDetails.payment.bic}`
+                  : "",
                 invoiceDetails.payment.note,
               ]
                 .filter(Boolean)
@@ -2584,10 +3219,10 @@ function openBetaPrintPreview(
       }`
           : ""
       }
-    </dl>
-    <div class="notice">
-      Druckansicht zur Prüfung von Briefkopf, Brieffuß und Drucklayout.
-      Vor produktiver Nutzung Pflichtangaben und finale PDF-Ausgabe prüfen.
+	    </dl>
+	    ${lineItemsHtml}
+	    <div class="notice">
+      Prüfen Sie Briefkopf, Brieffuß, Beträge und Pflichtangaben vor dem Versand.
       ${
         invoiceDetails && !invoiceDetails.requiredFieldStatus.complete
           ? `<br />Fehlende Pflichtangaben: ${escapeHtml(invoiceDetails.requiredFieldStatus.missing.join(", "))}.`
@@ -2595,7 +3230,7 @@ function openBetaPrintPreview(
       }
       ${
         invoiceDetails?.invoice.finalizedAt
-          ? "<br />Diese Rechnung wurde lokal finalisiert und ist in der App fuer Bearbeitung gesperrt."
+          ? "<br />Diese Rechnung wurde lokal finalisiert und ist in der App für Bearbeitung gesperrt."
           : ""
       }
       ${
@@ -2609,6 +3244,12 @@ function openBetaPrintPreview(
 </body>
 </html>`);
   preview.document.close();
+  preview.document
+    .getElementById("print-document")
+    ?.addEventListener("click", () => preview.print());
+  preview.document
+    .getElementById("close-print-preview")
+    ?.addEventListener("click", () => preview.close());
   preview.focus();
 }
 
@@ -2616,8 +3257,7 @@ function openPrintSettingsTestPreview() {
   openBetaPrintPreview("invoices", {
     id: "DRUCK-VORSCHAU",
     title: "Drucklayout-Vorschau",
-    subtitle:
-      "Ansicht für Briefkopf, Brieffuß, Papierformat und Druckränder.",
+    subtitle: "Ansicht für Briefkopf, Brieffuß, Papierformat und Druckränder.",
     status: "Vorschau",
     amount: 1234.56,
     date: new Date().toISOString().slice(0, 10),
@@ -2676,14 +3316,193 @@ class BetaErrorBoundary extends Component<
 
 function useBetaStore(notify?: (message: string) => void) {
   const [store, setStore] = useState<BetaStore>(() => readBetaStore());
+  const auditMutationActiveRef = useRef(false);
 
   const saveStore = (next: BetaStore) => {
-    setStore(next);
-    localStorage.setItem(STORE_KEY, JSON.stringify(next));
+    try {
+      getBetaWorkspaceRepository().write(next);
+      setStore(next);
+      return true;
+    } catch {
+      notify?.(
+        "Die lokalen Daten konnten nicht gespeichert werden. Bitte Speicherplatz prüfen und eine Datensicherung erstellen.",
+      );
+      return false;
+    }
   };
 
-  const addEntity = (key: keyof BetaStore, title: string) => {
-    const prefix: Record<keyof BetaStore, string> = {
+  const runEntityMutation = (
+    collection:
+      "projects" | "customers" | "quotes" | "appointments" | "documents",
+    mutation: (
+      repository: ReturnType<typeof createWorkspaceEntityRepository>,
+    ) => void,
+  ) => {
+    try {
+      mutation(
+        createWorkspaceEntityRepository(
+          getBetaWorkspaceRepository(),
+          collection,
+        ),
+      );
+      setStore(readBetaStore());
+      return true;
+    } catch {
+      notify?.(
+        "Die lokalen Daten konnten nicht gespeichert werden. Bitte Speicherplatz prüfen und eine Datensicherung erstellen.",
+      );
+      return false;
+    }
+  };
+
+  const deleteImportedFileCopy = async (targetPath: string) => {
+    const deleteImportedFile = window.desktop?.deleteImportedFile;
+    if (!deleteImportedFile) {
+      return { ok: false, reason: "desktop_api_unavailable" };
+    }
+    try {
+      return await deleteImportedFile(targetPath);
+    } catch {
+      return { ok: false, reason: "desktop_ipc_failed" };
+    }
+  };
+
+  const saveStoreWithAudit = async (
+    next: BetaStore,
+    mutations: BetaAuditMutation[],
+  ) => {
+    if (auditMutationActiveRef.current) {
+      notify?.(
+        "Eine Rechnungsänderung wird bereits sicher gespeichert. Bitte warten Sie einen Moment.",
+      );
+      return false;
+    }
+    auditMutationActiveRef.current = true;
+    const auditIntegrity = readAuditJournalIntegrity();
+    if (!auditIntegrity.valid) {
+      notify?.(
+        "Das lokale Audit-Journal ist beschädigt oder unvollständig. Die Rechnungsänderung wurde blockiert. Bitte Supportbericht herunterladen und den Support kontaktieren.",
+      );
+      auditMutationActiveRef.current = false;
+      return false;
+    }
+    const previousJournal = auditIntegrity.entries;
+    const previousAnchor = createAuditAnchorSnapshot(previousJournal);
+    const anchorApi = window.desktop;
+    if (anchorApi?.inspectAuditAnchor && anchorApi.initializeAuditAnchor) {
+      try {
+        let anchorStatus = await anchorApi.inspectAuditAnchor(previousAnchor);
+        if (anchorStatus.ok && anchorStatus.status === "uninitialized") {
+          anchorStatus = await anchorApi.initializeAuditAnchor(previousAnchor);
+        }
+        if (
+          !anchorStatus.ok ||
+          !["match", "initialized"].includes(anchorStatus.status ?? "")
+        ) {
+          notify?.(
+            "Der geschützte Rechnungs-Prüfpunkt passt nicht zum lokalen Audit-Journal. Die Änderung wurde blockiert. Bitte Supportbericht herunterladen und den Support kontaktieren.",
+          );
+          auditMutationActiveRef.current = false;
+          return false;
+        }
+      } catch {
+        notify?.(
+          "Der geschützte Rechnungs-Prüfpunkt konnte nicht gelesen werden. Die Änderung wurde vorsorglich blockiert.",
+        );
+        auditMutationActiveRef.current = false;
+        return false;
+      }
+    }
+    let nextJournal = previousJournal;
+    try {
+      for (const mutation of mutations) {
+        const signedEntry = createSignedAuditEntry(
+          mutation.action,
+          mutation.item,
+          mutation.details ?? {},
+          nextJournal[0]?.entryHash,
+        );
+        nextJournal = [signedEntry, ...nextJournal];
+      }
+    } catch {
+      notify?.(
+        "Der Audit-Eintrag konnte nicht vorbereitet werden. Die Rechnungsänderung wurde nicht übernommen. Bitte den Supportbericht herunterladen.",
+      );
+      auditMutationActiveRef.current = false;
+      return false;
+    }
+
+    try {
+      commitAuditedWorkspaceTransaction({
+        nextWorkspace: next,
+        previousJournal,
+        nextJournal,
+        writeJournal: saveAuditJournal,
+        writeWorkspace: (workspace) =>
+          getBetaWorkspaceRepository().write(workspace),
+      });
+      if (anchorApi?.advanceAuditAnchor) {
+        const nextAnchor = createAuditAnchorSnapshot(nextJournal);
+        let anchorAdvanced = false;
+        try {
+          const result = await anchorApi.advanceAuditAnchor(
+            previousAnchor,
+            nextAnchor,
+          );
+          anchorAdvanced = result.ok && result.status === "advanced";
+          if (!anchorAdvanced && anchorApi.inspectAuditAnchor) {
+            const verification = await anchorApi.inspectAuditAnchor(nextAnchor);
+            anchorAdvanced = verification.ok && verification.status === "match";
+          }
+        } catch {
+          anchorAdvanced = false;
+        }
+        if (!anchorAdvanced) {
+          commitAuditedWorkspaceTransaction({
+            nextWorkspace: store,
+            previousJournal: nextJournal,
+            nextJournal: previousJournal,
+            writeJournal: saveAuditJournal,
+            writeWorkspace: (workspace) =>
+              getBetaWorkspaceRepository().write(workspace),
+          });
+          notify?.(
+            "Der geschützte Rechnungs-Prüfpunkt konnte nicht fortgeschrieben werden. Die Rechnungsänderung wurde zurückgesetzt.",
+          );
+          auditMutationActiveRef.current = false;
+          return false;
+        }
+      }
+      setStore(next);
+      auditMutationActiveRef.current = false;
+      return true;
+    } catch (error) {
+      if (
+        error instanceof AuditedWorkspaceTransactionError &&
+        error.phase === "journal_rollback"
+      ) {
+        notify?.(
+          "Das Audit-Journal konnte nach dem Speicherfehler nicht zurückgesetzt werden. Bitte keine weiteren Rechnungsänderungen vornehmen und den Supportbericht herunterladen.",
+        );
+      } else if (
+        error instanceof AuditedWorkspaceTransactionError &&
+        error.phase === "workspace_write"
+      ) {
+        notify?.(
+          "Die Rechnungsdaten konnten nicht gespeichert werden. Der Audit-Eintrag wurde zurückgesetzt. Bitte Speicherplatz prüfen und eine Datensicherung erstellen.",
+        );
+      } else {
+        notify?.(
+          "Das lokale Audit-Journal konnte nicht gespeichert werden. Die Rechnungsänderung wurde nicht übernommen. Bitte Speicherplatz prüfen und eine Datensicherung erstellen.",
+        );
+      }
+      auditMutationActiveRef.current = false;
+      return false;
+    }
+  };
+
+  const addEntity = async (key: WorkspaceCollection, title: string, customerId?: string) => {
+    const prefix: Record<WorkspaceCollection, string> = {
       projects: "PRJ",
       quotes: "ANG",
       invoices: "RE",
@@ -2691,12 +3510,12 @@ function useBetaStore(notify?: (message: string) => void) {
       appointments: "TER",
       documents: "DOK",
     };
-    const initialStatus: Record<keyof BetaStore, string> = {
+    const initialStatus: Record<WorkspaceCollection, string> = {
       projects: "Aktiv",
       quotes: "Entwurf",
       invoices: "Entwurf",
       customers: "Aktiv",
-      appointments: "Geplant",
+      appointments: APPOINTMENT_STATUSES[0],
       documents: "Verfügbar",
     };
     const nextId = nextEntityId(store[key], prefix[key]);
@@ -2714,11 +3533,18 @@ function useBetaStore(notify?: (message: string) => void) {
         : {};
     const invoiceDefaults =
       key === "invoices"
-      ? {
+        ? {
             invoiceNumber: reservedInvoiceNumber,
             supplierName: billingProfile.supplierName,
             supplierAddress: billingProfile.supplierAddress,
+            supplierPostalAddress: normalizeOptionalPostalAddress(
+              billingProfile.supplierPostalAddress,
+            ),
             supplierTaxId: billingProfile.supplierTaxId,
+            supplierPhone: billingProfile.supplierPhone,
+            supplierElectronicAddress: billingProfile.supplierElectronicAddress,
+            supplierElectronicAddressScheme:
+              billingProfile.supplierElectronicAddressScheme,
             serviceDate: today,
             dueDate: addDaysToIsoDate(
               today,
@@ -2732,36 +3558,134 @@ function useBetaStore(notify?: (message: string) => void) {
           }
         : {};
     const nextEntity: BetaEntity = {
-        id: nextId,
-        title,
-        subtitle: "Lokal gespeichert",
-        status: initialStatus[key],
-        date: today,
-        ...quoteDefaults,
-        ...invoiceDefaults,
-      };
-    const nextList = [nextEntity, ...store[key]];
-    saveStore({ ...store, [key]: nextList });
-    if (key === "invoices") {
-      appendAuditEntry("invoice.created", nextEntity, {
-        status: nextEntity.status,
-        invoiceNumber: nextEntity.invoiceNumber,
-      });
+      id: nextId,
+      title,
+      subtitle: "Lokal gespeichert",
+      status: initialStatus[key],
+      date: today,
+      ...quoteDefaults,
+      ...invoiceDefaults,
+    };
+    if (key === "projects" || key === "quotes" || key === "invoices") {
+      const customer = store.customers.find((entry) => entry.id === customerId);
+      if (!customer) {
+        notify?.("Der ausgewählte Kunde wurde nicht gefunden. Bitte die Firmendaten neu laden.");
+        return;
+      }
+      nextEntity.customerId = customer.id;
+      nextEntity.subtitle = customer.title;
+      nextEntity.customerEmail = customer.customerEmail;
+      nextEntity.customerPhone = customer.customerPhone;
+      nextEntity.customerAddress = customer.customerAddress;
+      nextEntity.customerPostalAddress = customer.customerPostalAddress;
+      if (key === "invoices") {
+        nextEntity.recipientName = customer.title;
+        nextEntity.recipientAddress = customer.customerAddress;
+        nextEntity.recipientPostalAddress = customer.customerPostalAddress;
+        nextEntity.recipientElectronicAddress = customer.customerEmail;
+      }
     }
+    if (
+      key === "projects" ||
+      key === "customers" ||
+      key === "quotes" ||
+      key === "appointments" ||
+      key === "documents"
+    ) {
+      runEntityMutation(key, (repository) => {
+        repository.create(nextEntity);
+      });
+      return;
+    }
+    const nextList = [nextEntity, ...store[key]];
+    const nextStore = { ...store, [key]: nextList };
+    const saved =
+      key === "invoices"
+        ? await saveStoreWithAudit(nextStore, [
+            {
+              action: "invoice.created",
+              item: nextEntity,
+              details: {
+                status: nextEntity.status,
+                invoiceNumber: nextEntity.invoiceNumber,
+              },
+            },
+          ])
+        : saveStore(nextStore);
+    if (!saved) return;
   };
 
-  const updateEntityStatus = (
-    key: keyof BetaStore,
+  const updateEntityStatus = async (
+    key: WorkspaceCollection,
     id: string,
     status: string,
   ) => {
     const currentItem = store[key].find((item) => item.id === id);
     if (!currentItem) return;
 
+    if (
+      key === "projects" ||
+      key === "customers" ||
+      key === "quotes" ||
+      key === "appointments" ||
+      key === "documents"
+    ) {
+      runEntityMutation(key, (repository) => {
+        repository.update(id, { status });
+      });
+      return;
+    }
+
+    if (
+      key === "invoices" &&
+      status === "Finalisiert" &&
+      !isFinalizedInvoice(currentItem)
+    ) {
+      const requiredFieldStatus = getInvoiceRequiredFieldStatus(currentItem);
+      if (!requiredFieldStatus.complete) {
+        notify?.(
+          `Rechnung kann nicht finalisiert werden. Fehlende Pflichtangaben: ${requiredFieldStatus.missing.join(", ")}.`,
+        );
+        return;
+      }
+      const conditionWarnings = getInvoiceConditionWarnings(currentItem);
+      if (conditionWarnings.length) {
+        notify?.(
+          `Rechnung kann nicht finalisiert werden. Rechnungswerte prüfen: ${conditionWarnings.join(", ")}.`,
+        );
+        return;
+      }
+      const reverseIssue = localReverseChargeIssue(currentItem);
+      if (reverseIssue) {
+        notify?.(reverseIssue);
+        return;
+      }
+    }
+    if (
+      key === "invoices" &&
+      status === "Bezahlt" &&
+      !isFinalizedInvoice(currentItem)
+    ) {
+      notify?.(
+        "Zahlung kann erst nach der Finalisierung der Rechnung bestätigt werden.",
+      );
+      return;
+    }
+
     const now = new Date().toISOString();
+    const bankTransactionsIntegrity =
+      key === "invoices" && status === "Bezahlt"
+        ? readBankTransactionsIntegrity()
+        : undefined;
+    if (bankTransactionsIntegrity && !bankTransactionsIntegrity.valid) {
+      notify?.(
+        "Der lokale Bankumsatzspeicher ist beschädigt oder unvollständig. Die Zahlungsbestätigung wurde blockiert. Bitte Supportbericht herunterladen und den Support kontaktieren.",
+      );
+      return;
+    }
     const bankMatch =
       key === "invoices" && status === "Bezahlt"
-        ? readBankTransactions().find(
+        ? bankTransactionsIntegrity?.transactions.find(
             (transaction) => transaction.matchedInvoiceId === id,
           )
         : null;
@@ -2782,87 +3706,103 @@ function useBetaStore(notify?: (message: string) => void) {
     }
 
     let updatedInvoiceForAudit: BetaEntity | null = null;
-    saveStore({
+    const nextStore = {
       ...store,
       [key]: store[key].map((item) =>
         item.id === id
           ? (() => {
               const nextItem = {
-              ...item,
-              status:
-                isFinalizedInvoice(item) && key === "invoices" && status !== "Bezahlt"
-                  ? "Finalisiert"
-                  : status,
-              finalizedAt:
-                key === "invoices" && status === "Finalisiert"
-                  ? item.finalizedAt || now
-                  : item.finalizedAt,
-              paidAt:
-                key === "invoices" && status === "Bezahlt"
-                  ? item.paidAt || now
-                  : key === "invoices" && item.paidAt
-                    ? undefined
-                    : item.paidAt,
-              paymentSource:
-                key === "invoices" && status === "Bezahlt"
-                  ? item.paymentSource || (bankMatch ? "bank_match" : "manual")
-                  : key === "invoices" && item.paidAt
-                    ? undefined
-                    : item.paymentSource,
-              paymentReversedAt:
-                key === "invoices" && status !== "Bezahlt" && item.paidAt
-                  ? now
-                  : item.paymentReversedAt,
-            };
+                ...item,
+                status:
+                  isFinalizedInvoice(item) &&
+                  key === "invoices" &&
+                  status !== "Bezahlt"
+                    ? "Finalisiert"
+                    : status,
+                finalizedAt:
+                  key === "invoices" && status === "Finalisiert"
+                    ? item.finalizedAt || now
+                    : item.finalizedAt,
+                paidAt:
+                  key === "invoices" && status === "Bezahlt"
+                    ? item.paidAt || now
+                    : key === "invoices" && item.paidAt
+                      ? undefined
+                      : item.paidAt,
+                paymentSource:
+                  key === "invoices" && status === "Bezahlt"
+                    ? item.paymentSource ||
+                      (bankMatch ? "bank_match" : "manual")
+                    : key === "invoices" && item.paidAt
+                      ? undefined
+                      : item.paymentSource,
+                paymentReversedAt:
+                  key === "invoices" && status !== "Bezahlt" && item.paidAt
+                    ? now
+                    : item.paymentReversedAt,
+              };
               if (key === "invoices") updatedInvoiceForAudit = nextItem;
               return nextItem;
             })()
           : item,
       ),
-    });
+    };
+    let auditMutation: BetaAuditMutation | undefined;
     if (
       key === "invoices" &&
-      currentItem &&
       status === "Finalisiert" &&
-      !isFinalizedInvoice(currentItem)
+      !isFinalizedInvoice(currentItem) &&
+      updatedInvoiceForAudit
     ) {
-      appendAuditEntry("invoice.finalized", currentItem, {
-        previousStatus: currentItem.status,
-        nextStatus: "Finalisiert",
-      });
-    }
-    if (
+      auditMutation = {
+        action: "invoice.finalized",
+        item: updatedInvoiceForAudit,
+        details: {
+          previousStatus: currentItem.status,
+          nextStatus: "Finalisiert",
+        },
+      };
+    } else if (
       key === "invoices" &&
-      currentItem &&
       status === "Bezahlt" &&
       !currentItem.paidAt &&
       updatedInvoiceForAudit
     ) {
-      appendAuditEntry("invoice.payment_confirmed", updatedInvoiceForAudit, {
-        previousStatus: currentItem.status,
-        nextStatus: "Bezahlt",
-        paymentSource: updatedInvoiceForAudit.paymentSource,
-        bankTransactionId: bankMatch?.id,
-      });
-    }
-    if (
+      auditMutation = {
+        action: "invoice.payment_confirmed",
+        item: updatedInvoiceForAudit,
+        details: {
+          previousStatus: currentItem.status,
+          nextStatus: "Bezahlt",
+          paymentSource: updatedInvoiceForAudit.paymentSource,
+          bankTransactionId: bankMatch?.id,
+        },
+      };
+    } else if (
       key === "invoices" &&
-      currentItem &&
       status !== "Bezahlt" &&
       currentItem.paidAt &&
       updatedInvoiceForAudit
     ) {
-      appendAuditEntry("invoice.payment_reversed", updatedInvoiceForAudit, {
-        previousStatus: currentItem.status,
-        nextStatus: updatedInvoiceForAudit.status,
-        previousPaidAt: currentItem.paidAt,
-        previousPaymentSource: currentItem.paymentSource,
-      });
+      auditMutation = {
+        action: "invoice.payment_reversed",
+        item: updatedInvoiceForAudit,
+        details: {
+          previousStatus: currentItem.status,
+          nextStatus: updatedInvoiceForAudit.status,
+          previousPaidAt: currentItem.paidAt,
+          previousPaymentSource: currentItem.paymentSource,
+        },
+      };
     }
+    const saved = auditMutation
+      ? await saveStoreWithAudit(nextStore, [auditMutation])
+      : saveStore(nextStore);
+    if (!saved) return;
   };
 
-  const updateEntityTitle = (
-    key: keyof BetaStore,
+  const updateEntityTitle = async (
+    key: WorkspaceCollection,
     id: string,
     title: string,
     subtitle?: string,
@@ -2873,6 +3813,12 @@ function useBetaStore(notify?: (message: string) => void) {
     if (!nextTitle) return;
     const nextSubtitle = subtitle?.trim();
     const currentItem = store[key].find((item) => item.id === id);
+    if (key === "invoices" && currentItem && isFinalizedInvoice(currentItem)) {
+      notify?.(
+        "Finalisierte Rechnungen können nicht mehr bearbeitet werden. Erstellen Sie für Korrekturen eine Gutschrift.",
+      );
+      return;
+    }
     if (
       key === "invoices" &&
       typeof updates.invoiceNumber === "string" &&
@@ -2882,58 +3828,71 @@ function useBetaStore(notify?: (message: string) => void) {
       return;
     }
 
-    saveStore({
+    const entityChanges: Partial<BetaEntity> = {
+      ...updates,
+      title: nextTitle,
+      ...(subtitle === undefined
+        ? {}
+        : { subtitle: nextSubtitle || "Keine Beschreibung" }),
+      ...(amount === undefined
+        ? {}
+        : { amount: amount === null ? undefined : amount }),
+    };
+    const updatedItem = currentItem
+      ? {
+          ...currentItem,
+          ...entityChanges,
+        }
+      : undefined;
+    if (
+      (key === "projects" ||
+        key === "customers" ||
+        key === "quotes" ||
+        key === "appointments" ||
+        key === "documents") &&
+      updatedItem
+    ) {
+      runEntityMutation(key, (repository) => {
+        repository.update(id, entityChanges);
+      });
+      return;
+    }
+    const nextStore = {
       ...store,
       [key]: store[key].map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              ...updates,
-              title: nextTitle,
-              subtitle:
-                subtitle === undefined
-                  ? item.subtitle
-                  : nextSubtitle || "Keine Beschreibung",
-              amount:
-                amount === undefined
-                  ? item.amount
-                  : amount === null
-                    ? undefined
-                    : amount,
-            }
-          : item,
+        item.id === id && updatedItem ? updatedItem : item,
       ),
-    });
-    if (key === "invoices" && currentItem && !isFinalizedInvoice(currentItem)) {
-      appendAuditEntry("invoice.updated", {
-        ...currentItem,
-        ...updates,
-        title: nextTitle,
-        subtitle:
-          subtitle === undefined
-            ? currentItem.subtitle
-            : nextSubtitle || "Keine Beschreibung",
-        amount:
-          amount === undefined
-            ? currentItem.amount
-            : amount === null
-              ? undefined
-              : amount,
-      }, {
-        changedFields: Object.keys(updates).concat([
-          "title",
-          ...(subtitle === undefined ? [] : ["subtitle"]),
-          ...(amount === undefined ? [] : ["amount"]),
-        ]),
-      });
-    }
+    };
+    const shouldAudit =
+      key === "invoices" &&
+      currentItem &&
+      updatedItem &&
+      !isFinalizedInvoice(currentItem);
+    const saved = shouldAudit
+      ? await saveStoreWithAudit(nextStore, [
+          {
+            action: "invoice.updated",
+            item: updatedItem,
+            details: {
+              changedFields: Object.keys(updates).concat([
+                "title",
+                ...(subtitle === undefined ? [] : ["subtitle"]),
+                ...(amount === undefined ? [] : ["amount"]),
+              ]),
+            },
+          },
+        ])
+      : saveStore(nextStore);
+    if (!saved) return;
   };
 
-  const recordInvoiceReminder = (id: string) => {
+  const recordInvoiceReminder = async (id: string) => {
     const currentItem = store.invoices.find((item) => item.id === id);
     if (!currentItem) return;
     if (!isInvoiceOverdue(currentItem)) {
-      notify?.("Mahnung ist nur für überfällige, unbezahlte Rechnungen möglich.");
+      notify?.(
+        "Mahnung ist nur für überfällige, unbezahlte Rechnungen möglich.",
+      );
       return;
     }
 
@@ -2949,53 +3908,556 @@ function useBetaStore(notify?: (message: string) => void) {
       reminderLevel: nextReminderLevel,
       reminderDate,
     };
-    saveStore({
-      ...store,
-      invoices: store.invoices.map((item) => (item.id === id ? nextItem : item)),
-    });
-    appendAuditEntry("invoice.reminder_recorded", nextItem, {
-      previousReminderLevel: currentItem.reminderLevel ?? 0,
-      nextReminderLevel,
-      reminderDate,
-    });
+    const saved = await saveStoreWithAudit(
+      {
+        ...store,
+        invoices: store.invoices.map((item) =>
+          item.id === id ? nextItem : item,
+        ),
+      },
+      [
+        {
+          action: "invoice.reminder_recorded",
+          item: nextItem,
+          details: {
+            previousReminderLevel: currentItem.reminderLevel ?? 0,
+            nextReminderLevel,
+            reminderDate,
+          },
+        },
+      ],
+    );
+    if (!saved) return;
     notify?.(`Mahnstufe ${nextReminderLevel} wurde lokal erfasst.`);
   };
 
-  const updateEntityRelation = (
-    key: keyof BetaStore,
+  const updateEntityRelation = async (
+    key: WorkspaceCollection,
     id: string,
     relation: "customerId" | "projectId",
     value: string,
   ) => {
-    const nextValue = value || undefined;
-    saveStore({
-      ...store,
-      [key]: store[key].map((item) =>
-        item.id === id ? { ...item, [relation]: nextValue } : item,
-      ),
-    });
-  };
-
-  const deleteEntity = (key: keyof BetaStore, id: string) => {
-    const nextStore: BetaStore = {
-      ...store,
-      [key]: store[key].filter((item) => item.id !== id),
-    };
-    const relation =
-      key === "customers" ? "customerId" : key === "projects" ? "projectId" : null;
-
-    if (relation) {
-      (Object.keys(nextStore) as Array<keyof BetaStore>).forEach((storeKey) => {
-        nextStore[storeKey] = nextStore[storeKey].map((item) =>
-          item[relation] === id ? { ...item, [relation]: undefined } : item,
-        );
+    if (
+      key === "projects" ||
+      key === "customers" ||
+      key === "quotes" ||
+      key === "appointments" ||
+      key === "documents"
+    ) {
+      runEntityMutation(key, (repository) => {
+        repository.update(id, { [relation]: value || undefined });
       });
+      return;
     }
-
+    const currentItem = store[key].find((item) => item.id === id);
+    if (!currentItem) return;
+    if (key === "invoices" && isFinalizedInvoice(currentItem)) {
+      notify?.(
+        "Finalisierte Rechnungen können nicht mehr zugeordnet werden. Erstellen Sie für Korrekturen eine Gutschrift.",
+      );
+      return;
+    }
+    const nextStore = updateWorkspaceRelation(store, key, id, relation, value);
+    if (key === "invoices") {
+      const nextItem = nextStore.invoices.find((item) => item.id === id);
+      if (!nextItem) return;
+      await saveStoreWithAudit(nextStore, [
+        {
+          action: "invoice.updated",
+          item: nextItem,
+          details: {
+            changedFields: [relation],
+            previousValue: currentItem[relation] ?? null,
+            nextValue: value || null,
+          },
+        },
+      ]);
+      return;
+    }
     saveStore(nextStore);
   };
 
-  const createInvoiceCorrection = (id: string) => {
+  const updateQuotePipeline = (
+    id: string,
+    updates: Partial<QuotePipelineUpdate>,
+  ) => {
+    const currentQuote = store.quotes.find((item) => item.id === id);
+    if (!currentQuote) return;
+    const timestamp = new Date().toISOString();
+    const historyEntries = buildQuotePipelineHistoryEntries(
+      currentQuote,
+      updates,
+      timestamp,
+      () => crypto.randomUUID(),
+    );
+    saveStore({
+      ...store,
+      quotes: store.quotes.map((item) =>
+        item.id === id ? { ...item, ...updates } : item,
+      ),
+      quotePipelineHistory: [
+        ...historyEntries,
+        ...store.quotePipelineHistory,
+      ].slice(0, 500),
+    });
+  };
+
+  const updateQuotePipelineSettings = (
+    updates: Partial<QuotePipelineSettings>,
+  ) => {
+    saveStore({
+      ...store,
+      quotePipelineSettings: normalizeQuotePipelineSettings({
+        ...store.quotePipelineSettings,
+        ...updates,
+      }),
+    });
+  };
+
+  const updateQuotePipelineMigrationMappings = (
+    mappings: QuotePipelineMigrationMapping[],
+  ) => {
+    return saveStore({
+      ...store,
+      quotePipelineMigrationMappings:
+        normalizeQuotePipelineMigrationMappings(mappings),
+    });
+  };
+
+  const saveWorkforceMember = (member: WorkforceMember) => {
+    const candidate = {
+      ...member,
+      id: member.id || `MA-${crypto.randomUUID()}`,
+    };
+    const normalized = normalizeWorkforceMembers([candidate])[0];
+    if (
+      !normalized ||
+      (normalized.activeFrom &&
+        normalized.activeUntil &&
+        normalized.activeFrom > normalized.activeUntil)
+    ) {
+      notify?.("Bitte gueltige Mitarbeiterstammdaten eingeben.");
+      return false;
+    }
+    const saved = saveStore({
+      ...store,
+      workforceMembers: [
+        ...store.workforceMembers.filter((item) => item.id !== normalized.id),
+        normalized,
+      ].sort((left, right) => left.name.localeCompare(right.name, "de")),
+    });
+    if (saved) notify?.("Mitarbeiterkapazitaet wurde lokal gespeichert.");
+    return saved;
+  };
+
+  const deleteWorkforceMember = (memberId: string) => {
+    if (store.projectTimeEntries.some((entry) => entry.memberId === memberId)) {
+      notify?.(
+        "Mitarbeiter mit erfassten Ist-Stunden können nicht gelöscht werden. Setzen Sie den Mitarbeiter stattdessen auf inaktiv.",
+      );
+      return false;
+    }
+    const saved = saveStore({
+      ...store,
+      workforceMembers: store.workforceMembers.filter(
+        (member) => member.id !== memberId,
+      ),
+      workforceCapacityEvents: store.workforceCapacityEvents.filter(
+        (event) => event.memberId !== memberId,
+      ),
+    });
+    if (saved)
+      notify?.("Mitarbeiter wurde aus der Kapazitaetsplanung entfernt.");
+    return saved;
+  };
+
+  const saveWorkforceCapacityEvent = (event: WorkforceCapacityEvent) => {
+    const candidate = {
+      ...event,
+      id: event.id || `KAP-${crypto.randomUUID()}`,
+    };
+    const normalized = normalizeWorkforceCapacityEvents(
+      [candidate],
+      store.workforceMembers,
+    )[0];
+    if (!normalized) {
+      notify?.("Bitte gueltige Kapazitaetsdaten eingeben.");
+      return false;
+    }
+    const saved = saveStore({
+      ...store,
+      workforceCapacityEvents: [
+        ...store.workforceCapacityEvents.filter(
+          (item) => item.id !== normalized.id,
+        ),
+        normalized,
+      ].sort((left, right) => left.start.localeCompare(right.start)),
+    });
+    if (saved) notify?.("Kapazitaetsaenderung wurde lokal gespeichert.");
+    return saved;
+  };
+
+  const deleteWorkforceCapacityEvent = (eventId: string) => {
+    const saved = saveStore({
+      ...store,
+      workforceCapacityEvents: store.workforceCapacityEvents.filter(
+        (event) => event.id !== eventId,
+      ),
+    });
+    if (saved) notify?.("Kapazitaetsaenderung wurde geloescht.");
+    return saved;
+  };
+
+  const saveProjectBuffers = (
+    projectId: string,
+    buffers: ProjectBufferPlan,
+  ) => {
+    const normalized = normalizeProjectBufferPlan(buffers);
+    if (!normalized) return false;
+    const saved = saveStore({
+      ...store,
+      projects: store.projects.map((project) =>
+        project.id === projectId
+          ? { ...project, projectBuffers: normalized }
+          : project,
+      ),
+    });
+    if (saved) notify?.("Projektpuffer wurden lokal gespeichert.");
+    return saved;
+  };
+
+  const saveProjectRisk = (projectId: string, risk: ProjectRisk) => {
+    const project = store.projects.find((item) => item.id === projectId);
+    if (!project) return false;
+    const candidate = {
+      ...risk,
+      id: risk.id || `${projectId}-RSK-${crypto.randomUUID()}`,
+      identifiedAt: risk.identifiedAt || new Date().toISOString(),
+    };
+    const normalized = normalizeProjectRisks(
+      [candidate],
+      projectId,
+      project.projectPhases?.map((phase) => phase.id) ?? [],
+    )[0];
+    if (!normalized) {
+      notify?.(
+        "Risiko benoetigt Grund, Gegenmassnahme, Verantwortlichen und gegebenenfalls eine betroffene Phase.",
+      );
+      return false;
+    }
+    const saved = saveStore({
+      ...store,
+      projects: store.projects.map((item) =>
+        item.id === projectId
+          ? {
+              ...item,
+              projectRisks: [
+                ...(item.projectRisks ?? []).filter(
+                  (entry) => entry.id !== normalized.id,
+                ),
+                normalized,
+              ],
+            }
+          : item,
+      ),
+    });
+    if (saved) notify?.("Projektrisiko wurde lokal gespeichert.");
+    return saved;
+  };
+
+  const deleteProjectRisk = (projectId: string, riskId: string) => {
+    const saved = saveStore({
+      ...store,
+      projects: store.projects.map((project) =>
+        project.id === projectId
+          ? {
+              ...project,
+              projectRisks: project.projectRisks?.filter(
+                (risk) => risk.id !== riskId,
+              ),
+            }
+          : project,
+      ),
+    });
+    if (saved) notify?.("Projektrisiko wurde geloescht.");
+    return saved;
+  };
+
+  const saveProjectRiskCatalogItem = (item: ProjectRiskCatalogItem) => {
+    const candidate = {
+      ...item,
+      id: item.id || `RSKCAT-${crypto.randomUUID()}`,
+    };
+    const normalized = normalizeProjectRiskCatalog([candidate])[0];
+    if (!normalized) return false;
+    const saved = saveStore({
+      ...store,
+      projectRiskCatalog: [
+        ...store.projectRiskCatalog.filter(
+          (entry) => entry.id !== normalized.id,
+        ),
+        normalized,
+      ].sort((left, right) => left.title.localeCompare(right.title, "de")),
+    });
+    if (saved) notify?.("Risikovorlage wurde lokal gespeichert.");
+    return saved;
+  };
+
+  const deleteProjectRiskCatalogItem = (itemId: string) => {
+    const saved = saveStore({
+      ...store,
+      projectRiskCatalog: store.projectRiskCatalog.filter(
+        (item) => item.id !== itemId,
+      ),
+    });
+    if (saved) notify?.("Risikovorlage wurde geloescht.");
+    return saved;
+  };
+
+  const saveWeeklyPlanningApproval = (approval: WeeklyPlanningApproval) => {
+    const normalized = normalizeWeeklyPlanningApprovals([approval])[0];
+    if (!normalized) {
+      notify?.(
+        "Die Planungsfreigabe ist unvollständig und wurde nicht gespeichert.",
+      );
+      return false;
+    }
+    const saved = saveStore({
+      ...store,
+      weeklyPlanningApprovals: normalizeWeeklyPlanningApprovals([
+        normalized,
+        ...store.weeklyPlanningApprovals.filter(
+          (entry) =>
+            entry.week !== normalized.week || entry.role !== normalized.role,
+        ),
+      ]),
+    });
+    if (saved) notify?.("Planungsstand wurde lokal gespeichert.");
+    return saved;
+  };
+
+  const deleteEntity = async (key: WorkspaceCollection, id: string) => {
+    if (
+      key === "projects" &&
+      (store.projectTimeEntries.some((entry) => entry.projectId === id) ||
+        store.projectDirectCostEntries.some((entry) => entry.projectId === id) ||
+        store.purchaseOrders.some((order) => order.projectId === id) ||
+        store.deliveryNotes.some((note) => note.projectId === id))
+    ) {
+      notify?.(
+        "Projekte mit Ist-Stunden, Direktkosten, Bestellungen oder Lieferscheinen können nicht gelöscht werden. Schließen oder pausieren Sie das Projekt stattdessen.",
+      );
+      return false;
+    }
+    if (
+      key === "customers" &&
+      store.deliveryNotes.some((note) => note.customerId === id)
+    ) {
+      notify?.(
+        "Kunden mit Lieferscheinen können nicht gelöscht werden. Archivieren Sie den Kunden stattdessen.",
+      );
+      return false;
+    }
+    if (
+      key === "projects" ||
+      key === "customers" ||
+      key === "quotes" ||
+      key === "appointments"
+    ) {
+      return runEntityMutation(key, (repository) => {
+        repository.delete(id);
+      });
+    }
+    if (key === "invoices") {
+      const currentItem = store.invoices.find((item) => item.id === id);
+      if (!currentItem) return false;
+      if (isFinalizedInvoice(currentItem)) {
+        notify?.(
+          "Finalisierte Rechnungen können nicht gelöscht werden. Erstellen Sie für Korrekturen eine Gutschrift.",
+        );
+        return false;
+      }
+      return saveStoreWithAudit(deleteWorkspaceItem(store, key, id), [
+        {
+          action: "invoice.deleted",
+          item: currentItem,
+          details: {
+            previousStatus: currentItem.status,
+            invoiceNumber: currentItem.invoiceNumber,
+          },
+        },
+      ]);
+    }
+    return saveStore(deleteWorkspaceItem(store, key, id));
+  };
+
+  const deleteDocumentEntity = (id: string) => {
+    const documentItem = store.documents.find((item) => item.id === id);
+    if (!documentItem) return false;
+
+    const deleted = runEntityMutation("documents", (repository) => {
+      repository.delete(id);
+    });
+    if (!deleted) return false;
+
+    if (
+      documentItem.documentSource === "imported" &&
+      documentItem.documentPath
+    ) {
+      if (!window.desktop?.deleteImportedFile) {
+        notify?.(
+          "Der Dokumenteintrag wurde gelöscht. Die lokale Dateikopie konnte nicht automatisch entfernt werden.",
+        );
+        return true;
+      }
+      void deleteImportedFileCopy(documentItem.documentPath).then((result) => {
+        if (!result.ok) {
+          notify?.(
+            "Der Dokumenteintrag wurde gelöscht, die lokale Dateikopie konnte jedoch nicht entfernt werden.",
+          );
+        }
+      });
+    }
+
+    if (
+      documentItem.documentSource === "linked" &&
+      documentItem.originalPath &&
+      window.desktop?.revokeFileAccess
+    ) {
+      void window.desktop
+        .revokeFileAccess(documentItem.originalPath)
+        .then((result) => {
+          if (!result.ok) {
+            notify?.(
+              "Der Dokumenteintrag wurde gelöscht, die alte Dateifreigabe konnte jedoch nicht entfernt werden.",
+            );
+          }
+        });
+    }
+
+    return true;
+  };
+
+  const saveProjectTimeEntry = (entry: ProjectTimeEntry) => {
+    const existing = store.projectTimeEntries.find(
+      (candidate) => candidate.id === entry.id,
+    );
+    const candidateMember = store.workforceMembers.find(
+      (member) => member.id === entry.memberId,
+    );
+    const now = new Date().toISOString();
+    const candidate: ProjectTimeEntry = {
+      ...entry,
+      id: entry.id || `ZEIT-${crypto.randomUUID()}`,
+      hourlyCostRateSnapshot: existing
+        ? existing.hourlyCostRateSnapshot
+        : candidateMember?.internalHourlyCostRate,
+      createdAt: existing?.createdAt || entry.createdAt || now,
+      updatedAt: now,
+    };
+    const normalized = normalizeProjectTimeEntries(
+      [candidate],
+      store.projects,
+      store.workforceMembers,
+    )[0];
+    const member = store.workforceMembers.find(
+      (item) => item.id === normalized?.memberId,
+    );
+    if (!normalized || !member?.active) {
+      notify?.(
+        "Bitte gültige Ist-Stunden für ein bestehendes Projekt, eine Phase und einen aktiven Mitarbeiter eingeben.",
+      );
+      return false;
+    }
+    const dailyHours = getMemberDailyActualHours(
+      store.projectTimeEntries,
+      normalized.memberId,
+      normalized.workDate,
+      normalized.id,
+    );
+    if (dailyHours + normalized.hours > 24) {
+      notify?.(
+        `Für ${member.name} dürfen je Kalendertag insgesamt höchstens 24 Stunden erfasst werden.`,
+      );
+      return false;
+    }
+    const saved = saveStore({
+      ...store,
+      projectTimeEntries: normalizeProjectTimeEntries(
+        [
+          normalized,
+          ...store.projectTimeEntries.filter(
+            (item) => item.id !== normalized.id,
+          ),
+        ],
+        store.projects,
+        store.workforceMembers,
+      ),
+    });
+    if (saved) notify?.("Ist-Stunden wurden lokal gespeichert.");
+    return saved;
+  };
+
+  const deleteProjectTimeEntry = (entryId: string) => {
+    const saved = saveStore({
+      ...store,
+      projectTimeEntries: store.projectTimeEntries.filter(
+        (entry) => entry.id !== entryId,
+      ),
+    });
+    if (saved) notify?.("Ist-Stunden wurden gelöscht.");
+    return saved;
+  };
+
+  const saveProjectDirectCostEntry = (entry: ProjectDirectCostEntry) => {
+    const existing = store.projectDirectCostEntries.find(
+      (candidate) => candidate.id === entry.id,
+    );
+    const now = new Date().toISOString();
+    const candidate: ProjectDirectCostEntry = {
+      ...entry,
+      id: entry.id || `KOST-${crypto.randomUUID()}`,
+      createdAt: existing?.createdAt || entry.createdAt || now,
+      updatedAt: now,
+    };
+    const normalized = normalizeProjectDirectCostEntries(
+      [candidate],
+      store.projects,
+    )[0];
+    if (!normalized) {
+      notify?.(
+        "Bitte gültige Direktkosten für ein bestehendes Projekt und eine bestehende Phase eingeben.",
+      );
+      return false;
+    }
+    const saved = saveStore({
+      ...store,
+      projectDirectCostEntries: normalizeProjectDirectCostEntries(
+        [
+          normalized,
+          ...store.projectDirectCostEntries.filter(
+            (item) => item.id !== normalized.id,
+          ),
+        ],
+        store.projects,
+      ),
+    });
+    if (saved) notify?.("Direktkosten wurden lokal gespeichert.");
+    return saved;
+  };
+
+  const deleteProjectDirectCostEntry = (entryId: string) => {
+    const saved = saveStore({
+      ...store,
+      projectDirectCostEntries: store.projectDirectCostEntries.filter(
+        (entry) => entry.id !== entryId,
+      ),
+    });
+    if (saved) notify?.("Direktkosten wurden gelöscht.");
+    return saved;
+  };
+
+  const createInvoiceCorrection = async (id: string) => {
     const source = store.invoices.find((item) => item.id === id);
     if (!source || !isFinalizedInvoice(source)) {
       notify?.("Gutschrift ist nur für finalisierte Rechnungen möglich.");
@@ -3023,6 +4485,7 @@ function useBetaStore(notify?: (message: string) => void) {
         typeof source.amount === "number"
           ? -Math.abs(source.amount)
           : source.amount,
+      lineItems: undefined,
       date: now.slice(0, 10),
       invoiceNumber: nextInvoiceNumber,
       serviceDescription: `Gutschrift zu Rechnung ${source.invoiceNumber || source.id}`,
@@ -3031,23 +4494,34 @@ function useBetaStore(notify?: (message: string) => void) {
       correctionCreatedAt: now,
     };
 
-    saveStore({
-      ...store,
-      invoices: [correction, ...store.invoices],
-    });
-    appendAuditEntry("invoice.correction_created", correction, {
-      originalInvoiceId: source.id,
-      originalInvoiceNumber: source.invoiceNumber || source.id,
-      correctionAmount: correction.amount,
-    });
+    const saved = await saveStoreWithAudit(
+      {
+        ...store,
+        invoices: [correction, ...store.invoices],
+      },
+      [
+        {
+          action: "invoice.correction_created",
+          item: correction,
+          details: {
+            originalInvoiceId: source.id,
+            originalInvoiceNumber: source.invoiceNumber || source.id,
+            correctionAmount: correction.amount,
+          },
+        },
+      ],
+    );
+    if (!saved) return;
     notify?.("Gutschrift wurde lokal angelegt.");
   };
 
-  const createInvoiceFromQuote = (id: string) => {
+  const createInvoiceFromQuote = async (id: string) => {
     const source = store.quotes.find((item) => item.id === id);
     if (!source) return;
     if (source.status !== "Angenommen") {
-      notify?.("Rechnung kann nur aus einem angenommenen Angebot erzeugt werden.");
+      notify?.(
+        "Rechnung kann nur aus einem angenommenen Angebot erzeugt werden.",
+      );
       return;
     }
     if (store.invoices.some((invoice) => invoice.quoteId === source.id)) {
@@ -3058,7 +4532,9 @@ function useBetaStore(notify?: (message: string) => void) {
     const today = new Date().toISOString().slice(0, 10);
     const billingProfile = readBillingProfile();
     const quoteAmounts = getQuoteAmounts(source);
-    const customer = store.customers.find((item) => item.id === source.customerId);
+    const customer = store.customers.find(
+      (item) => item.id === source.customerId,
+    );
     const amount =
       quoteAmounts.amountAfterDiscount ?? quoteAmounts.baseAmount ?? undefined;
     const invoiceNumber = reserveInvoiceNumber("invoice", store);
@@ -3076,6 +4552,18 @@ function useBetaStore(notify?: (message: string) => void) {
       subtitle: source.subtitle || source.title,
       status: "Entwurf",
       amount,
+      lineItems:
+        typeof amount === "number"
+          ? [
+              {
+                id: "POS-001",
+                description: `Abrechnung zu Angebot ${source.id}`,
+                quantity: 1,
+                unitPrice: amount,
+                unit: "Pauschal",
+              },
+            ]
+          : undefined,
       date: today,
       customerId: source.customerId,
       projectId: source.projectId,
@@ -3083,14 +4571,19 @@ function useBetaStore(notify?: (message: string) => void) {
       invoiceNumber,
       supplierName: billingProfile.supplierName,
       supplierAddress: billingProfile.supplierAddress,
+      supplierPostalAddress: normalizeOptionalPostalAddress(
+        billingProfile.supplierPostalAddress,
+      ),
       supplierTaxId: billingProfile.supplierTaxId,
+      supplierPhone: billingProfile.supplierPhone,
+      supplierElectronicAddress: billingProfile.supplierElectronicAddress,
+      supplierElectronicAddressScheme:
+        billingProfile.supplierElectronicAddressScheme,
       recipientName: customer?.title || source.subtitle || "",
       recipientAddress: customer?.customerAddress || "",
+      recipientPostalAddress: customer?.customerPostalAddress,
       serviceDate: today,
-      dueDate: addDaysToIsoDate(
-        today,
-        paymentTermsDays,
-      ),
+      dueDate: addDaysToIsoDate(today, paymentTermsDays),
       paymentTermsDays,
       discountPercent: 0,
       discountDays: 0,
@@ -3098,17 +4591,596 @@ function useBetaStore(notify?: (message: string) => void) {
       serviceDescription: `Abrechnung zu Angebot ${source.id}: ${source.title}`,
     };
 
+    const saved = await saveStoreWithAudit(
+      {
+        ...store,
+        invoices: [nextInvoice, ...store.invoices],
+      },
+      [
+        {
+          action: "invoice.created",
+          item: nextInvoice,
+          details: {
+            status: nextInvoice.status,
+            invoiceNumber,
+            sourceQuoteId: source.id,
+            sourceQuoteTitle: source.title,
+          },
+        },
+      ],
+    );
+    if (!saved) return;
+    notify?.("Rechnung wurde aus dem Angebot lokal angelegt.");
+  };
+
+  const convertQuoteToProject = (id: string) => {
+    const source = store.quotes.find((quote) => quote.id === id);
+    const planningWeek = getIsoWeekForDate(source?.executionStart);
+    if (!planningWeek) {
+      notify?.(
+        "Vor der Projektanlage muss ein gültiger Ausführungsbeginn im Angebot stehen.",
+      );
+      return false;
+    }
+    const release = getPlanningReleaseGate(store, planningWeek);
+    if (!release.released) {
+      notify?.(
+        `Projektanlage blockiert. Für ${planningWeek} fehlen aktuelle Freigaben: ${release.missingRoles.join(", ")}.`,
+      );
+      return false;
+    }
+    const result = convertWonQuoteToProject(
+      store,
+      id,
+      nextEntityId(store.projects, "PRJ"),
+      new Date().toISOString().slice(0, 10),
+    );
+    if (result.reason === "not_found") {
+      notify?.("Das Angebot wurde nicht gefunden.");
+      return false;
+    }
+    if (result.reason === "not_won") {
+      notify?.(
+        'Nur Angebote mit dem Pipeline-Status "Auftrag erhalten" können als Projekt übernommen werden.',
+      );
+      return false;
+    }
+    if (result.reason === "already_converted") {
+      if (result.workspace !== store && !saveStore(result.workspace)) {
+        return false;
+      }
+      notify?.("Für dieses Angebot besteht bereits ein Projekt.");
+      return true;
+    }
+    if (!saveStore(result.workspace)) return false;
+    notify?.(`Projekt ${result.project?.id} wurde lokal angelegt.`);
+    return true;
+  };
+
+  const initializeProjectPlan = async (id: string) => {
+    const project = store.projects.find((item) => item.id === id);
+    if (!project) {
+      notify?.("Das Projekt wurde nicht gefunden.");
+      return false;
+    }
+    if (project.projectPhases?.length) {
+      notify?.("Für dieses Projekt besteht bereits ein Phasenplan.");
+      return true;
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const { createMetalworkProjectPlan } =
+      await import("@/domain/projectPlanning");
+    const projectPhases = createMetalworkProjectPlan(project, today);
+    const saved = saveStore({
+      ...store,
+      projects: store.projects.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              projectPhases,
+              executionStart: projectPhases[0].plannedStart,
+              executionEnd: projectPhases.at(-1)?.plannedEnd,
+            }
+          : item,
+      ),
+    });
+    if (saved) notify?.("Metallbauplan wurde lokal angelegt.");
+    return saved;
+  };
+
+  const updateProjectPhase = async (
+    projectId: string,
+    phaseId: string,
+    updates: Partial<ProjectPhase>,
+  ) => {
+    const project = store.projects.find((item) => item.id === projectId);
+    if (!project?.projectPhases?.length) {
+      notify?.("Der Projektplan wurde nicht gefunden.");
+      return false;
+    }
+    const currentPhase = project.projectPhases.find(
+      (phase) => phase.id === phaseId,
+    );
+    const updatesWithCostSnapshots: Partial<ProjectPhase> = {
+      ...updates,
+      assignments: updates.assignments?.map((assignment) => {
+        const existingAssignment = currentPhase?.assignments?.find(
+          (current) => current.memberId === assignment.memberId,
+        );
+        return {
+          ...assignment,
+          hourlyCostRateSnapshot: existingAssignment
+            ? existingAssignment.hourlyCostRateSnapshot
+            : store.workforceMembers.find(
+                (member) => member.id === assignment.memberId,
+              )?.internalHourlyCostRate,
+        };
+      }),
+    };
+    const { updateProjectPhasePlan } = await import("@/domain/projectPlanning");
+    const updated = updateProjectPhasePlan(
+      project.projectPhases,
+      phaseId,
+      updatesWithCostSnapshots,
+    );
+    const projectPhases = normalizeProjectPhases(updated, project.id);
+    if (!projectPhases) {
+      notify?.("Die Phasenänderung enthält ungültige Planungsdaten.");
+      return false;
+    }
+    const updatedPhase = projectPhases.find((phase) => phase.id === phaseId);
+    const { assessPhaseAssignments } =
+      await import("@/domain/projectAssignment");
+    if (
+      !updatedPhase ||
+      !assessPhaseAssignments(updatedPhase, store.workforceMembers).valid
+    ) {
+      notify?.(
+        "Die Mitarbeiterzuweisung enthält Überplanung oder fachlich ungültige Zuordnungen.",
+      );
+      return false;
+    }
+    const saved = saveStore({
+      ...store,
+      projects: store.projects.map((item) =>
+        item.id === projectId
+          ? {
+              ...item,
+              projectPhases,
+              executionStart: projectPhases[0].plannedStart,
+              executionEnd: projectPhases.at(-1)?.plannedEnd,
+            }
+          : item,
+      ),
+    });
+    if (saved) notify?.("Projektphase wurde lokal aktualisiert.");
+    return saved;
+  };
+
+  const createQuoteFromTenderText = (
+    sourceText: string,
+    recipes: Partial<TenderCalculationRecipe>[] = [],
+    lineItemCorrections: Record<string, TenderLineItemCorrection> = {},
+    suggestionAdoptions: TenderSuggestionAdoption[] = [],
+  ) => {
+    return createQuoteFromTenderTextWithRecipes(
+      sourceText,
+      recipes,
+      lineItemCorrections,
+      suggestionAdoptions,
+    );
+  };
+
+  const createQuoteFromExcelCalculation = (
+    draft: ExcelCalculationQuoteDraft,
+  ) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const saved = runEntityMutation("quotes", (repository) => {
+      repository.create({
+        id: nextEntityId(repository.list(), "ANG"),
+        title: draft.title,
+        subtitle: draft.subtitle,
+        status: "Entwurf",
+        amount: draft.amount,
+        lineItems: draft.lineItems,
+        date: today,
+        quoteValidUntil: addDaysToIsoDate(today, 30),
+        paymentTermsDays: 14,
+        discountPercent: 0,
+      });
+    });
+    if (!saved) return;
+    notify?.("Angebotsentwurf aus der Excel-Kalkulation wurde lokal angelegt.");
+  };
+
+  const createQuoteFromTenderTextWithRecipes = (
+    sourceText: string,
+    recipes: Partial<TenderCalculationRecipe>[] = [],
+    lineItemCorrections: Record<string, TenderLineItemCorrection> = {},
+    suggestionAdoptions: TenderSuggestionAdoption[] = [],
+  ) => {
+    const normalizedSourceText = sourceText.trim();
+    if (!normalizedSourceText) {
+      notify?.("Bitte LV-Text einfügen.");
+      return;
+    }
+
+    const session = buildTenderImportSession({
+      sourceText: normalizedSourceText,
+      recipes,
+      lineItemCorrections,
+      experienceRecords: store.tenderExperiences,
+    });
+    if (!session.parseResult.document.items.length) {
+      notify?.("Aus dem LV-Text wurden keine Positionen erkannt.");
+      return;
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    const acceptedAt = new Date().toISOString();
+    const appliedOrdinals = new Set(
+      session.appliedRecipes.map((recipe) => recipe.lineItemOrdinal),
+    );
+    const experienceById = new Map(
+      store.tenderExperiences.map((record) => [record.id, record]),
+    );
+    const verifiedSuggestionAdoptions = normalizeTenderSuggestionAdoptions(
+      suggestionAdoptions,
+    ).filter((adoption) => {
+      const source = experienceById.get(adoption.sourceRecordId);
+      return (
+        appliedOrdinals.has(adoption.lineItemOrdinal) &&
+        source?.acceptedAt === adoption.sourceAcceptedAt
+      );
+    });
+    const tenderCalculationSnapshot = buildTenderCalculationSnapshot(
+      session.parseResult.document.items,
+      session.appliedRecipes,
+      acceptedAt,
+    );
+    const nextQuote: BetaEntity = {
+      id: nextEntityId(store.quotes, "ANG"),
+      title: session.quoteDraft.title,
+      subtitle: session.quoteDraft.subtitle,
+      status: "Entwurf",
+      amount: session.quoteDraft.amount,
+      lineItems: session.quoteDraft.lineItems,
+      tenderSuggestionAdoptions: verifiedSuggestionAdoptions,
+      tenderCalculationSnapshot: tenderCalculationSnapshot.items.length
+        ? tenderCalculationSnapshot
+        : undefined,
+      date: today,
+      quoteValidUntil: addDaysToIsoDate(today, 30),
+      paymentTermsDays: 14,
+      discountPercent: 0,
+    };
+    const itemByOrdinal = new Map(
+      session.parseResult.document.items.map((item) => [item.ordinal, item]),
+    );
+    const nextTenderExperiences = session.appliedRecipes.flatMap((recipe) => {
+      const lineItem = itemByOrdinal.get(recipe.lineItemOrdinal);
+      const hasCost =
+        recipe.materialCost > 0 ||
+        recipe.laborHours > 0 ||
+        recipe.laborRate > 0 ||
+        recipe.equipmentCost > 0 ||
+        recipe.subcontractorCost > 0 ||
+        recipe.explicitUnitPrice > 0;
+      if (!lineItem || !hasCost) return [];
+
+      return [
+        createTenderExperienceRecord({
+          id: `${nextQuote.id}-${lineItem.ordinal}`,
+          sourceProjectId: session.parseResult.document.projectNumber,
+          sourceProjectName:
+            session.parseResult.document.projectName ??
+            session.parseResult.document.lvName ??
+            nextQuote.title,
+          lineItem,
+          recipe,
+          acceptedAt,
+        }),
+      ];
+    });
+
+    const saved = saveStore({
+      ...store,
+      quotes: [nextQuote, ...store.quotes],
+      tenderExperiences: [
+        ...nextTenderExperiences,
+        ...store.tenderExperiences.filter(
+          (record) =>
+            !nextTenderExperiences.some(
+              (nextRecord) => nextRecord.id === record.id,
+            ),
+        ),
+      ],
+    });
+    if (!saved) return;
+
+    const suggestionCount = Object.values(session.suggestionsByOrdinal).reduce(
+      (sum, suggestions) => sum + suggestions.length,
+      0,
+    );
+    notify?.(
+      suggestionCount
+        ? `Angebotsentwurf aus LV angelegt. ${suggestionCount} Erfahrungswert-Vorschlag/Vorschläge wurden gefunden und müssen geprüft werden.`
+        : session.needsReview
+          ? "Angebotsentwurf aus LV angelegt. Bitte Positionen und Kalkulationsansätze prüfen."
+          : "Angebotsentwurf aus LV angelegt.",
+    );
+  };
+
+  const previewQuoteFromTenderText = (
+    sourceText: string,
+    recipes: Partial<TenderCalculationRecipe>[] = [],
+    lineItemCorrections: Record<string, TenderLineItemCorrection> = {},
+  ) => {
+    const normalizedSourceText = sourceText.trim();
+    if (!normalizedSourceText) {
+      notify?.("Bitte LV-Text einfügen.");
+      return null;
+    }
+
+    return buildTenderImportSession({
+      sourceText: normalizedSourceText,
+      recipes,
+      lineItemCorrections,
+      experienceRecords: store.tenderExperiences,
+    });
+  };
+
+  const saveTenderRecipeTemplate = (
+    lineItem: TenderLineItem,
+    recipe: Partial<TenderCalculationRecipe>,
+  ) => {
+    const template = createTenderExperienceRecord({
+      id: getTenderRecipeTemplateId(lineItem),
+      kind: "template",
+      templateName: lineItem.title,
+      lineItem,
+      recipe,
+      acceptedAt: new Date().toISOString(),
+    });
+    const hasCost =
+      template.recipe.materialCost > 0 ||
+      template.recipe.laborHours > 0 ||
+      template.recipe.laborRate > 0 ||
+      template.recipe.equipmentCost > 0 ||
+      template.recipe.subcontractorCost > 0 ||
+      template.recipe.explicitUnitPrice > 0;
+    if (!hasCost) {
+      notify?.("Bitte zuerst einen Kalkulationsansatz erfassen.");
+      return;
+    }
+
     saveStore({
       ...store,
-      invoices: [nextInvoice, ...store.invoices],
+      tenderExperiences: [
+        template,
+        ...store.tenderExperiences.filter(
+          (record) => record.id !== template.id,
+        ),
+      ],
     });
-    appendAuditEntry("invoice.created", nextInvoice, {
-      status: nextInvoice.status,
-      invoiceNumber,
-      sourceQuoteId: source.id,
-      sourceQuoteTitle: source.title,
+    notify?.("Kalkulationsvorlage wurde lokal gespeichert.");
+  };
+
+  const saveCompanyArchiveExperiences = (
+    review: CompanyArchiveLearningReview,
+    experiences: CompanyArchiveApprovedExperience[],
+  ) => {
+    const proposals = new Map(
+      review.analysis?.positionProposals.map((proposal) => [
+        proposal.id,
+        proposal,
+      ]),
+    );
+    const records = experiences.flatMap((experience) => {
+      const proposal = proposals.get(experience.positionProposalId);
+      if (!proposal || proposal.decision !== "confirmed") return [];
+      return [
+        createTenderExperienceRecord({
+          id: experience.id,
+          origin: "company-archive",
+          sourceProjectId: review.id,
+          sourceProjectName: review.projectPath,
+          lineItem: {
+            ordinal: proposal.ordinal,
+            title: proposal.title,
+            description: proposal.description,
+            unit: proposal.unit,
+            type: proposal.type,
+          },
+          recipe: { explicitUnitPrice: experience.unitPrice },
+          acceptedAt: experience.approvedAt,
+        }),
+      ];
     });
-    notify?.("Rechnung wurde aus dem Angebot lokal angelegt.");
+    const nextRecords = [
+      ...records,
+      ...store.tenderExperiences.filter(
+        (record) =>
+          record.sourceProjectId !== review.id &&
+          !records.some((next) => next.id === record.id),
+      ),
+    ];
+    if (
+      nextRecords.length === store.tenderExperiences.length &&
+      nextRecords.every(
+        (record, index) => record === store.tenderExperiences[index],
+      )
+    )
+      return;
+    saveStore({
+      ...store,
+      tenderExperiences: nextRecords,
+    });
+  };
+
+  const reconcileCompanyArchiveExperiences = (
+    activeExperienceIds: string[],
+  ) => {
+    const tenderExperiences = reconcileCompanyArchiveExperienceRecords(
+      store.tenderExperiences,
+      activeExperienceIds,
+    );
+    if (tenderExperiences.length === store.tenderExperiences.length) return;
+    saveStore({ ...store, tenderExperiences });
+  };
+
+  const updateTenderRecipeTemplate = (
+    id: string,
+    updates: {
+      templateName: string;
+      trade?: string;
+      recipe: Partial<TenderCalculationRecipe>;
+    },
+  ) => {
+    const current = store.tenderExperiences.find((record) => record.id === id);
+    const updated = updateTenderRecipeTemplateRecord(current, {
+      ...updates,
+      updatedAt: new Date().toISOString(),
+    });
+    if (!updated) {
+      notify?.("Kalkulationsvorlage konnte nicht gespeichert werden.");
+      return;
+    }
+    const hasCost =
+      updated.recipe.materialCost > 0 ||
+      updated.recipe.laborHours > 0 ||
+      updated.recipe.laborRate > 0 ||
+      updated.recipe.equipmentCost > 0 ||
+      updated.recipe.subcontractorCost > 0 ||
+      updated.recipe.explicitUnitPrice > 0;
+    if (!hasCost) {
+      notify?.("Mindestens ein Kostenansatz muss größer als 0 sein.");
+      return;
+    }
+
+    saveStore({
+      ...store,
+      tenderExperiences: store.tenderExperiences.map((record) =>
+        record.id === id ? updated : record,
+      ),
+    });
+    notify?.("Kalkulationsvorlage wurde aktualisiert.");
+  };
+
+  const deleteTenderRecipeTemplate = (id: string) => {
+    const template = store.tenderExperiences.find(
+      (record) => record.id === id && record.kind === "template",
+    );
+    if (!template) {
+      notify?.("Kalkulationsvorlage wurde nicht gefunden.");
+      return;
+    }
+    saveStore({
+      ...store,
+      tenderExperiences: store.tenderExperiences.filter(
+        (record) => record.id !== id,
+      ),
+    });
+    notify?.("Kalkulationsvorlage wurde gelöscht.");
+  };
+
+  const saveTenderTabularProfile = (
+    existingId: string | null,
+    input: {
+      name: string;
+      customer?: string;
+      headerAliases: Partial<Record<TenderTabularColumnKey, string[]>>;
+    },
+  ) => {
+    const profile = createTenderTabularProfile(input);
+    if (!profile) {
+      notify?.(
+        "Eigenes Tabellenprofil benötigt einen Namen, OZ und Kurztext oder Menge.",
+      );
+      return;
+    }
+    const nextProfile = existingId?.startsWith("custom-")
+      ? { ...profile, id: existingId }
+      : profile;
+    saveStore({
+      ...store,
+      tenderTabularProfiles: [
+        nextProfile,
+        ...store.tenderTabularProfiles.filter(
+          (item) => item.id !== nextProfile.id && item.id !== profile.id,
+        ),
+      ],
+    });
+    notify?.(
+      existingId
+        ? "Tabellenprofil wurde aktualisiert."
+        : "Tabellenprofil wurde lokal gespeichert.",
+    );
+  };
+
+  const deleteTenderTabularProfile = (id: string) => {
+    if (!id.startsWith("custom-")) {
+      notify?.("Eingebaute Tabellenprofile können nicht gelöscht werden.");
+      return;
+    }
+    const exists = store.tenderTabularProfiles.some(
+      (profile) => profile.id === id,
+    );
+    if (!exists) {
+      notify?.("Eigenes Tabellenprofil wurde nicht gefunden.");
+      return;
+    }
+    saveStore({
+      ...store,
+      tenderTabularProfiles: store.tenderTabularProfiles.filter(
+        (profile) => profile.id !== id,
+      ),
+    });
+    notify?.("Tabellenprofil wurde gelöscht.");
+  };
+
+  const saveTenderPlanReview = (
+    review: TenderPlanReviewRecord,
+    document?: WorkspaceItem,
+    calibration?: TenderPlanPageCalibrationRecord,
+    replaceReviewId?: string,
+  ) => {
+    const normalizedReview = normalizeTenderPlanReviewRecord(review);
+    if (!normalizedReview) {
+      notify?.("Der Planbeleg ist unvollständig und wurde nicht gespeichert.");
+      return;
+    }
+    const normalizedCalibration = calibration
+      ? normalizeTenderPlanPageCalibrationRecord(calibration)
+      : null;
+
+    const existingReviews =
+      replaceReviewId && replaceReviewId !== normalizedReview.id
+        ? store.tenderPlanReviews.filter(
+            (existingReview) => existingReview.id !== replaceReviewId,
+          )
+        : store.tenderPlanReviews;
+
+    saveStore({
+      ...store,
+      tenderPlanReviews: upsertTenderPlanReviewWithRevisionHistory(
+        existingReviews,
+        normalizedReview,
+      ),
+      tenderPlanCalibrations: normalizedCalibration
+        ? upsertTenderPlanPageCalibration(
+            store.tenderPlanCalibrations,
+            normalizedCalibration,
+          )
+        : store.tenderPlanCalibrations,
+      documents: document
+        ? [
+            document,
+            ...store.documents.filter((item) => item.id !== document.id),
+          ]
+        : store.documents,
+    });
+    notify?.("Planmessung und Prüfbeleg wurden lokal gespeichert.");
   };
 
   const addImportedDocument = async () => {
@@ -3152,7 +5224,9 @@ function useBetaStore(notify?: (message: string) => void) {
       readResult.dataBase64,
     );
     if (!writeResult.ok || !writeResult.path) {
-      notify?.(writeResult.message || "Die Datei konnte nicht importiert werden.");
+      notify?.(
+        writeResult.message || "Die Datei konnte nicht importiert werden.",
+      );
       return;
     }
 
@@ -3169,7 +5243,18 @@ function useBetaStore(notify?: (message: string) => void) {
       mimeType: readResult.mimeType || writeResult.mimeType,
       missing: false,
     };
-    saveStore({ ...store, documents: [nextDocument, ...store.documents] });
+    const saved = runEntityMutation("documents", (repository) => {
+      repository.create(nextDocument);
+    });
+    if (!saved) {
+      const cleanup = await deleteImportedFileCopy(writeResult.path);
+      if (!cleanup.ok) {
+        notify?.(
+          "Die Dokumentdaten konnten nicht gespeichert und die angelegte Dateikopie konnte nicht entfernt werden. Bitte Supportbericht herunterladen.",
+        );
+      }
+      return;
+    }
     notify?.("Dokument wurde importiert.");
   };
 
@@ -3205,16 +5290,16 @@ function useBetaStore(notify?: (message: string) => void) {
       originalPath: sourcePath,
       missing: false,
     };
-    saveStore({ ...store, documents: [nextDocument, ...store.documents] });
+    const saved = runEntityMutation("documents", (repository) => {
+      repository.create(nextDocument);
+    });
+    if (!saved) return;
     notify?.("Dokument wurde verlinkt.");
   };
 
   const updateDocumentMissing = (id: string, missing: boolean) => {
-    saveStore({
-      ...store,
-      documents: store.documents.map((item) =>
-        item.id === id ? { ...item, missing } : item,
-      ),
+    runEntityMutation("documents", (repository) => {
+      repository.update(id, { missing });
     });
   };
 
@@ -3239,7 +5324,11 @@ function useBetaStore(notify?: (message: string) => void) {
     const exists = await window.desktop.fileExists(targetPath);
     if (!exists.ok || !exists.exists) {
       updateDocumentMissing(id, true);
-      notify?.("Die verknüpfte Datei wurde nicht gefunden. Bitte neu zuordnen.");
+      notify?.(
+        exists.reason === "path_not_allowed"
+          ? "Die Datei muss aus Sicherheitsgründen einmal neu zugeordnet werden."
+          : "Die verknüpfte Datei wurde nicht gefunden. Bitte neu zuordnen.",
+      );
       return;
     }
 
@@ -3275,6 +5364,10 @@ function useBetaStore(notify?: (message: string) => void) {
     if (selection.canceled || !sourcePath) return;
 
     const existingDocument = store.documents.find((item) => item.id === id);
+    if (!existingDocument) {
+      notify?.("Der Dokumenteintrag wurde nicht gefunden.");
+      return;
+    }
     let nextDocumentPath = existingDocument?.documentPath;
     let nextFileSize = existingDocument?.fileSize;
     let nextMimeType = existingDocument?.mimeType;
@@ -3292,7 +5385,9 @@ function useBetaStore(notify?: (message: string) => void) {
       }
       const readResult = await window.desktop.readFile(sourcePath);
       if (!readResult.ok || !readResult.dataBase64) {
-        notify?.(readResult.message || "Die Datei konnte nicht gelesen werden.");
+        notify?.(
+          readResult.message || "Die Datei konnte nicht gelesen werden.",
+        );
         return;
       }
       const safeName = `${Date.now()}-${
@@ -3303,7 +5398,9 @@ function useBetaStore(notify?: (message: string) => void) {
         readResult.dataBase64,
       );
       if (!writeResult.ok || !writeResult.path) {
-        notify?.(writeResult.message || "Die Datei konnte nicht importiert werden.");
+        notify?.(
+          writeResult.message || "Die Datei konnte nicht importiert werden.",
+        );
         return;
       }
       nextDocumentPath = writeResult.path;
@@ -3311,31 +5408,725 @@ function useBetaStore(notify?: (message: string) => void) {
       nextMimeType = readResult.mimeType || writeResult.mimeType;
     }
 
-    saveStore({
+    const saved = runEntityMutation("documents", (repository) => {
+      repository.update(id, {
+        title:
+          existingDocument.documentSource === "linked"
+            ? getFileNameFromPath(sourcePath)
+            : existingDocument.title,
+        subtitle:
+          existingDocument.documentSource === "imported"
+            ? "Importierte Datei neu zugeordnet"
+            : "Verlinkte lokale Datei",
+        documentPath:
+          existingDocument.documentSource === "imported"
+            ? nextDocumentPath
+            : undefined,
+        originalPath: sourcePath,
+        fileSize: nextFileSize,
+        mimeType: nextMimeType,
+        missing: false,
+      });
+    });
+    if (!saved) {
+      if (
+        existingDocument.documentSource === "imported" &&
+        nextDocumentPath &&
+        nextDocumentPath !== existingDocument.documentPath
+      ) {
+        const cleanup = await deleteImportedFileCopy(nextDocumentPath);
+        if (!cleanup.ok) {
+          notify?.(
+            "Die neue Dateikopie konnte nach dem Speicherfehler nicht entfernt werden. Bitte Supportbericht herunterladen.",
+          );
+        }
+      }
+      return;
+    }
+
+    if (
+      existingDocument.documentSource === "imported" &&
+      existingDocument.documentPath &&
+      nextDocumentPath !== existingDocument.documentPath
+    ) {
+      const cleanup = await deleteImportedFileCopy(
+        existingDocument.documentPath,
+      );
+      if (!cleanup.ok) {
+        notify?.(
+          "Dokument wurde neu zugeordnet. Die vorherige lokale Dateikopie konnte nicht entfernt werden.",
+        );
+        return;
+      }
+    }
+    if (
+      existingDocument.documentSource === "linked" &&
+      existingDocument.originalPath &&
+      existingDocument.originalPath !== sourcePath &&
+      window.desktop?.revokeFileAccess
+    ) {
+      const revoked = await window.desktop.revokeFileAccess(
+        existingDocument.originalPath,
+      );
+      if (!revoked.ok) {
+        notify?.(
+          "Dokument wurde neu zugeordnet. Die vorherige Dateifreigabe konnte nicht entfernt werden.",
+        );
+        return;
+      }
+    }
+    notify?.("Dokument wurde neu zugeordnet.");
+  };
+
+  const validateInvoiceEInvoice = async (id: string) => {
+    const currentItem = store.invoices.find((item) => item.id === id);
+    if (!currentItem) return;
+    if (!isFinalizedInvoice(currentItem)) {
+      notify?.(
+        "E-Rechnungen können erst nach der Finalisierung geprüft werden.",
+      );
+      return;
+    }
+    const reverseIssue = localReverseChargeIssue(currentItem);
+    if (reverseIssue) {
+      notify?.(reverseIssue);
+      return;
+    }
+    const desktopValidator = window.desktop?.validateGeneratedEInvoiceXml;
+    if (!desktopValidator || !desktopEInvoiceValidatorState.available) {
+      notify?.("Die lokale E-Rechnungsprüfung ist nicht verfügbar.");
+      return;
+    }
+
+    const input = getEInvoiceReadinessInput(
+      currentItem,
+      desktopEInvoiceValidatorState,
+    );
+    let invoiceXml: string;
+    try {
+      const { generateUblInvoiceXml } = await import("@/domain/eInvoiceUbl");
+      invoiceXml = generateUblInvoiceXml(input);
+    } catch (error) {
+      const generationIssues =
+        error instanceof Error &&
+        error.name === "EInvoiceGenerationError" &&
+        "issues" in error &&
+        Array.isArray(error.issues)
+          ? (error.issues as Array<{ message?: unknown }>)
+          : [];
+      notify?.(
+        generationIssues.length
+          ? generationIssues
+              .map((issue) =>
+                typeof issue.message === "string" ? issue.message : "",
+              )
+              .filter(Boolean)
+              .join(" ")
+          : "Die E-Rechnung konnte nicht erzeugt werden.",
+      );
+      return;
+    }
+
+    const result = await desktopValidator(currentItem.id, invoiceXml);
+    if (!result.ok) {
+      notify?.(
+        result.reason === "validator_busy"
+          ? "Eine andere E-Rechnung wird gerade geprüft. Bitte erneut versuchen."
+          : "Die technische E-Rechnungsprüfung ist fehlgeschlagen.",
+      );
+      return;
+    }
+    const resultArtifactPaths = [
+      result.invoiceXmlPath,
+      result.reportXmlPath,
+      result.reportHtmlPath,
+    ].filter((value): value is string => typeof value === "string" && Boolean(value));
+    if (!result.accepted) {
+      const cleanupWarnings = await cleanupDesktopEInvoiceArtifacts(resultArtifactPaths);
+      notify?.(
+        cleanupWarnings.length
+          ? "Die Rechnung wurde vom KoSIT-Validator abgelehnt. Temporäre Prüfdateien konnten nicht vollständig entfernt werden; bitte Supportbericht herunterladen."
+          : "Die Rechnung wurde vom KoSIT-Validator abgelehnt. Es wurde kein gültiger Prüfnachweis gespeichert.",
+      );
+      return;
+    }
+
+    const requiredEvidenceValues = [
+      result.invoiceXmlPath,
+      result.reportXmlPath,
+      result.reportHtmlPath,
+      result.documentSha256,
+      result.reportXmlSha256,
+      result.reportHtmlSha256,
+    ];
+    if (
+      !input.profile ||
+      !result.policy ||
+      requiredEvidenceValues.some(
+        (value) => typeof value !== "string" || !value,
+      )
+    ) {
+      await cleanupDesktopEInvoiceArtifacts(resultArtifactPaths);
+      notify?.("Der Validator lieferte keinen vollständigen Prüfnachweis.");
+      return;
+    }
+
+    const nextItem: BetaEntity = {
+      ...currentItem,
+      eInvoiceEvidence: {
+        invoiceId: currentItem.id,
+        invoiceNumber: currentItem.invoiceNumber || currentItem.id,
+        profile: input.profile,
+        accepted: true,
+        validatedAt: new Date().toISOString(),
+        invoiceXmlPath: result.invoiceXmlPath!,
+        reportXmlPath: result.reportXmlPath!,
+        reportHtmlPath: result.reportHtmlPath!,
+        documentSha256: result.documentSha256!,
+        reportXmlSha256: result.reportXmlSha256!,
+        reportHtmlSha256: result.reportHtmlSha256!,
+        policy: result.policy,
+      },
+    };
+    const saved = await saveStoreWithAudit(
+      {
+        ...store,
+        invoices: store.invoices.map((item) =>
+          item.id === id ? nextItem : item,
+        ),
+      },
+      [
+        {
+          action: "invoice.einvoice_validated",
+          item: nextItem,
+          details: {
+            profile: input.profile,
+            documentSha256: result.documentSha256,
+            reportXmlSha256: result.reportXmlSha256,
+            validatorPolicy: result.policy,
+          },
+        },
+      ],
+    );
+    if (!saved) {
+      const cleanupWarnings = await cleanupDesktopEInvoiceArtifacts(resultArtifactPaths);
+      if (cleanupWarnings.length) {
+        notify?.(
+          "Der neue Prüfnachweis konnte nicht gespeichert und seine temporären Dateien konnten nicht vollständig entfernt werden. Bitte Supportbericht herunterladen.",
+        );
+      }
+      return;
+    }
+
+    const previousArtifactPaths = currentItem.eInvoiceEvidence
+      ? [
+          currentItem.eInvoiceEvidence.invoiceXmlPath,
+          currentItem.eInvoiceEvidence.reportXmlPath,
+          currentItem.eInvoiceEvidence.reportHtmlPath,
+        ].filter((targetPath) => !resultArtifactPaths.includes(targetPath))
+      : [];
+    const cleanupWarnings = await cleanupDesktopEInvoiceArtifacts(previousArtifactPaths);
+    notify?.(
+      cleanupWarnings.length
+        ? "E-Rechnung wurde erfolgreich geprüft. Frühere Prüfdateien konnten nicht vollständig entfernt werden; bitte Supportbericht herunterladen."
+        : "E-Rechnung wurde erfolgreich geprüft und protokolliert.",
+    );
+  };
+
+  const openInvoiceEInvoiceArtifact = async (
+    id: string,
+    artifact: "xml" | "report" | "download-xml",
+  ) => {
+    const evidence = store.invoices.find(
+      (item) => item.id === id,
+    )?.eInvoiceEvidence;
+    if (artifact === "download-xml") {
+      try {
+        if (!evidence?.accepted || !window.desktop?.readFile) throw new Error("XML unavailable");
+        const userAtStart = localStorage.getItem(USER_KEY);
+        const [file, { sha256Base64 }] = await Promise.all([
+          window.desktop.readFile(evidence.invoiceXmlPath),
+          import("@/domain/eInvoiceBackup"),
+        ]);
+        if (!file.ok || !file.dataBase64 || (await sha256Base64(file.dataBase64)) !== evidence.documentSha256) {
+          throw new Error("XML evidence mismatch");
+        }
+        const currentEvidence = readBetaStore().invoices.find(item => item.id === id)?.eInvoiceEvidence;
+        if (localStorage.getItem(USER_KEY) !== userAtStart || currentEvidence?.documentSha256 !== evidence.documentSha256) return;
+        const bytes = Uint8Array.from(atob(file.dataBase64), character => character.charCodeAt(0));
+        const url = URL.createObjectURL(new Blob([bytes], { type: "application/xml" }));
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = `Rechnung-${evidence.invoiceNumber.replace(/[^a-zA-Z0-9._-]/g, "-").slice(0, 100)}.xml`;
+        anchor.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        notify?.("XML herunterladen: Wähle die gespeicherte Datei im Service-BW-Validator aus.");
+      } catch {
+        notify?.("Die geprüfte XML-Datei konnte nicht sicher heruntergeladen werden.");
+      }
+      return;
+    }
+    const targetPath =
+      artifact === "xml" ? evidence?.invoiceXmlPath : evidence?.reportHtmlPath;
+    if (!targetPath || !window.desktop?.openPath) {
+      notify?.("Der E-Rechnungsnachweis ist auf diesem Gerät nicht verfügbar.");
+      return;
+    }
+    const result = await window.desktop.openPath(targetPath);
+    notify?.(
+      result.ok
+        ? artifact === "xml"
+          ? "E-Rechnungs-XML wurde geöffnet."
+          : "Prüfbericht wurde geöffnet."
+        : "Die Nachweisdatei konnte nicht geöffnet werden.",
+    );
+  };
+
+  const getOperationsActor = () =>
+    readJson<BetaUser | null>(USER_KEY, null) ?? {
+      email: "",
+      name: "Lokale Administration",
+      role: "Admin" as const,
+    };
+
+  const requireOperationsPermission = (permission: OperationsPermission) => {
+    const actor = getOperationsActor();
+    if (hasOperationsPermission(store.roleProfiles, actor.role, permission)) {
+      return actor;
+    }
+    notify?.("Für diese Aktion fehlt die erforderliche Berechtigung.");
+    return null;
+  };
+
+  const createPurchaseOrder = (input: CreatePurchaseOrderInput) => {
+    const actor = requireOperationsPermission("purchase.create");
+    if (!actor) return false;
+    if (
+      !store.costCenters.some(
+        (center) =>
+          center.id === input.costCenterId &&
+          center.scope === input.scope &&
+          center.active,
+      ) ||
+      (input.scope === "project" &&
+        !store.projects.some((project) => project.id === input.projectId))
+    ) {
+      notify?.("Projekt oder Kostenstelle der Bestellung ist ungültig.");
+      return false;
+    }
+    const now = new Date();
+    const year = now.getFullYear();
+    const highest = store.purchaseOrders.reduce((maximum, order) => {
+      const match = order.number.match(new RegExp(`^BE-${year}-(\\d+)$`));
+      return match ? Math.max(maximum, Number(match[1])) : maximum;
+    }, 0);
+    const timestamp = now.toISOString();
+    const order = {
+      id: `PO-${year}-${String(highest + 1).padStart(4, "0")}`,
+      number: `BE-${year}-${String(highest + 1).padStart(4, "0")}`,
+      scope: input.scope,
+      projectId: input.scope === "project" ? input.projectId : undefined,
+      costCenterId: input.costCenterId,
+      supplierName: input.supplierName.trim().slice(0, 160),
+      status: "draft" as const,
+      priority: input.priority,
+      orderDate: timestamp.slice(0, 10),
+      requiredDate: input.requiredDate,
+      deliveryAddress: input.deliveryAddress.trim().slice(0, 500),
+      requestedBy: input.requestedBy.trim().slice(0, 120) || actor.name,
+      notes: input.notes.trim().slice(0, 2000),
+      lines: [
+        {
+          id: `POL-${year}-${String(highest + 1).padStart(4, "0")}-1`,
+          ...input.line,
+          description: input.line.description.trim().slice(0, 500),
+          quantity: Math.max(0.001, input.line.quantity),
+          unitPrice: Math.max(0, input.line.unitPrice),
+          receivedQuantity: 0,
+        },
+      ],
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    const saved = saveStore({
       ...store,
-      documents: store.documents.map((item) =>
+      purchaseOrders: [order, ...store.purchaseOrders],
+    });
+    if (saved) notify?.(`Bestellung ${order.number} wurde als Entwurf angelegt.`);
+    return saved;
+  };
+
+  const transitionPurchaseOrder = (
+    id: string,
+    status: PurchaseOrderStatus,
+  ) => {
+    const current = store.purchaseOrders.find((order) => order.id === id);
+    if (!current || !canTransitionPurchaseOrder(current.status, status)) {
+      notify?.("Dieser Bestellstatus kann nicht in den gewünschten Zustand wechseln.");
+      return false;
+    }
+    const permission =
+      status === "approved"
+        ? "purchase.approve"
+        : status === "received" || status === "partially_received"
+          ? "purchase.receive"
+          : "purchase.create";
+    const actor = requireOperationsPermission(permission);
+    if (!actor) return false;
+    const now = new Date();
+    const timestamp = now.toISOString();
+    const updated = {
+      ...current,
+      status,
+      approvedBy: status === "approved" ? actor.name : current.approvedBy,
+      lines:
+        status === "received"
+          ? current.lines.map((line) => ({
+              ...line,
+              receivedQuantity: line.quantity,
+            }))
+          : current.lines,
+      updatedAt: timestamp,
+    };
+    const project = current.projectId
+      ? store.projects.find((item) => item.id === current.projectId)
+      : undefined;
+    const phases = project?.projectPhases ?? [];
+    const alreadyPosted = store.projectDirectCostEntries.some(
+      (entry) =>
+        entry.projectId === current.projectId &&
+        entry.reference?.trim().toLocaleLowerCase("de-DE") ===
+          current.number.trim().toLocaleLowerCase("de-DE"),
+    );
+    const receiptEntries: ProjectDirectCostEntry[] =
+      status === "received" && project && phases.length > 0 && !alreadyPosted
+        ? updated.lines.flatMap((line, index) => {
+            const phase = phases.find((item) => item.id === line.projectPhaseId) ?? phases[0];
+            const netAmount = Math.round(line.receivedQuantity * line.unitPrice * 100) / 100;
+            if (!phase || netAmount <= 0) return [];
+            return [{
+              id: `KOST-${current.id}-${index + 1}`.slice(0, 120),
+              projectId: project.id,
+              phaseId: phase.id,
+              category: "material" as const,
+              documentDate: now.toISOString().slice(0, 10),
+              netAmount,
+              description: line.description,
+              supplier: current.supplierName,
+              reference: current.number,
+              createdAt: timestamp,
+              updatedAt: timestamp,
+            }];
+          })
+        : [];
+    const saved = saveStore({
+      ...store,
+      purchaseOrders: store.purchaseOrders.map((order) =>
+        order.id === id ? updated : order,
+      ),
+      projectDirectCostEntries: [
+        ...receiptEntries,
+        ...store.projectDirectCostEntries,
+      ],
+    });
+    if (saved) {
+      notify?.(
+        receiptEntries.length
+          ? `${current.number}: Wareneingang und ${receiptEntries.length} Materialkostenposition(en) wurden gebucht.`
+          : `${current.number}: Status wurde aktualisiert.`,
+      );
+    }
+    return saved;
+  };
+
+  const recordGoodsReceipt = (input: CreateGoodsReceiptInput) => {
+    const actor = requireOperationsPermission("purchase.receive");
+    if (!actor) return false;
+    const result = recordGoodsReceiptInWorkspace(store, input, actor.name);
+    if ("error" in result) {
+      notify?.(result.error);
+      return false;
+    }
+    const saved = saveStore(result.store);
+    if (saved) {
+      notify?.(
+        `${result.receipt.number}: Wareneingang gebucht${result.postedCostCount ? " und in die Projekt-Istkosten übernommen" : ""}.`,
+      );
+    }
+    return saved;
+  };
+
+  const createSupplierInvoice = (input: CreateSupplierInvoiceInput) => {
+    const actor = requireOperationsPermission("supplier_invoice.create");
+    if (!actor) return false;
+    const order = store.purchaseOrders.find(
+      (item) => item.id === input.purchaseOrderId,
+    );
+    const orderLine = order?.lines.find(
+      (line) => line.id === input.line.purchaseOrderLineId,
+    );
+    const number = input.number.trim().slice(0, 120);
+    if (!order || !orderLine || !number) {
+      notify?.("Bestellung, Position oder Rechnungsnummer ist ungültig.");
+      return false;
+    }
+    if (
+      store.supplierInvoices.some(
+        (invoice) =>
+          invoice.number.toLocaleLowerCase("de-DE") === number.toLocaleLowerCase("de-DE") &&
+          invoice.supplierName.toLocaleLowerCase("de-DE") === order.supplierName.toLocaleLowerCase("de-DE"),
+      )
+    ) {
+      notify?.("Diese Lieferantenrechnung wurde bereits erfasst.");
+      return false;
+    }
+    const timestamp = new Date().toISOString();
+    const invoice = {
+      id: `SI-${Date.now().toString(36).toUpperCase()}`,
+      number,
+      supplierName: order.supplierName,
+      purchaseOrderId: order.id,
+      projectId: order.projectId,
+      invoiceDate: input.invoiceDate,
+      dueDate: input.dueDate,
+      taxRate: Math.max(0, Math.min(100, input.taxRate)),
+      status: "pending_review" as const,
+      lines: [{
+        id: `SIL-${Date.now().toString(36).toUpperCase()}-1`,
+        purchaseOrderLineId: orderLine.id,
+        description: orderLine.description,
+        quantity: Math.max(0.001, input.line.quantity),
+        unit: orderLine.unit,
+        unitPrice: Math.max(0, input.line.unitPrice),
+      }],
+      createdBy: actor.name,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    const match = buildSupplierInvoiceMatch(
+      invoice,
+      order,
+      store.supplierInvoices,
+    );
+    const saved = saveStore({
+      ...store,
+      supplierInvoices: [invoice, ...store.supplierInvoices],
+    });
+    if (saved) {
+      notify?.(
+        match.status === "matched"
+          ? `Rechnung ${number}: Drei-Wege-Abgleich stimmt überein.`
+          : `Rechnung ${number}: ${match.status === "blocked" ? "Zahlung gesperrt" : "Prüfung erforderlich"}.`,
+      );
+    }
+    return saved;
+  };
+
+  const transitionSupplierInvoice = (
+    id: string,
+    status: SupplierInvoiceStatus,
+  ) => {
+    const invoice = store.supplierInvoices.find((item) => item.id === id);
+    if (!invoice || !canTransitionSupplierInvoice(invoice.status, status)) {
+      notify?.("Dieser Rechnungsstatus kann nicht gesetzt werden.");
+      return false;
+    }
+    const permission = status === "paid"
+      ? "supplier_invoice.pay"
+      : "supplier_invoice.approve";
+    const actor = requireOperationsPermission(permission);
+    if (!actor) return false;
+    const order = store.purchaseOrders.find(
+      (item) => item.id === invoice.purchaseOrderId,
+    );
+    const match = buildSupplierInvoiceMatch(
+      invoice,
+      order,
+      store.supplierInvoices,
+    );
+    if (status === "approved" && match.status === "blocked") {
+      notify?.("Freigabe gesperrt: Die Rechnung übersteigt den belegten Wareneingang.");
+      return false;
+    }
+    if (
+      status === "approved" &&
+      match.status === "review_required" &&
+      actor.role !== "Admin"
+    ) {
+      notify?.("Preisabweichungen außerhalb der Toleranz dürfen nur durch die Geschäftsführung freigegeben werden.");
+      return false;
+    }
+    const timestamp = new Date().toISOString();
+    const saved = saveStore({
+      ...store,
+      supplierInvoices: store.supplierInvoices.map((item) =>
         item.id === id
           ? {
               ...item,
-              title:
-                item.documentSource === "linked"
-                  ? getFileNameFromPath(sourcePath)
-                  : item.title,
-              subtitle:
-                item.documentSource === "imported"
-                  ? "Importierte Datei neu zugeordnet"
-                  : "Verlinkte lokale Datei",
-              documentPath:
-                item.documentSource === "imported" ? nextDocumentPath : undefined,
-              originalPath: sourcePath,
-              fileSize: nextFileSize,
-              mimeType: nextMimeType,
-              missing: false,
+              status,
+              approvedBy: status === "approved" ? actor.name : item.approvedBy,
+              paidAt: status === "paid" ? timestamp : item.paidAt,
+              updatedAt: timestamp,
             }
           : item,
-        ),
+      ),
     });
-    notify?.("Dokument wurde neu zugeordnet.");
+    if (saved) notify?.(`Rechnung ${invoice.number}: Status wurde aktualisiert.`);
+    return saved;
+  };
+
+  const createDeliveryNote = (input: CreateDeliveryNoteInput) => {
+    const actor = requireOperationsPermission("delivery.create");
+    if (!actor) return false;
+    if (
+      !store.projects.some((project) => project.id === input.projectId) ||
+      !store.customers.some((customer) => customer.id === input.customerId)
+    ) {
+      notify?.("Projekt oder Kunde des Lieferscheins ist ungültig.");
+      return false;
+    }
+    const now = new Date();
+    const year = now.getFullYear();
+    const highest = store.deliveryNotes.reduce((maximum, note) => {
+      const match = note.number.match(new RegExp(`^LS-${year}-(\\d+)$`));
+      return match ? Math.max(maximum, Number(match[1])) : maximum;
+    }, 0);
+    const sequence = String(highest + 1).padStart(4, "0");
+    const timestamp = now.toISOString();
+    const note = {
+      id: `DN-${year}-${sequence}`,
+      number: `LS-${year}-${sequence}`,
+      projectId: input.projectId,
+      customerId: input.customerId,
+      status: "draft" as const,
+      issueDate: timestamp.slice(0, 10),
+      deliveryDate: input.deliveryDate,
+      recipientName: input.recipientName.trim().slice(0, 160),
+      deliveryAddress: input.deliveryAddress.trim().slice(0, 500),
+      orderReference: input.orderReference.trim().slice(0, 120),
+      notes: input.notes.trim().slice(0, 2000),
+      lines: [
+        {
+          id: `DNL-${year}-${sequence}-1`,
+          ...input.line,
+          description: input.line.description.trim().slice(0, 500),
+          quantity: Math.max(0.001, input.line.quantity),
+        },
+      ],
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    const saved = saveStore({
+      ...store,
+      deliveryNotes: [note, ...store.deliveryNotes],
+    });
+    if (saved) notify?.(`Lieferschein ${note.number} wurde als Entwurf angelegt.`);
+    return saved;
+  };
+
+  const transitionDeliveryNote = (
+    id: string,
+    status: DeliveryNoteStatus,
+    acceptance?: { recipientName: string; signatureDataUrl: string },
+  ) => {
+    const current = store.deliveryNotes.find((note) => note.id === id);
+    if (!current || !canTransitionDeliveryNote(current.status, status)) {
+      notify?.("Dieser Lieferscheinstatus kann nicht in den gewünschten Zustand wechseln.");
+      return false;
+    }
+    const permission =
+      status === "released"
+        ? "delivery.release"
+        : status === "accepted"
+          ? "delivery.accept"
+          : "delivery.create";
+    const actor = requireOperationsPermission(permission);
+    if (!actor) return false;
+    const acceptanceEvidence = status === "accepted"
+      ? parseDeliverySignatureDataUrl(acceptance?.signatureDataUrl)
+      : null;
+    if (status === "accepted" && (!acceptance?.recipientName.trim() || !acceptanceEvidence)) {
+      notify?.("Name und gültige Unterschrift des Empfängers sind erforderlich.");
+      return false;
+    }
+    const timestamp = new Date().toISOString();
+    const updated = {
+      ...current,
+      status,
+      acceptedAt: status === "accepted" ? timestamp : current.acceptedAt,
+      acceptedBy: status === "accepted" ? actor.name : current.acceptedBy,
+      acceptanceRecipient: status === "accepted" ? acceptance!.recipientName.trim().slice(0, 200) : current.acceptanceRecipient,
+      acceptanceSignatureDataUrl: status === "accepted" ? acceptanceEvidence!.dataUrl : current.acceptanceSignatureDataUrl,
+      acceptanceSignatureSha256: status === "accepted" ? acceptanceEvidence!.sha256 : current.acceptanceSignatureSha256,
+      updatedAt: timestamp,
+    };
+    const saved = saveStore({
+      ...store,
+      deliveryNotes: store.deliveryNotes.map((note) =>
+        note.id === id ? updated : note,
+      ),
+    });
+    if (saved) notify?.(`${current.number}: Status wurde aktualisiert.`);
+    return saved;
+  };
+
+  const downloadDeliveryNotePdf = async (id: string, includePrices = false) => {
+    if (!requireOperationsPermission("operations.view")) return;
+    const note = store.deliveryNotes.find((item) => item.id === id);
+    if (!note) {
+      notify?.("Der Lieferschein wurde nicht gefunden.");
+      return;
+    }
+    const project = store.projects.find((item) => item.id === note.projectId);
+    const customer = store.customers.find((item) => item.id === note.customerId);
+    try {
+      const [{ downloadLocalPdf }, { buildDeliveryNotePdfDocument }] =
+        await Promise.all([
+          import("@/domain/localPdfExport"),
+          import("@/domain/deliveryNotePdf"),
+        ]);
+      await downloadLocalPdf(
+        buildDeliveryNotePdfDocument(
+          note,
+          project,
+          customer,
+          readPrintSettings(),
+          includePrices,
+          readBillingProfile(),
+        ),
+      );
+      notify?.(`Lieferschein ${note.number} wurde als PDF erstellt.`);
+    } catch {
+      notify?.("Der Lieferschein konnte nicht als PDF erstellt werden.");
+    }
+  };
+
+  const toggleRolePermission = (
+    profileId: WorkspaceRoleProfile["id"],
+    permission: OperationsPermission,
+    enabled: boolean,
+  ) => {
+    const actor = getOperationsActor();
+    if (
+      actor.role !== "Admin" ||
+      (profileId === "management" && permission === "access.manage" && !enabled)
+    ) {
+      notify?.("Diese Berechtigung darf nicht verändert werden.");
+      return false;
+    }
+    const roleProfiles = store.roleProfiles.map((profile) =>
+      profile.id === profileId
+        ? {
+            ...profile,
+            permissions: enabled
+              ? [...new Set([...profile.permissions, permission])]
+              : profile.permissions.filter((item) => item !== permission),
+          }
+        : profile,
+    );
+    const saved = saveStore({ ...store, roleProfiles });
+    if (saved) notify?.("Rollenprofil wurde aktualisiert.");
+    return saved;
   };
 
   return {
@@ -3344,21 +6135,105 @@ function useBetaStore(notify?: (message: string) => void) {
     updateEntityStatus,
     updateEntityTitle,
     updateEntityRelation,
+    updateQuotePipeline,
+    updateQuotePipelineSettings,
+    updateQuotePipelineMigrationMappings,
+    saveWorkforceMember,
+    deleteWorkforceMember,
+    saveWorkforceCapacityEvent,
+    deleteWorkforceCapacityEvent,
+    saveProjectBuffers,
+    saveProjectRisk,
+    deleteProjectRisk,
+    saveProjectRiskCatalogItem,
+    deleteProjectRiskCatalogItem,
+    saveWeeklyPlanningApproval,
     deleteEntity,
+    deleteDocumentEntity,
     createInvoiceCorrection,
     createInvoiceFromQuote,
+    convertQuoteToProject,
+    initializeProjectPlan,
+    updateProjectPhase,
+    saveProjectTimeEntry,
+    deleteProjectTimeEntry,
+    saveProjectDirectCostEntry,
+    deleteProjectDirectCostEntry,
+    createQuoteFromTenderText,
+    createQuoteFromExcelCalculation,
+    previewQuoteFromTenderText,
+    saveTenderRecipeTemplate,
+    saveCompanyArchiveExperiences,
+    reconcileCompanyArchiveExperiences,
+    updateTenderRecipeTemplate,
+    deleteTenderRecipeTemplate,
+    saveTenderTabularProfile,
+    deleteTenderTabularProfile,
+    saveTenderPlanReview,
     recordInvoiceReminder,
     addImportedDocument,
     addLinkedDocument,
     openDocument,
     relinkDocument,
+    validateInvoiceEInvoice,
+    openInvoiceEInvoiceArtifact,
+    createPurchaseOrder,
+    transitionPurchaseOrder,
+    recordGoodsReceipt,
+    createSupplierInvoice,
+    transitionSupplierInvoice,
+    createDeliveryNote,
+    transitionDeliveryNote,
+    downloadDeliveryNotePdf,
+    toggleRolePermission,
   };
 }
 
+const SidebarRouteLink = forwardRef<
+  HTMLAnchorElement,
+  ComponentPropsWithoutRef<typeof Link>
+>(({ onClick, ...props }, ref) => {
+  const { isMobile, setOpenMobile } = useSidebar();
+
+  return (
+    <Link
+      {...props}
+      ref={ref}
+      onClick={(event) => {
+        onClick?.(event);
+        if (!event.defaultPrevented && isMobile) setOpenMobile(false);
+      }}
+    />
+  );
+});
+SidebarRouteLink.displayName = "SidebarRouteLink";
+
 function Shell({ children }: { children: ReactNode }) {
+  const { user: authenticatedUser } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const capabilities = getAppCapabilities("desktop-beta");
+  const currentUser = readJson<BetaUser | null>(USER_KEY, null) ?? {
+    email: "",
+    name: "Lokale Administration",
+    role: "Admin" as const,
+  };
+  const [storedBrand, setTenantBrand] = useState(() => ({ name: localStorage.getItem('bauplan_company_name') || 'Bauplan Buddy', logo: localStorage.getItem('bauplan_company_logo') || '', owner: localStorage.getItem('bauplan_organization_profile_owner') }));
+  const expectedOwner = authenticatedUser?.organizationId ? `org:${authenticatedUser.organizationId}` : null;
+  const tenantBrand = getEnvVar('VITE_USE_API', 'false') === 'true' && (!expectedOwner || storedBrand.owner !== expectedOwner) ? { name: 'Bauplan Buddy', logo: '' } : storedBrand;
+  useEffect(() => {
+    const refresh = () => setTenantBrand({ name: localStorage.getItem('bauplan_company_name') || 'Bauplan Buddy', logo: localStorage.getItem('bauplan_company_logo') || '', owner: localStorage.getItem('bauplan_organization_profile_owner') });
+    window.addEventListener('bauplan:organization-profile-updated', refresh);
+    return () => window.removeEventListener('bauplan:organization-profile-updated', refresh);
+  }, []);
+
+  // Central screens share navigation and real account logout with the API
+  // workspaces; the separate local recovery/offline shell remains unchanged.
+  if (getEnvVar('VITE_USE_API', 'false') === 'true') {
+    return <LayoutWithSidebar brand={tenantBrand} breadcrumbItems={[{ label: navItems.find(item => item.href === location.pathname)?.label || 'Arbeitsbereich' }]}>
+      {children}
+    </LayoutWithSidebar>;
+  }
 
   return (
     <SidebarProvider>
@@ -3367,17 +6242,19 @@ function Shell({ children }: { children: ReactNode }) {
           <SidebarMenu>
             <SidebarMenuItem>
               <SidebarMenuButton size="lg" asChild>
-                <Link to="/dashboard">
-                  <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-                    <BarChart3 className="size-4" />
+                <SidebarRouteLink to="/dashboard">
+                  <div className="flex aspect-square size-8 items-center justify-center overflow-hidden rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+                    {tenantBrand.logo ? <img src={tenantBrand.logo} alt="Firmenlogo" className="size-full object-contain bg-white" /> : <BarChart3 className="size-4" />}
                   </div>
                   <div className="grid flex-1 text-left text-sm leading-tight">
-                    <span className="truncate font-semibold">Bauplan Buddy</span>
+                    <span className="truncate font-semibold">
+                      {tenantBrand.name}
+                    </span>
                     <span className="truncate text-xs text-sidebar-foreground/70">
                       Lokale Desktop-Version
                     </span>
                   </div>
-                </Link>
+                </SidebarRouteLink>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>
@@ -3388,12 +6265,17 @@ function Shell({ children }: { children: ReactNode }) {
           </div>
         </SidebarHeader>
 
-        <SidebarContent>
+        <SidebarContent role="navigation" aria-label="Hauptnavigation">
           <SidebarGroup>
             <SidebarGroupLabel>Arbeitsbereich</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {navItems.map((item) => {
+                {navItems
+                  .filter(
+                    (item) =>
+                      !("roles" in item) || item.roles.includes(currentUser.role),
+                  )
+                  .map((item) => {
                   const Icon = item.icon;
                   const active = location.pathname === item.href;
                   return (
@@ -3403,14 +6285,14 @@ function Shell({ children }: { children: ReactNode }) {
                         isActive={active}
                         tooltip={item.label}
                       >
-                        <Link to={item.href}>
+                        <SidebarRouteLink to={item.href} aria-current={active ? 'page' : undefined}>
                           <Icon />
                           <span>{item.label}</span>
-                        </Link>
+                        </SidebarRouteLink>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                   );
-                })}
+                  })}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
@@ -3434,219 +6316,216 @@ function Shell({ children }: { children: ReactNode }) {
         </SidebarFooter>
       </Sidebar>
       <SidebarInset>
-        <header className="flex min-h-14 shrink-0 flex-col gap-2 border-b bg-background px-4 py-3 md:flex-row md:items-center md:gap-3 md:py-0">
+        <header className="flex min-h-14 shrink-0 flex-row items-center gap-3 border-b bg-background px-4 py-2 md:py-0">
           <SidebarTrigger
             aria-label="Seitenleiste umschalten"
             title="Seitenleiste umschalten"
           />
           <div>
-            <p className="text-sm font-semibold">Bauplan Buddy Desktop</p>
+            <p className="text-sm font-semibold">{tenantBrand.name}</p>
             <p className="text-xs text-muted-foreground">
               Einsatzfähige Desktop-Version
             </p>
           </div>
-          <nav
-            aria-label="Mobile Navigation"
-            className="flex gap-2 overflow-x-auto pb-1 md:hidden"
-          >
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.href}
-                  to={item.href}
-                  className="inline-flex shrink-0 items-center gap-2 rounded-md border bg-card px-3 py-2 text-sm"
-                >
-                  <Icon className="h-4 w-4" />
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
         </header>
-        <main className="px-4 py-4 sm:px-6 sm:py-6">{children}</main>
+        <main id="main-content" tabIndex={-1} className="px-4 py-4 sm:px-6 sm:py-6">{children}</main>
       </SidebarInset>
     </SidebarProvider>
   );
 }
 
-function DashboardPage({ store }: { store: BetaStore }) {
-  const openInvoices = store.invoices.filter((item) => item.status !== "Bezahlt");
+function DashboardPage({
+  store,
+  onSaveApproval,
+}: {
+  store: BetaStore;
+  onSaveApproval: (approval: WeeklyPlanningApproval) => boolean;
+}) {
+  const currentUser = readJson<BetaUser | null>(USER_KEY, null) ?? {
+    email: "",
+    name: "Lokale Administration",
+    role: "Admin" as const,
+  };
+  const openInvoices = store.invoices.filter(
+    (item) => item.status !== "Bezahlt",
+  );
   const overdueInvoices = openInvoices.filter((item) => isInvoiceOverdue(item));
-  const activeProjects = store.projects.filter((item) => item.status === "Aktiv");
+  const activeProjects = store.projects.filter(
+    (item) => item.status === "Aktiv",
+  );
   const draftQuotes = store.quotes.filter((item) => item.status === "Entwurf");
+  const openPipelineQuotes = store.quotes.filter(
+    (item) => !isWonQuote(item) && !isClosedQuote(item),
+  );
+  const weightedPipelineAmount = openPipelineQuotes.reduce(
+    (sum, item) => sum + getWeightedQuoteAmount(item),
+    0,
+  );
+  const localNow = new Date();
+  const localOffset = localNow.getTimezoneOffset() * 60_000;
+  const localToday = new Date(localNow.getTime() - localOffset)
+    .toISOString()
+    .slice(0, 10);
+  const urgentPipelineQuotes = openPipelineQuotes.filter((item) =>
+    getQuotePipelineWarnings(item, localToday).some(
+      (warning) => warning.severity === "critical",
+    ),
+  );
   const plannedAppointments = store.appointments.filter(
     (item) => item.status === "Geplant",
   );
+  const openPurchaseOrders = store.purchaseOrders.filter(
+    (order) => !["received", "cancelled"].includes(order.status),
+  );
   const openInvoiceTotal = openInvoices.reduce(
-    (sum, item) => sum + (item.amount ?? 0),
+    (sum, item) => sum + (getInvoiceDisplayAmount(item) ?? 0),
     0,
   );
-  const metrics: {
-    label: string;
-    value: string;
-    detail: string;
-    href: string;
-    icon: typeof FolderOpen;
-    accent: string;
-  }[] = [
+  const paidInvoices = store.invoices.filter((item) => item.status === "Bezahlt");
+  const paidInvoiceTotal = paidInvoices.reduce(
+    (sum, item) => sum + (getInvoiceDisplayAmount(item) ?? 0),
+    0,
+  );
+  const canViewFinancials = hasOperationsPermission(
+    store.roleProfiles,
+    currentUser.role,
+    "financials.view",
+  );
+  const metrics = [
     {
       label: "Aktive Projekte",
       value: String(activeProjects.length),
       detail: `${store.projects.length} Projekte lokal gespeichert`,
       href: "/projects",
-      icon: FolderOpen,
+      icon: "projects" as const,
       accent: "border-l-teal-600 bg-teal-50/40",
     },
-    {
-      label: "Offene Angebote",
-      value: String(draftQuotes.length),
-      detail: `${store.quotes.length} Angebote insgesamt`,
-      href: "/quotes",
-      icon: FileText,
-      accent: "border-l-amber-500 bg-amber-50/50",
-    },
-    {
-      label: "Offene Rechnungen",
-      value: formatAmount(openInvoiceTotal) ?? "0 €",
-      detail: `${openInvoices.length} offen, ${overdueInvoices.length} überfällig`,
-      href: "/invoices",
-      icon: Receipt,
-      accent: "border-l-rose-500 bg-rose-50/40",
-    },
+    ...(canViewFinancials
+      ? [
+          {
+            label: "Angebotspipeline",
+            value: formatAmount(weightedPipelineAmount) ?? "–",
+            detail: `${openPipelineQuotes.length} offen, ${urgentPipelineQuotes.length} dringend`,
+            href: "/quote-pipeline",
+            icon: "quotes" as const,
+            accent: "border-l-amber-500 bg-amber-50/50",
+          },
+          {
+            label: "Offene Rechnungen",
+            value: formatAmount(openInvoiceTotal) ?? "–",
+            detail: `${openInvoices.length} offen, ${overdueInvoices.length} überfällig`,
+            href: "/invoices",
+            icon: "invoices" as const,
+            accent: "border-l-rose-500 bg-rose-50/40",
+          },
+          {
+            label: "Bezahlte Rechnungen",
+            value: formatAmount(paidInvoiceTotal) ?? "–",
+            detail: `${paidInvoices.length} bezahlte Rechnungen`,
+            href: "/invoices",
+            icon: "invoices" as const,
+            accent: "border-l-emerald-600 bg-emerald-50/40",
+          },
+        ]
+      : []),
     {
       label: "Geplante Termine",
       value: String(plannedAppointments.length),
       detail: `${store.appointments.length} Termine im lokalen Kalender`,
       href: "/calendar",
-      icon: Calendar,
+      icon: "calendar" as const,
       accent: "border-l-sky-500 bg-sky-50/40",
     },
+    ...(canViewFinancials
+      ? [
+          {
+            label: "Bestellobligo",
+            value: formatAmount(getOpenPurchaseCommitment(store.purchaseOrders)) ?? "–",
+            detail: `${openPurchaseOrders.length} offene Bestellungen`,
+            href: "/operations",
+            icon: "operations" as const,
+            accent: "border-l-violet-500 bg-violet-50/40",
+          },
+        ]
+      : []),
   ];
   const quickActions = [
-    { label: "Projekt anlegen", href: "/projects", icon: FolderOpen },
-    { label: "Kunde erfassen", href: "/customers", icon: Users },
-    { label: "Angebot schreiben", href: "/quotes", icon: FileText },
-    { label: "Rechnung vorbereiten", href: "/invoices", icon: Receipt },
+    { label: "Projekt anlegen", href: "/projects", icon: "projects" as const },
+    { label: "Kunde erfassen", href: "/customers", icon: "customers" as const },
+    { label: "Angebot schreiben", href: "/quotes", icon: "quotes" as const },
+    {
+      label: "Pipeline prüfen",
+      href: "/quote-pipeline",
+      icon: "quotes" as const,
+    },
+    ...(canViewFinancials
+      ? [
+          {
+            label: "Rechnung vorbereiten",
+            href: "/invoices",
+            icon: "invoices" as const,
+          },
+        ]
+      : []),
+    {
+      label: "Bestellung oder Lieferschein",
+      href: "/operations",
+      icon: "operations" as const,
+    },
   ];
   const recent = [
     ...store.projects.slice(0, 1),
     ...store.quotes.slice(0, 1),
-    ...store.invoices.slice(0, 1),
+    ...(canViewFinancials ? store.invoices.slice(0, 1) : []),
     ...store.appointments.slice(0, 1),
   ];
   const focusItems = [
-    ...openInvoices.slice(0, 2),
+    ...(canViewFinancials ? openInvoices.slice(0, 2) : []),
     ...draftQuotes.slice(0, 2),
     ...plannedAppointments.slice(0, 2),
-  ].slice(0, 4);
+  ]
+    .slice(0, 4)
+    .map((item) => ({
+      id: item.id,
+      title: item.title,
+      subtitle: item.subtitle,
+      status: item.status,
+      statusClassName: getEntityStatusBadgeClass(item.status),
+      amountLabel: canViewFinancials
+        ? (formatAmount(getDashboardDisplayAmount(store, item)) ?? undefined)
+        : undefined,
+    }));
 
   return (
     <Page
       title="Dashboard"
       description="Lokaler Überblick über Projekte, Zahlungen und nächste Schritte."
     >
-      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {metrics.map((metric) => {
-          const Icon = metric.icon;
-          return (
-            <Card key={metric.label} className={cn("border-l-4", metric.accent)}>
-              <CardContent className="space-y-4 p-5">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-medium text-muted-foreground">
-                      {metric.label}
-                    </p>
-                    <p className="mt-2 text-3xl font-semibold tracking-tight">
-                      {metric.value}
-                    </p>
-                  </div>
-                  <span className="rounded-md border bg-background p-2 text-muted-foreground">
-                    <Icon className="h-4 w-4" />
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-xs text-muted-foreground">{metric.detail}</p>
-                  <Button variant="outline" size="sm" asChild>
-                    <Link to={metric.href}>Öffnen</Link>
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </section>
-
-      <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Heute wichtig</CardTitle>
-            <p className="text-sm text-muted-foreground">
-              Offene Rechnungen, Angebotsentwürfe und geplante Termine.
-            </p>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {focusItems.length ? (
-              focusItems.map((item) => (
-                <div
-                  key={item.id}
-                  className="grid gap-3 rounded-md border bg-background p-4 shadow-sm sm:grid-cols-[1fr_auto] sm:items-center"
-                >
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-medium">{item.title}</p>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-xs ${getStatusBadgeClass(item.status)}`}
-                      >
-                        {item.status}
-                      </span>
-                    </div>
-                    <p className="text-sm text-muted-foreground">
-                      {item.id} - {item.subtitle}
-                    </p>
-                  </div>
-                  {formatAmount(item.amount) ? (
-                    <p className="font-semibold">{formatAmount(item.amount)}</p>
-                  ) : null}
-                </div>
-              ))
-            ) : (
-              <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
-                Keine offenen Aufgaben vorhanden.
-              </p>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Schnellstart</CardTitle>
-            <p className="text-sm text-muted-foreground">
-              Direkt in die wichtigsten lokalen Arbeitsbereiche springen.
-            </p>
-          </CardHeader>
-          <CardContent className="grid gap-2">
-            {quickActions.map((action) => {
-              const Icon = action.icon;
-              return (
-                <Button
-                  key={action.href}
-                  variant="outline"
-                  className="justify-start gap-2"
-                  asChild
-                >
-                  <Link to={action.href}>
-                    <Icon className="h-4 w-4" />
-                    {action.label}
-                  </Link>
-                </Button>
-              );
-            })}
-          </CardContent>
-        </Card>
-      </section>
-
-      <EntityList title="Aktuelle Aktivitäten" items={recent} />
+      <Suspense
+        fallback={
+          <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
+            Dashboard wird geladen...
+          </p>
+        }
+      >
+        <DesktopDashboardContent
+          metrics={metrics}
+          quickActions={quickActions}
+          focusItems={focusItems}
+          renderActivityList={() => (
+            <EntityList title="Aktuelle Aktivitäten" items={recent} />
+          )}
+        />
+        <SteeringDashboardBoard
+          store={store}
+          currentUserName={currentUser.name}
+          currentUserRole={currentUser.role}
+          onSaveApproval={onSaveApproval}
+        />
+        {canViewFinancials ? (
+          <ExecutiveDashboardBoard store={store} />
+        ) : null}
+      </Suspense>
     </Page>
   );
 }
@@ -3661,9 +6540,9 @@ function Page({
   children: ReactNode;
 }) {
   return (
-    <div className="mx-auto max-w-7xl space-y-5">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+    <div className="mx-auto min-w-0 max-w-7xl space-y-5">
+      <header className="flex min-w-0 max-w-full flex-col gap-3 [overflow-wrap:anywhere] sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0 max-w-full">
           <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
           <p className="text-sm text-muted-foreground">{description}</p>
         </div>
@@ -3685,7 +6564,25 @@ function EntityPage({
   onDelete,
   onCreateInvoiceCorrection,
   onCreateInvoiceFromQuote,
+  onCreateQuoteFromTenderText,
+  onCreateQuoteFromExcelCalculation,
+  onPreviewQuoteFromTenderText,
+  onSaveTenderRecipeTemplate,
+  onApproveCompanyArchiveExperiences,
+  onReconcileCompanyArchiveExperiences,
+  tenderRecipeTemplates = [],
+  onUpdateTenderRecipeTemplate,
+  onDeleteTenderRecipeTemplate,
+  customTenderTabularProfiles = [],
+  onSaveTenderTabularProfile,
+  onDeleteTenderTabularProfile,
+  tenderPlanReviews = [],
+  tenderPlanDocuments = [],
+  tenderPlanCalibrations = [],
+  onSaveTenderPlanReview,
   onRecordInvoiceReminder,
+  onValidateInvoiceEInvoice,
+  onOpenInvoiceEInvoiceArtifact,
   onImportDocument,
   onLinkDocument,
   onOpenDocument,
@@ -3700,12 +6597,13 @@ function EntityPage({
   projects = [],
   customers = [],
   invoices = [],
+  calculationProfile = defaultCalculationProfile,
 }: {
   title: string;
   description: string;
-  entityKey: keyof BetaStore;
+  entityKey: WorkspaceCollection;
   items: BetaEntity[];
-  onAdd: (title: string) => void;
+  onAdd: (title: string, customerId?: string) => void;
   onStatusChange: (id: string, status: string) => void;
   onTitleChange: (
     id: string,
@@ -3722,14 +6620,72 @@ function EntityPage({
   onDelete: (id: string) => void;
   onCreateInvoiceCorrection?: (id: string) => void;
   onCreateInvoiceFromQuote?: (id: string) => void;
+  onCreateQuoteFromTenderText?: (
+    sourceText: string,
+    recipes?: Partial<TenderCalculationRecipe>[],
+    lineItemCorrections?: Record<string, TenderLineItemCorrection>,
+    suggestionAdoptions?: TenderSuggestionAdoption[],
+  ) => void;
+  onCreateQuoteFromExcelCalculation?: (
+    draft: ExcelCalculationQuoteDraft,
+  ) => void;
+  onPreviewQuoteFromTenderText?: (
+    sourceText: string,
+    recipes?: Partial<TenderCalculationRecipe>[],
+    lineItemCorrections?: Record<string, TenderLineItemCorrection>,
+  ) => TenderImportSession | null;
+  onSaveTenderRecipeTemplate?: (
+    lineItem: TenderLineItem,
+    recipe: Partial<TenderCalculationRecipe>,
+  ) => void;
+  onApproveCompanyArchiveExperiences?: (
+    review: CompanyArchiveLearningReview,
+    experiences: CompanyArchiveApprovedExperience[],
+  ) => void;
+  onReconcileCompanyArchiveExperiences?: (
+    activeExperienceIds: string[],
+  ) => void;
+  tenderRecipeTemplates?: TenderExperienceRecord[];
+  onUpdateTenderRecipeTemplate?: (
+    id: string,
+    updates: {
+      templateName: string;
+      trade?: string;
+      recipe: Partial<TenderCalculationRecipe>;
+    },
+  ) => void;
+  onDeleteTenderRecipeTemplate?: (id: string) => void;
+  customTenderTabularProfiles?: TenderTabularProfile[];
+  onSaveTenderTabularProfile?: (
+    existingId: string | null,
+    input: {
+      name: string;
+      customer?: string;
+      headerAliases: Partial<Record<TenderTabularColumnKey, string[]>>;
+    },
+  ) => void;
+  onDeleteTenderTabularProfile?: (id: string) => void;
+  tenderPlanReviews?: TenderPlanReviewRecord[];
+  tenderPlanDocuments?: WorkspaceItem[];
+  tenderPlanCalibrations?: TenderPlanPageCalibrationRecord[];
+  onSaveTenderPlanReview?: (
+    review: TenderPlanReviewRecord,
+    document?: WorkspaceItem,
+    calibration?: TenderPlanPageCalibrationRecord,
+  ) => void;
   onRecordInvoiceReminder?: (id: string) => void;
+  onValidateInvoiceEInvoice?: (id: string) => void;
+  onOpenInvoiceEInvoiceArtifact?: (
+    id: string,
+    artifact: "xml" | "report" | "download-xml",
+  ) => void;
   onImportDocument?: () => void;
   onLinkDocument?: () => void;
   onOpenDocument?: (id: string) => void;
   onRelinkDocument?: (id: string) => void;
   onNotify?: (message: string) => void;
   placeholder: string;
-  statusOptions: string[];
+  statusOptions: readonly string[];
   emptyText: string;
   exportable?: boolean;
   printable?: boolean;
@@ -3737,13 +6693,60 @@ function EntityPage({
   projects?: BetaEntity[];
   customers?: BetaEntity[];
   invoices?: BetaEntity[];
+  calculationProfile?: CalculationProfile;
 }) {
   const [draft, setDraft] = useState("");
+  const [creationCustomerId, setCreationCustomerId] = useState("");
   const [filter, setFilter] = useState("");
+  const [tenderText, setTenderText] = useState("");
+  const [tenderRecipeDrafts, setTenderRecipeDrafts] = useState<
+    Record<string, TenderRecipeDraft>
+  >({});
+  const [tenderSuggestionAdoptions, setTenderSuggestionAdoptions] = useState<
+    Record<string, TenderSuggestionAdoption>
+  >({});
+  const [tenderItemDrafts, setTenderItemDrafts] = useState<
+    Record<string, TenderItemDraft>
+  >({});
+  const [tenderReviewDirty, setTenderReviewDirty] = useState(false);
+  const [tenderSourceFilename, setTenderSourceFilename] = useState("");
+  const [tenderTabularProfileId, setTenderTabularProfileId] =
+    useState<TenderTabularProfileSelection>("auto");
+  useEffect(() => {
+    if (
+      tenderTabularProfileId !== "auto" &&
+      !listTenderTabularProfiles(customTenderTabularProfiles).some(
+        (profile) => profile.id === tenderTabularProfileId,
+      )
+    ) {
+      setTenderTabularProfileId("auto");
+    }
+  }, [customTenderTabularProfiles, tenderTabularProfileId]);
+  const [tenderPreview, setTenderPreview] =
+    useState<TenderImportSession | null>(null);
+  const [tenderPositionQuery, setTenderPositionQuery] = useState("");
+  const [tenderPositionFilter, setTenderPositionFilter] =
+    useState<TenderPositionFilter>("all");
+  const [selectedTenderOrdinals, setSelectedTenderOrdinals] = useState<
+    string[]
+  >([]);
+  const [bulkTenderTemplateId, setBulkTenderTemplateId] = useState("");
+  const tenderKey = tenderPreview
+    ? getTenderWorkspaceKey(tenderPreview, tenderSourceFilename)
+    : "";
+  useEffect(() => {
+    if (
+      bulkTenderTemplateId &&
+      !tenderRecipeTemplates.some(
+        (template) => template.id === bulkTenderTemplateId,
+      )
+    ) {
+      setBulkTenderTemplateId("");
+    }
+  }, [bulkTenderTemplateId, tenderRecipeTemplates]);
+  const tenderFileInputRef = useRef<HTMLInputElement>(null);
   const [statusFilter, setStatusFilter] = useState("");
-  const [sortMode, setSortMode] = useState<"newest" | "title" | "status">(
-    "newest",
-  );
+  const [sortMode, setSortMode] = useState<EntitySortMode>("newest");
   const entityCopy = {
     projects: {
       plural: "Projekte",
@@ -3783,18 +6786,19 @@ function EntityPage({
   }[entityKey];
   const normalizedFilter = filter.trim().toLocaleLowerCase("de-DE");
   const filtered = useMemo(() => {
-    const nextItems = items.filter((item) =>
-      (!statusFilter || item.status === statusFilter) &&
-      (!normalizedFilter ||
-        [
-          item.id,
-          item.title,
-          item.subtitle,
-          item.status,
-          getEntityContextLabel(item, projects, customers) ?? "",
-        ].some((value) =>
-          value.toLocaleLowerCase("de-DE").includes(normalizedFilter),
-        )),
+    const nextItems = items.filter(
+      (item) =>
+        (!statusFilter || item.status === statusFilter) &&
+        (!normalizedFilter ||
+          [
+            item.id,
+            item.title,
+            item.subtitle,
+            item.status,
+            getEntityContextLabel(item, projects, customers) ?? "",
+          ].some((value) =>
+            value.toLocaleLowerCase("de-DE").includes(normalizedFilter),
+          )),
     );
 
     return [...nextItems].sort((left, right) => {
@@ -3817,643 +6821,735 @@ function EntityPage({
   const resultLabel = hasActiveFilter
     ? `${filtered.length} von ${items.length} ${entityCopy.dativePlural} sichtbar`
     : `${items.length} ${entityCopy.plural}`;
+  const requiresCustomer = entityKey === "projects" || entityKey === "quotes" || entityKey === "invoices";
+  const selectableCustomers = customers.filter((customer) =>
+    ["aktiv", "active"].includes(customer.status.trim().toLocaleLowerCase("de-DE")),
+  );
+  const submitDraft = () => {
+    const titleDraft = draft.trim();
+    if (!titleDraft) return;
+    if (requiresCustomer && !creationCustomerId) {
+      onNotify?.("Bitte zuerst einen aktiven Kunden aus den Firmendaten auswählen.");
+      return;
+    }
+    onAdd(titleDraft, creationCustomerId || undefined);
+    setDraft("");
+    if (requiresCustomer) setCreationCustomerId("");
+  };
+  const tenderRecipes = useMemo(
+    () =>
+      Object.entries(tenderRecipeDrafts).map(([lineItemOrdinal, values]) => ({
+        lineItemOrdinal,
+        materialCost: Number(values.materialCost?.replace(",", ".") || 0),
+        laborHours: Number(values.laborHours?.replace(",", ".") || 0),
+        laborRate: Number(values.laborRate?.replace(",", ".") || 0),
+        equipmentCost: Number(values.equipmentCost?.replace(",", ".") || 0),
+        subcontractorCost: Number(
+          values.subcontractorCost?.replace(",", ".") || 0,
+        ),
+        overheadPercent: Number(values.overheadPercent?.replace(",", ".") || 0),
+        riskPercent: Number(values.riskPercent?.replace(",", ".") || 0),
+        marginPercent: Number(values.marginPercent?.replace(",", ".") || 0),
+        explicitUnitPrice: Number(
+          values.explicitUnitPrice?.replace(",", ".") || 0,
+        ),
+      })),
+    [tenderRecipeDrafts],
+  );
+  const tenderLineItemCorrections = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(tenderItemDrafts).map(([ordinal, item]) => [
+          ordinal,
+          {
+            title: item.title,
+            quantity: parseTenderDraftNumber(item.quantity),
+            unit: item.unit || null,
+            type: item.type,
+          } satisfies TenderLineItemCorrection,
+        ]),
+      ),
+    [tenderItemDrafts],
+  );
+  const filteredTenderItems = useMemo(
+    () =>
+      filterTenderLineItems(
+        tenderPreview?.parseResult.document.items ?? [],
+        tenderPreview?.appliedRecipes ?? [],
+        tenderPositionQuery,
+        tenderPositionFilter,
+      ),
+    [tenderPositionFilter, tenderPositionQuery, tenderPreview],
+  );
+  const setTenderDraftsFromSession = (session: TenderImportSession) => {
+    setTenderItemDrafts(
+      Object.fromEntries(
+        session.parseResult.document.items.map((item) => [
+          item.ordinal,
+          {
+            title: item.title,
+            quantity:
+              typeof item.quantity === "number" ? String(item.quantity) : "",
+            unit: item.unit ?? "",
+            type: item.type,
+          } satisfies TenderItemDraft,
+        ]),
+      ),
+    );
+    setTenderReviewDirty(false);
+  };
+  const updateTenderItemDraft = (
+    ordinal: string,
+    field: keyof TenderItemDraft,
+    value: string,
+  ) => {
+    setTenderItemDrafts((current) => ({
+      ...current,
+      [ordinal]: {
+        ...current[ordinal],
+        [field]: value,
+      } as TenderItemDraft,
+    }));
+    setTenderSuggestionAdoptions((current) => {
+      if (!current[ordinal]) return current;
+      const next = { ...current };
+      delete next[ordinal];
+      return next;
+    });
+    setTenderReviewDirty(true);
+  };
+  const updateTenderRecipeDraft = (
+    ordinal: string,
+    field: keyof TenderCalculationRecipe,
+    value: string,
+  ) => {
+    if (field === "lineItemOrdinal") return;
+    setTenderRecipeDrafts((current) => ({
+      ...current,
+      [ordinal]: {
+        ...current[ordinal],
+        [field]: value,
+      },
+    }));
+    setTenderSuggestionAdoptions((current) => {
+      if (!current[ordinal]) return current;
+      const next = { ...current };
+      delete next[ordinal];
+      return next;
+    });
+    setTenderReviewDirty(true);
+  };
+  const applyTenderRecipeSuggestion = (
+    ordinal: string,
+    suggestion: TenderPriceSuggestion,
+  ) => {
+    setTenderRecipeDrafts((current) => ({
+      ...current,
+      [ordinal]: tenderRecipeToDraft(suggestion.recipe),
+    }));
+    setTenderSuggestionAdoptions((current) => ({
+      ...current,
+      [ordinal]: createTenderSuggestionAdoption(ordinal, suggestion),
+    }));
+    setTenderReviewDirty(true);
+  };
+  const automaticTenderPlan = useMemo(() => buildTenderAutomaticCalculationPlan(
+    tenderPreview?.parseResult.document.items ?? [],
+    tenderPreview?.suggestionsByOrdinal ?? {},
+    tenderRecipes,
+    new Date(),
+    calculationProfile,
+  ), [tenderPreview, tenderRecipes, calculationProfile]);
+  const applyAutomaticTenderPlan = () => {
+    if (!tenderPreview || tenderReviewDirty) return;
+    const plan = buildTenderAutomaticCalculationPlan(tenderPreview.parseResult.document.items, tenderPreview.suggestionsByOrdinal, tenderRecipes, new Date(), calculationProfile);
+    if (!plan.readyCount) return;
+    setTenderRecipeDrafts(current => ({ ...current, ...Object.fromEntries(plan.recipes.map(recipe => [recipe.lineItemOrdinal, tenderRecipeToDraft(recipe)])) }));
+    setTenderSuggestionAdoptions(current => ({ ...current, ...Object.fromEntries(plan.adoptions.map(({ ordinal, suggestion }) => [ordinal, createTenderSuggestionAdoption(ordinal, suggestion)])) }));
+    setTenderReviewDirty(true);
+    onNotify?.(`${plan.readyCount} Kostenansätze als Entwurf vorbereitet. Bestehende Eingaben bleiben erhalten. Bitte Änderungen prüfen; es wurde nichts versendet.`);
+  };
+  const toggleTenderSelection = (ordinal: string) => {
+    setSelectedTenderOrdinals((current) =>
+      current.includes(ordinal)
+        ? current.filter((item) => item !== ordinal)
+        : [...current, ordinal],
+    );
+  };
+  const selectVisibleTenderPositions = () => {
+    const visibleOrdinals = filteredTenderItems
+      .filter((item) => item.type !== "note")
+      .map((item) => item.ordinal);
+    setSelectedTenderOrdinals((current) =>
+      Array.from(new Set([...current, ...visibleOrdinals])),
+    );
+  };
+  const applyBulkTenderTemplate = () => {
+    if (
+      !tenderPreview ||
+      !bulkTenderTemplateId ||
+      !selectedTenderOrdinals.length
+    ) {
+      return;
+    }
+    const template = tenderRecipeTemplates.find(
+      (item) => item.id === bulkTenderTemplateId,
+    );
+    if (!template) {
+      onNotify?.("Die ausgewählte Kalkulationsvorlage wurde nicht gefunden.");
+      return;
+    }
+    if (
+      !window.confirm(
+        `Kalkulationsvorlage „${template.templateName ?? template.lineItem.title}“ auf ${selectedTenderOrdinals.length} ausgewählte Position${selectedTenderOrdinals.length === 1 ? "" : "en"} anwenden? Bestehende Kalkulationswerte werden überschrieben.`,
+      )
+    ) {
+      return;
+    }
+
+    const result = buildBulkTenderTemplateApplication(
+      tenderPreview.parseResult.document.items,
+      selectedTenderOrdinals,
+      template,
+    );
+    if (!result || !result.recipes.length) {
+      onNotify?.(
+        "Keine ausgewählte Position passt zu Einheit und Positionsart der Vorlage.",
+      );
+      return;
+    }
+
+    setTenderRecipeDrafts((current) => {
+      const next = { ...current };
+      for (const recipe of result.recipes) {
+        next[recipe.lineItemOrdinal] = tenderRecipeToDraft(recipe);
+      }
+      return next;
+    });
+    setTenderSuggestionAdoptions((current) => {
+      const next = { ...current };
+      for (const recipe of result.recipes) delete next[recipe.lineItemOrdinal];
+      return next;
+    });
+    setTenderReviewDirty(true);
+    setSelectedTenderOrdinals([]);
+    onNotify?.(
+      `Kalkulationsvorlage auf ${result.recipes.length} Position${result.recipes.length === 1 ? "" : "en"} angewendet.${result.skipped.length ? ` ${result.skipped.length} inkompatible Position${result.skipped.length === 1 ? " wurde" : "en wurden"} übersprungen.` : ""} Bitte Änderungen prüfen.`,
+    );
+  };
+  const handleTenderFileChange = async (
+    event: ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setTenderSourceFilename(file.name);
+    setTenderText("");
+    setTenderPreview(null);
+    setTenderRecipeDrafts({});
+    setTenderSuggestionAdoptions({});
+    setTenderItemDrafts({});
+    setTenderReviewDirty(false);
+    setSelectedTenderOrdinals([]);
+    setBulkTenderTemplateId("");
+
+    const lowerName = file.name.toLocaleLowerCase("de-DE");
+    if (file.type === "application/pdf" || lowerName.endsWith(".pdf")) {
+      try {
+        const { extractTenderTextFromPdfFile } =
+          await import("@/domain/tenderPdfImport");
+        const result = await extractTenderTextFromPdfFile(file);
+        if (!result.text) {
+          onNotify?.(
+            result.warnings[0] ?? "Aus dem PDF wurde kein Text erkannt.",
+          );
+          return;
+        }
+        setTenderText(result.text);
+        onNotify?.(
+          `PDF-LV wurde gelesen: ${result.pageCount} Seite${result.pageCount === 1 ? "" : "n"}. Bitte Positionen prüfen.`,
+        );
+      } catch {
+        onNotify?.("PDF-Datei konnte nicht gelesen werden.");
+      }
+      return;
+    }
+
+    if (
+      lowerName.endsWith(".x83") ||
+      lowerName.endsWith(".x84") ||
+      lowerName.endsWith(".xml")
+    ) {
+      try {
+        const { extractTenderTextFromGaebFile } =
+          await import("@/domain/tenderGaebImport");
+        const result = await extractTenderTextFromGaebFile(file);
+        if (!result.text) {
+          onNotify?.(
+            result.warnings[0] ??
+              "Aus der GAEB-Datei wurden keine Positionen erkannt.",
+          );
+          return;
+        }
+        setTenderText(result.text);
+        onNotify?.(
+          `GAEB-LV wurde gelesen: ${result.itemCount} Position${result.itemCount === 1 ? "" : "en"}. Bitte Positionen prüfen.`,
+        );
+      } catch {
+        onNotify?.("GAEB-Datei konnte nicht gelesen werden.");
+      }
+      return;
+    }
+
+    if (
+      lowerName.endsWith(".csv") ||
+      lowerName.endsWith(".xlsx") ||
+      lowerName.endsWith(".xls")
+    ) {
+      try {
+        const { extractTenderTextFromTabularFile } =
+          await import("@/domain/tenderTabularImport");
+        const result = await extractTenderTextFromTabularFile(file, {
+          profileId: tenderTabularProfileId,
+          customProfiles: customTenderTabularProfiles,
+        });
+        if (!result.text) {
+          onNotify?.(
+            result.warnings[0] ??
+              "Aus der Tabellen-Datei wurden keine Positionen erkannt.",
+          );
+          return;
+        }
+        setTenderText(result.text);
+        const warningSuffix = result.warnings.length
+          ? ` ${result.warnings.length} Hinweis${result.warnings.length === 1 ? "" : "e"} prüfen.`
+          : " Bitte Positionen prüfen.";
+        const profileSuffix =
+          result.profileId &&
+          result.profileId !== "standard" &&
+          result.profileName
+            ? ` mit Profil ${result.profileName}`
+            : "";
+        onNotify?.(
+          `Tabellen-LV wurde gelesen: ${result.itemCount} Position${result.itemCount === 1 ? "" : "en"}${result.sheetName ? ` aus ${result.sheetName}` : ""}${profileSuffix}.${warningSuffix}`,
+        );
+      } catch {
+        onNotify?.("Tabellen-Datei konnte nicht gelesen werden.");
+      }
+      return;
+    }
+
+    if (file.type.startsWith("text/") || lowerName.endsWith(".txt")) {
+      try {
+        const text = await file.text();
+        setTenderText(text);
+        onNotify?.("LV-Datei wurde geladen.");
+      } catch {
+        onNotify?.("LV-Datei konnte nicht gelesen werden.");
+      }
+      return;
+    }
+
+    onNotify?.("Diese LV-Dateiart wird noch nicht unterstützt.");
+  };
+
+  const entityListContent = (
+    <EntityList
+      title={title}
+      entityKey={entityKey}
+      items={filtered}
+      statusOptions={statusOptions}
+      onStatusChange={onStatusChange}
+      onTitleChange={onTitleChange}
+      onRelationChange={onRelationChange}
+      onDelete={onDelete}
+      onCreateInvoiceCorrection={onCreateInvoiceCorrection}
+      onCreateInvoiceFromQuote={onCreateInvoiceFromQuote}
+      onRecordInvoiceReminder={onRecordInvoiceReminder}
+      onValidateInvoiceEInvoice={onValidateInvoiceEInvoice}
+      onOpenInvoiceEInvoiceArtifact={onOpenInvoiceEInvoiceArtifact}
+      onExport={exportable ? downloadBetaEntityExport : undefined}
+      onDownloadPdf={
+        entityKey === "quotes" || entityKey === "invoices"
+          ? (nextEntityKey, item) =>
+              downloadBetaEntityPdf(nextEntityKey, item, onNotify)
+          : undefined
+      }
+      onPrint={
+        printable
+          ? (nextEntityKey, item) =>
+              openBetaPrintPreview(nextEntityKey, item, onNotify)
+          : undefined
+      }
+      onOpenDocument={onOpenDocument}
+      onRelinkDocument={onRelinkDocument}
+      projects={projects}
+      customers={customers}
+      invoices={invoices}
+      emptyText={
+        normalizedFilter
+          ? `Keine passenden ${entityCopy.plural} gefunden.`
+          : statusFilter
+            ? `Keine ${entityCopy.plural} mit Status ${statusFilter} vorhanden.`
+            : emptyText
+      }
+    />
+  );
 
   return (
     <Page title={title} description={description}>
-      <Card>
-        <CardContent className="grid gap-3 p-4 xl:grid-cols-[minmax(260px,1fr)_minmax(0,500px)] xl:items-start">
-          <div className="grid gap-2 sm:grid-cols-[minmax(220px,1fr)_auto]">
-            <Input
-              aria-label={placeholder}
-              value={draft}
-              placeholder={placeholder}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && draft.trim()) {
-                  onAdd(draft.trim());
-                  setDraft("");
-                }
+      <EntityWorkspaceToolbar
+        title={title}
+        placeholder={placeholder}
+        addLabel={entityCopy.addLabel}
+        draft={draft}
+        filter={filter}
+        statusFilter={statusFilter}
+        sortMode={sortMode}
+        statusOptions={statusOptions}
+        resultLabel={resultLabel}
+        hasActiveFilter={hasActiveFilter}
+        onDraftChange={setDraft}
+        onSubmitDraft={submitDraft}
+        onFilterChange={setFilter}
+        onStatusFilterChange={setStatusFilter}
+        onSortModeChange={setSortMode}
+        onClearFilters={() => {
+          setFilter("");
+          setStatusFilter("");
+        }}
+        onImportDocument={
+          entityKey === "documents" ? onImportDocument : undefined
+        }
+        onLinkDocument={entityKey === "documents" ? onLinkDocument : undefined}
+        canSubmit={!requiresCustomer || Boolean(creationCustomerId)}
+        creationContext={requiresCustomer ? (
+          <label className="grid gap-1 text-xs text-muted-foreground">
+            Kunde aus den Firmendaten
+            <select
+              aria-label={`Kunde für ${entityKey === "invoices" ? "neue Rechnung" : entityKey === "projects" ? "neues Projekt" : "neues Angebot"} auswählen`}
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
+              value={creationCustomerId}
+              onChange={(event) => setCreationCustomerId(event.target.value)}
+            >
+              <option value="">Aktiven Kunden auswählen…</option>
+              {selectableCustomers.map((customer) => (
+                <option key={customer.id} value={customer.id}>{customer.id} · {customer.title}</option>
+              ))}
+            </select>
+            {!selectableCustomers.length ? <span>Kein aktiver Kunde vorhanden. Bitte zuerst unter „Kunden“ anlegen und prüfen.</span> : null}
+          </label>
+        ) : undefined}
+      />
+      {entityListContent}
+      {moduleSummary}
+      {entityKey === "quotes" ? (
+        <Suspense
+          fallback={
+            <div className="h-24 animate-pulse rounded-md border bg-muted/30" />
+          }
+        >
+          <CompanyArchiveImportPanel
+            onNotify={onNotify}
+            onApproveExperiences={onApproveCompanyArchiveExperiences}
+            onReconcileExperiences={onReconcileCompanyArchiveExperiences}
+          />
+        </Suspense>
+      ) : null}
+      {entityKey === "quotes" && onCreateQuoteFromTenderText ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">
+              Angebot aus LV vorbereiten
+            </CardTitle>
+            <p className="text-sm text-muted-foreground">
+              LV-Text einfügen, Positionen lokal erkennen und als prüfbaren
+              Angebotsentwurf anlegen. Preise aus Erfahrungswerten werden nicht
+              automatisch übernommen.
+            </p>
+          </CardHeader>
+          <CardContent className="grid min-w-0 gap-3 p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
+            <input
+              ref={tenderFileInputRef}
+              aria-label="LV-Datei auswählen"
+              className="hidden"
+              type="file"
+              accept=".txt,.csv,.xlsx,.xls,.pdf,.x83,.x84,.xml,text/plain,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/pdf,application/xml,text/xml"
+              onChange={handleTenderFileChange}
+            />
+            <Textarea
+              aria-label="LV-Text für Angebot einfügen"
+              className="min-h-32"
+              value={tenderText}
+              placeholder="LV-Text mit Ordnungszahlen, Kurztexten, Mengen und Einheiten einfügen"
+              onChange={(event) => {
+                setTenderText(event.target.value);
+                setTenderSourceFilename("");
+                setTenderPreview(null);
+                setTenderRecipeDrafts({});
+                setTenderSuggestionAdoptions({});
+                setTenderItemDrafts({});
+                setTenderReviewDirty(false);
+                setSelectedTenderOrdinals([]);
               }}
             />
-            <Button
-              onClick={() => {
-                if (!draft.trim()) return;
-                onAdd(draft.trim());
-                setDraft("");
-              }}
-            >
-              {entityCopy.addLabel}
-            </Button>
-            {entityKey === "documents" && onImportDocument ? (
-              <Button
-                variant="outline"
-                onClick={onImportDocument}
-              >
-                Datei importieren
-              </Button>
-            ) : null}
-            {entityKey === "documents" && onLinkDocument ? (
-              <Button
-                variant="outline"
-                onClick={onLinkDocument}
-              >
-                Datei verlinken
-              </Button>
-            ) : null}
-          </div>
-          <div className="grid min-w-0 gap-2 md:grid-cols-[minmax(150px,1fr)_140px_160px]">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-              <Input
-                aria-label={`${title} filtern`}
-                className="pl-9"
-                value={filter}
-                placeholder={`${title} filtern`}
-                onChange={(event) => setFilter(event.target.value)}
-              />
-            </div>
-            <div>
-              <select
-                aria-label={`${title} nach Status filtern`}
-                className="h-10 w-full rounded-md border bg-background px-3 text-sm"
-                value={statusFilter}
-                onChange={(event) => setStatusFilter(event.target.value)}
-              >
-                <option value="">Alle Status</option>
-                {statusOptions.map((status) => (
-                  <option key={status} value={status}>
-                    {status}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <select
-                aria-label={`${title} sortieren`}
-                className="h-10 w-full rounded-md border bg-background px-3 text-sm"
-                value={sortMode}
-                onChange={(event) =>
-                  setSortMode(
-                    event.target.value === "title" ||
-                      event.target.value === "status"
-                      ? event.target.value
-                      : "newest",
-                  )
-                }
-              >
-                <option value="newest">Neueste zuerst</option>
-                <option value="title">Name A-Z</option>
-                <option value="status">Status A-Z</option>
-              </select>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 md:col-span-full">
-              <p className="text-xs text-muted-foreground" role="status">
-                {resultLabel}
-              </p>
-              {hasActiveFilter ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setFilter("");
-                    setStatusFilter("");
-                  }}
+            <div className="flex flex-col gap-2">
+              <label className="grid gap-1 text-xs text-muted-foreground">
+                Tabellenprofil für CSV, XLS und XLSX
+                <select
+                  aria-label="Tabellenprofil für LV-Import"
+                  className="h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  value={tenderTabularProfileId}
+                  onChange={(event) =>
+                    setTenderTabularProfileId(event.target.value)
+                  }
                 >
-                  Filter löschen
-                </Button>
+                  <option value="auto">Automatisch erkennen</option>
+                  {listTenderTabularProfiles(customTenderTabularProfiles).map(
+                    (profile) => (
+                      <option key={profile.id} value={profile.id}>
+                        {profile.name}
+                      </option>
+                    ),
+                  )}
+                </select>
+              </label>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => tenderFileInputRef.current?.click()}
+              >
+                LV-Datei auswählen
+              </Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  const preview = onPreviewQuoteFromTenderText?.(
+                    tenderText,
+                    tenderRecipes,
+                    tenderLineItemCorrections,
+                  );
+                  setTenderPreview(preview ?? null);
+                  if (preview) setTenderDraftsFromSession(preview);
+                }}
+                disabled={!tenderText.trim() || !onPreviewQuoteFromTenderText}
+              >
+                {tenderReviewDirty ? "Änderungen prüfen" : "LV prüfen"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  if (!tenderPreview) return;
+                  onCreateQuoteFromTenderText(
+                    tenderText,
+                    tenderRecipes,
+                    tenderLineItemCorrections,
+                    Object.values(tenderSuggestionAdoptions),
+                  );
+                  setTenderText("");
+                  setTenderSourceFilename("");
+                  setTenderRecipeDrafts({});
+                  setTenderSuggestionAdoptions({});
+                  setTenderItemDrafts({});
+                  setTenderReviewDirty(false);
+                  setSelectedTenderOrdinals([]);
+                  setTenderPreview(null);
+                }}
+                disabled={!tenderPreview || tenderReviewDirty}
+              >
+                Angebotsentwurf anlegen
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!tenderPreview || tenderReviewDirty}
+                onClick={() => {
+                  if (!tenderPreview) return;
+                  const payload = buildTenderReviewExport(tenderPreview, {
+                    sourceFilename: tenderSourceFilename || undefined,
+                  });
+                  downloadJsonFile(
+                    getTenderReviewFilenameStem(tenderPreview),
+                    payload,
+                  );
+                  onNotify?.("LV-Prüfdatei wurde als JSON exportiert.");
+                }}
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                LV-Prüfung als JSON
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!tenderPreview || tenderReviewDirty}
+                onClick={() => {
+                  if (!tenderPreview) return;
+                  const payload = buildTenderReviewExport(tenderPreview, {
+                    sourceFilename: tenderSourceFilename || undefined,
+                  });
+                  downloadCsvFile(
+                    getTenderReviewFilenameStem(tenderPreview),
+                    tenderReviewExportToCsv(payload),
+                  );
+                  onNotify?.("LV-Prüfdatei wurde als CSV exportiert.");
+                }}
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                LV-Prüfung als CSV
+              </Button>
+              <p className="max-w-64 text-xs text-muted-foreground">
+                Bedarfspositionen und fehlende Kalkulationsansätze bleiben
+                prüfpflichtig.
+              </p>
+              {tenderReviewDirty ? (
+                <p className="max-w-64 text-xs font-medium text-amber-700">
+                  Positions- und Kalkulationsänderungen müssen vor Export oder
+                  Angebotsanlage erneut geprüft werden.
+                </p>
               ) : null}
             </div>
-          </div>
-        </CardContent>
-      </Card>
-      {moduleSummary}
-      <EntityList
-        title={title}
-        entityKey={entityKey}
-        items={filtered}
-        statusOptions={statusOptions}
-        onStatusChange={onStatusChange}
-        onTitleChange={onTitleChange}
-        onRelationChange={onRelationChange}
-        onDelete={onDelete}
-        onCreateInvoiceCorrection={onCreateInvoiceCorrection}
-        onCreateInvoiceFromQuote={onCreateInvoiceFromQuote}
-        onRecordInvoiceReminder={onRecordInvoiceReminder}
-        onExport={exportable ? downloadBetaEntityExport : undefined}
-        onPrint={
-          printable
-            ? (nextEntityKey, item) =>
-                openBetaPrintPreview(nextEntityKey, item, onNotify)
-            : undefined
-        }
-        onOpenDocument={onOpenDocument}
-        onRelinkDocument={onRelinkDocument}
-        projects={projects}
-        customers={customers}
-        invoices={invoices}
-        emptyText={
-          normalizedFilter
-            ? `Keine passenden ${entityCopy.plural} gefunden.`
-            : statusFilter
-              ? `Keine ${entityCopy.plural} mit Status ${statusFilter} vorhanden.`
-            : emptyText
-        }
-      />
-    </Page>
-  );
-}
-
-function ProjectModuleSummary({
-  projects,
-  customers,
-}: {
-  projects: BetaEntity[];
-  customers: BetaEntity[];
-}) {
-  const active = projects.filter((item) => item.status === "Aktiv").length;
-  const paused = projects.filter((item) => item.status === "Pausiert").length;
-  const completed = projects.filter(
-    (item) => item.status === "Abgeschlossen",
-  ).length;
-  const projectVolume = projects.reduce((sum, item) => sum + (item.amount ?? 0), 0);
-  const newestProject = projects[0];
-  const linkedProjects = projects.filter((item) => item.customerId).length;
-
-  return (
-    <section className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Projektstatus</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Lokaler Überblick über aktive, pausierte und abgeschlossene Projekte.
-          </p>
-        </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-3">
-          {[
-            ["Aktiv", active],
-            ["Pausiert", paused],
-            ["Abgeschlossen", completed],
-          ].map(([label, value]) => (
-            <div key={label} className="rounded-md border bg-background p-3">
-              <p className="text-sm text-muted-foreground">{label}</p>
-              <p className="mt-1 text-2xl font-semibold">{value}</p>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Projektkontext</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Projektvolumen, Kundenzuordnung und letzter Bearbeitungsstand.
-          </p>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="rounded-md border bg-background p-3">
-            <p className="text-sm text-muted-foreground">Lokales Projektvolumen</p>
-            <p className="mt-1 text-2xl font-semibold">
-              {formatAmount(projectVolume) ?? "0 €"}
-            </p>
-          </div>
-          <div className="rounded-md border bg-background p-3">
-            <p className="text-sm text-muted-foreground">Mit Kunde verknüpft</p>
-            <p className="mt-1 text-2xl font-semibold">{linkedProjects}</p>
-            <p className="text-xs text-muted-foreground">
-              {customers.length} Kunden lokal verfügbar
-            </p>
-          </div>
-          {newestProject ? (
-            <div className="rounded-md bg-muted p-3 text-sm">
-              <p className="font-medium">Zuletzt oben in der Liste</p>
-              <p className="text-muted-foreground">
-                {newestProject.id} - Status {newestProject.status}
-              </p>
-            </div>
-          ) : (
-            <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-              Noch kein Projekt vorhanden.
-            </p>
-          )}
-        </CardContent>
-      </Card>
-    </section>
-  );
-}
-
-function CustomerModuleSummary({
-  customers,
-  projects,
-  quotes,
-}: {
-  customers: BetaEntity[];
-  projects: BetaEntity[];
-  quotes: BetaEntity[];
-}) {
-  const active = customers.filter((item) => item.status === "Aktiv").length;
-  const prospects = customers.filter((item) => item.status === "Interessent").length;
-  const archived = customers.filter((item) => item.status === "Archiviert").length;
-  const linkedProjects = projects.filter((item) => item.customerId).length;
-  const linkedQuotes = quotes.filter((item) => item.customerId).length;
-
-  return (
-    <section className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Kundenstatus</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Lokale Kundenbasis für Projekte und Angebote.
-          </p>
-        </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-3">
-          {[
-            ["Aktiv", active],
-            ["Interessent", prospects],
-            ["Archiviert", archived],
-          ].map(([label, value]) => (
-            <div key={label} className="rounded-md border bg-background p-3">
-              <p className="text-sm text-muted-foreground">{label}</p>
-              <p className="mt-1 text-2xl font-semibold">{value}</p>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Beziehungen</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Verknüpfte Projekte und Angebote bleiben lokal nachvollziehbar.
-          </p>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-            <div className="rounded-md border bg-background p-3">
-              <p className="text-sm text-muted-foreground">Lokale Projekte</p>
-              <p className="mt-1 text-2xl font-semibold">{linkedProjects}</p>
-            </div>
-            <div className="rounded-md border bg-background p-3">
-              <p className="text-sm text-muted-foreground">Lokale Angebote</p>
-              <p className="mt-1 text-2xl font-semibold">{linkedQuotes}</p>
-            </div>
-          </div>
-          <p className="rounded-md bg-muted p-3 text-sm text-muted-foreground">
-            Kundendaten bleiben lokal gespeichert und sind nach
-            Reload oder Desktop-Neustart weiter verfügbar.
-          </p>
-        </CardContent>
-      </Card>
-    </section>
-  );
-}
-
-function QuoteModuleSummary({
-  quotes,
-  projects,
-  customers,
-}: {
-  quotes: BetaEntity[];
-  projects: BetaEntity[];
-  customers: BetaEntity[];
-}) {
-  const draft = quotes.filter((item) => item.status === "Entwurf").length;
-  const sent = quotes.filter((item) => item.status === "Gesendet").length;
-  const accepted = quotes.filter((item) => item.status === "Angenommen").length;
-  const quoteVolume = quotes.reduce((sum, item) => sum + (item.amount ?? 0), 0);
-  const linkedQuotes = quotes.filter((item) => item.customerId || item.projectId).length;
-
-  return (
-    <section className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Angebotspipeline</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Lokale Angebotsstände von Entwurf bis Annahme.
-          </p>
-        </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-3">
-          {[
-            ["Entwurf", draft],
-            ["Gesendet", sent],
-            ["Angenommen", accepted],
-          ].map(([label, value]) => (
-            <div key={label} className="rounded-md border bg-background p-3">
-              <p className="text-sm text-muted-foreground">{label}</p>
-              <p className="mt-1 text-2xl font-semibold">{value}</p>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Ausgabe & Kontext</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Angebote können lokal als Exportdatei gesichert werden.
-          </p>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="rounded-md border bg-background p-3">
-            <p className="text-sm text-muted-foreground">Lokales Angebotsvolumen</p>
-            <p className="mt-1 text-2xl font-semibold">
-              {formatAmount(quoteVolume) ?? "0 €"}
-            </p>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-            <div className="rounded-md bg-muted p-3 text-sm">
-              <p className="font-medium">Verknüpfte Angebote</p>
-              <p className="text-muted-foreground">
-                {linkedQuotes} mit Kunde oder Projekt. Basis: {customers.length}{" "}
-                Kunden, {projects.length} Projekte.
-              </p>
-            </div>
-            <p className="rounded-md bg-muted p-3 text-sm text-muted-foreground">
-              Die lokale Druckansicht und Exportdatei sind für die
-              Vorabprüfung verfügbar.
-            </p>
-          </div>
-        </CardContent>
-      </Card>
-    </section>
-  );
-}
-
-function InvoiceModuleSummary({
-  invoices,
-  quotes,
-  projects,
-  customers,
-}: {
-  invoices: BetaEntity[];
-  quotes: BetaEntity[];
-  projects: BetaEntity[];
-  customers: BetaEntity[];
-}) {
-  const open = invoices.filter((item) => item.status === "Offen");
-  const paid = invoices.filter((item) => item.status === "Bezahlt").length;
-  const exported = invoices.filter((item) => item.status === "Exportiert").length;
-  const finalized = invoices.filter((item) => isFinalizedInvoice(item)).length;
-  const overdue = invoices.filter((item) => isInvoiceOverdue(item)).length;
-  const openVolume = open.reduce((sum, item) => sum + (item.amount ?? 0), 0);
-  const totalVolume = invoices.reduce((sum, item) => sum + (item.amount ?? 0), 0);
-  const linkedInvoices = invoices.filter(
-    (item) => item.customerId || item.projectId,
-  ).length;
-
-  return (
-    <section className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Rechnungsstatus</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Lokale Ausgangsrechnungen mit Status, Summen und Kontext.
-          </p>
-        </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-3">
-          {[
-            ["Offen", open.length],
-            ["Bezahlt", paid],
-            ["Exportiert", exported],
-            ["Finalisiert", finalized],
-            ["Überfällig", overdue],
-          ].map(([label, value]) => (
-            <div key={label} className="rounded-md border bg-background p-3">
-              <p className="text-sm text-muted-foreground">{label}</p>
-              <p className="mt-1 text-2xl font-semibold">{value}</p>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Druck & Summen</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Rechnungen nutzen das lokale Drucklayout mit Briefkopf und Brieffuß.
-          </p>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-            <div className="rounded-md border bg-background p-3">
-              <p className="text-sm text-muted-foreground">Offene Summe</p>
-              <p className="mt-1 text-2xl font-semibold">
-                {formatAmount(openVolume) ?? "0 €"}
-              </p>
-            </div>
-            <div className="rounded-md border bg-background p-3">
-              <p className="text-sm text-muted-foreground">Rechnungsvolumen</p>
-              <p className="mt-1 text-2xl font-semibold">
-                {formatAmount(totalVolume) ?? "0 €"}
-              </p>
-            </div>
-          </div>
-          <p className="rounded-md bg-muted p-3 text-sm text-muted-foreground">
-            Verknüpft: {linkedInvoices} Rechnungen. Grundlage lokal verfügbar:{" "}
-            {customers.length} Kunden, {quotes.length} Angebote und{" "}
-            {projects.length} Projekte. Die lokale Druckansicht nutzt das
-            gespeicherte Drucklayout.
-          </p>
-        </CardContent>
-      </Card>
-    </section>
-  );
-}
-
-function CalendarModuleSummary({
-  appointments,
-  projects,
-  customers,
-}: {
-  appointments: BetaEntity[];
-  projects: BetaEntity[];
-  customers: BetaEntity[];
-}) {
-  const planned = appointments.filter((item) => item.status === "Geplant");
-  const completed = appointments.filter((item) => item.status === "Erledigt").length;
-  const canceled = appointments.filter((item) => item.status === "Abgesagt").length;
-  const linkedAppointments = appointments.filter(
-    (item) => item.customerId || item.projectId,
-  ).length;
-  const nextAppointment = planned
-    .slice()
-    .sort((a, b) => a.date.localeCompare(b.date))[0];
-
-  return (
-    <section className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Terminstatus</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Lokale Terminplanung mit Projekt- und Kundenbezug.
-          </p>
-        </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-3">
-          {[
-            ["Geplant", planned.length],
-            ["Erledigt", completed],
-            ["Abgesagt", canceled],
-          ].map(([label, value]) => (
-            <div key={label} className="rounded-md border bg-background p-3">
-              <p className="text-sm text-muted-foreground">{label}</p>
-              <p className="mt-1 text-2xl font-semibold">{value}</p>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Nächster Termin</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Der nächste geplante Termin bleibt direkt sichtbar.
-          </p>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {nextAppointment ? (
-            <div className="rounded-md border bg-background p-3">
-              <p className="text-sm text-muted-foreground">Als nächstes geplant</p>
-              <p className="mt-1 font-semibold">{nextAppointment.title}</p>
-              <p className="text-sm text-muted-foreground">
-                {nextAppointment.date} - {nextAppointment.subtitle}
-              </p>
-            </div>
-          ) : (
-            <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-              Kein geplanter Termin vorhanden.
-            </p>
-          )}
-          <p className="rounded-md bg-muted p-3 text-sm text-muted-foreground">
-            Verknüpft: {linkedAppointments} Termine. Basis: {projects.length}{" "}
-            Projekte und {customers.length} Kunden.
-          </p>
-        </CardContent>
-      </Card>
-    </section>
-  );
-}
-
-function DocumentModuleSummary({
-  documents,
-  projects,
-  customers,
-}: {
-  documents: BetaEntity[];
-  projects: BetaEntity[];
-  customers: BetaEntity[];
-}) {
-  const available = documents.filter((item) => item.status === "Verfügbar").length;
-  const checked = documents.filter((item) => item.status === "Geprüft").length;
-  const archived = documents.filter((item) => item.status === "Archiviert").length;
-  const imported = documents.filter((item) => item.documentSource === "imported").length;
-  const linked = documents.filter((item) => item.documentSource === "linked").length;
-  const missing = documents.filter((item) => item.missing).length;
-  const assigned = documents.filter((item) => item.projectId || item.customerId).length;
-
-  return (
-    <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Dokumentenstatus</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Lokale Dokumenteinträge. Dateien können importiert oder
-            mit ihrem bestehenden Speicherort verlinkt werden.
-          </p>
-        </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-3">
-          {[
-            ["Verfügbar", available],
-            ["Geprüft", checked],
-            ["Archiviert", archived],
-          ].map(([label, value]) => (
-            <div key={label} className="rounded-md border bg-background p-3">
-              <p className="text-sm text-muted-foreground">{label}</p>
-              <p className="mt-1 text-2xl font-semibold">{value}</p>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Lokale Dateien</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Importierte Dateien werden in den Bauplan-Buddy-Ordner kopiert;
-            verlinkte Dateien bleiben am Originalspeicherort.
-          </p>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-            <div className="rounded-md border bg-background p-3">
-              <p className="text-sm text-muted-foreground">Importiert</p>
-              <p className="mt-1 text-2xl font-semibold">{imported}</p>
-            </div>
-            <div className="rounded-md border bg-background p-3">
-              <p className="text-sm text-muted-foreground">Verlinkt</p>
-              <p className="mt-1 text-2xl font-semibold">{linked}</p>
-            </div>
-          </div>
-          <p className="rounded-md bg-muted p-3 text-sm text-muted-foreground">
-            Datei fehlt: {missing}. Zugeordnet: {assigned}. Backups sichern
-            verfügbare lokale Datei-Inhalte mit.
-          </p>
-        </CardContent>
-      </Card>
-    </section>
-  );
-}
-
-function PrintSettingsPreview({ settings }: { settings: PrintSettings }) {
-  const printLayout = getPrintLayout(settings);
-  const isLandscape = settings.orientation === "landscape";
-
-  return (
-    <div
-      aria-label="Drucklayout Vorschau"
-      className="rounded-md border bg-background p-4 text-sm"
-      role="region"
-    >
-      <div className="mb-3 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-        <span>Druckvorschau</span>
-        <span>{printLayout.label}</span>
-      </div>
-      <div
-        className={`mx-auto rounded-sm border bg-white p-4 shadow-sm ${
-          isLandscape ? "aspect-[1.414/1] max-w-[360px]" : "aspect-[1/1.414] max-w-[260px]"
-        }`}
-      >
-        <div className="flex items-start justify-between gap-4 border-b pb-3">
-          <div className={getPrintBrandPreviewClass(settings)}>
-            {settings.logoDataUrl ? (
-              <img
-                alt={settings.logoName ? `Logo ${settings.logoName}` : "Logo"}
-                className={getPrintLogoPreviewClass(settings)}
-                src={settings.logoDataUrl}
-              />
+            {tenderPreview ? (
+              <div className="min-w-0 space-y-3 rounded-md border bg-background p-3 lg:col-span-full">
+                <div className="grid gap-2 text-sm sm:grid-cols-4">
+                  <div>
+                    <p className="text-xs text-muted-foreground">LV</p>
+                    <p className="font-medium">
+                      {tenderPreview.parseResult.document.lvName ||
+                        "Ohne LV-Name"}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Projekt</p>
+                    <p className="font-medium">
+                      {tenderPreview.parseResult.document.projectName ||
+                        "Nicht erkannt"}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Positionen</p>
+                    <p className="font-medium">
+                      {tenderPreview.parseResult.document.items.length}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">
+                      Entwurfssumme
+                    </p>
+                    <p className="font-medium">
+                      {formatAmount(tenderPreview.quoteDraft.amount) ?? "–"}
+                    </p>
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Alle erkannten LV-Positionen sind prüfbar; die Tabelle bleibt
+                  bei großen LVs scrollbar.
+                </p>
+                <Suspense
+                  fallback={
+                    <div
+                      className="min-h-80 rounded-md border bg-muted/20"
+                      aria-label="LV-Prüftabelle wird geladen"
+                    />
+                  }
+                >
+                  <TenderPositionWorkbench
+                    tenderKey={tenderKey}
+                    allItemCount={
+                      tenderPreview.parseResult.document.items.length
+                    }
+                    items={filteredTenderItems}
+                    suggestionsByOrdinal={tenderPreview.suggestionsByOrdinal}
+                    warnings={tenderPreview.warnings}
+                    itemDrafts={tenderItemDrafts}
+                    recipeDrafts={tenderRecipeDrafts}
+                    recipes={tenderRecipes}
+                    templates={tenderRecipeTemplates}
+                    planReviews={tenderPlanReviews}
+                    planDocuments={tenderPlanDocuments}
+                    planCalibrations={tenderPlanCalibrations}
+                    reviewDirty={tenderReviewDirty}
+                    automaticPlan={automaticTenderPlan}
+                    onApplyAutomaticPlan={applyAutomaticTenderPlan}
+                    query={tenderPositionQuery}
+                    filter={tenderPositionFilter}
+                    selectedOrdinals={selectedTenderOrdinals}
+                    bulkTemplateId={bulkTenderTemplateId}
+                    onQueryChange={setTenderPositionQuery}
+                    onFilterChange={setTenderPositionFilter}
+                    onResetFilters={() => {
+                      setTenderPositionQuery("");
+                      setTenderPositionFilter("all");
+                    }}
+                    onSelectVisible={selectVisibleTenderPositions}
+                    onClearSelection={() => setSelectedTenderOrdinals([])}
+                    onToggleSelection={toggleTenderSelection}
+                    onBulkTemplateChange={setBulkTenderTemplateId}
+                    onApplyBulkTemplate={applyBulkTenderTemplate}
+                    onItemChange={updateTenderItemDraft}
+                    onRecipeChange={updateTenderRecipeDraft}
+                    onApplySuggestion={applyTenderRecipeSuggestion}
+                    onSaveTemplate={onSaveTenderRecipeTemplate}
+                    onSavePlanReview={onSaveTenderPlanReview}
+                  />
+                </Suspense>
+              </div>
             ) : null}
-            <p className="whitespace-pre-line text-xs font-medium leading-relaxed">
-              {settings.letterhead}
-            </p>
-          </div>
-          <div className="text-right text-[10px] font-semibold uppercase text-muted-foreground">
-            Lokale Vorschau
-            <br />
-            {settings.paperSize}
-          </div>
-        </div>
-        <div className="py-5">
-          <p className="text-sm font-semibold">Angebot / Rechnung</p>
-          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-            Diese Vorschau zeigt Briefkopf, Brieffuß, Ausrichtung und
-            Druckabstand. Der Drucker wird anschließend im Betriebssystem
-            gewählt.
-          </p>
-        </div>
-        <div className="border-t pt-3 text-[10px] leading-relaxed text-muted-foreground">
-          <p className="whitespace-pre-line">{settings.footer}</p>
-        </div>
-      </div>
-    </div>
+          </CardContent>
+        </Card>
+      ) : null}
+      {entityKey === "quotes" &&
+      onUpdateTenderRecipeTemplate &&
+      onDeleteTenderRecipeTemplate ? (
+        <Suspense
+          fallback={
+            <div
+              className="min-h-28 rounded-md border bg-card"
+              aria-label="Kalkulationsvorlagen werden geladen"
+            />
+          }
+        >
+          <TenderTemplateManager
+            templates={tenderRecipeTemplates}
+            onUpdate={onUpdateTenderRecipeTemplate}
+            onDelete={onDeleteTenderRecipeTemplate}
+          />
+        </Suspense>
+      ) : null}
+      {entityKey === "quotes" &&
+      onSaveTenderTabularProfile &&
+      onDeleteTenderTabularProfile ? (
+        <Suspense
+          fallback={
+            <div
+              className="min-h-28 rounded-md border bg-card"
+              aria-label="Eigene Tabellenprofile werden geladen"
+            />
+          }
+        >
+          <TenderTabularProfileManager
+            profiles={customTenderTabularProfiles}
+            onSave={onSaveTenderTabularProfile}
+            onDelete={onDeleteTenderTabularProfile}
+          />
+        </Suspense>
+      ) : null}
+      {entityKey === "quotes" ? (
+        <Suspense
+          fallback={
+            <div
+              className="min-h-56 rounded-md border bg-card"
+              aria-label="Schnellkalkulation wird geladen"
+            />
+          }
+        >
+          <ExcelCalculationWorkbench
+            onCreateQuoteDraft={onCreateQuoteFromExcelCalculation}
+            calculationProfile={calculationProfile}
+          />
+        </Suspense>
+      ) : null}
+    </Page>
   );
 }
 
@@ -4469,7 +7565,10 @@ function EntityList({
   onCreateInvoiceCorrection,
   onCreateInvoiceFromQuote,
   onRecordInvoiceReminder,
+  onValidateInvoiceEInvoice,
+  onOpenInvoiceEInvoiceArtifact,
   onExport,
+  onDownloadPdf,
   onPrint,
   onOpenDocument,
   onRelinkDocument,
@@ -4479,9 +7578,9 @@ function EntityList({
   emptyText = "Noch keine Einträge vorhanden.",
 }: {
   title: string;
-  entityKey?: keyof BetaStore;
+  entityKey?: WorkspaceCollection;
   items: BetaEntity[];
-  statusOptions?: string[];
+  statusOptions?: readonly string[];
   onStatusChange?: (id: string, status: string) => void;
   onTitleChange?: (
     id: string,
@@ -4499,8 +7598,14 @@ function EntityList({
   onCreateInvoiceCorrection?: (id: string) => void;
   onCreateInvoiceFromQuote?: (id: string) => void;
   onRecordInvoiceReminder?: (id: string) => void;
-  onExport?: (entityKey: keyof BetaStore, item: BetaEntity) => void;
-  onPrint?: (entityKey: keyof BetaStore, item: BetaEntity) => void;
+  onValidateInvoiceEInvoice?: (id: string) => void;
+  onOpenInvoiceEInvoiceArtifact?: (
+    id: string,
+    artifact: "xml" | "report" | "download-xml",
+  ) => void;
+  onExport?: (entityKey: WorkspaceCollection, item: BetaEntity) => void;
+  onDownloadPdf?: (entityKey: "quotes" | "invoices", item: BetaEntity) => void;
+  onPrint?: (entityKey: WorkspaceCollection, item: BetaEntity) => void;
   onOpenDocument?: (id: string) => void;
   onRelinkDocument?: (id: string) => void;
   projects?: BetaEntity[];
@@ -4512,18 +7617,35 @@ function EntityList({
   const [editingTitle, setEditingTitle] = useState("");
   const [editingSubtitle, setEditingSubtitle] = useState("");
   const [editingAmount, setEditingAmount] = useState("");
+  const [editingLineItemsText, setEditingLineItemsText] = useState("");
   const [editingAmountError, setEditingAmountError] = useState("");
   const [editingCustomerFields, setEditingCustomerFields] = useState({
     customerEmail: "",
     customerPhone: "",
-    customerAddress: "",
+    customerStreet: "",
+    customerPostalCode: "",
+    customerCity: "",
+    customerCountryCode: "",
   });
   const [editingInvoiceFields, setEditingInvoiceFields] = useState({
     supplierName: "",
-    supplierAddress: "",
+    supplierStreet: "",
+    supplierPostalCode: "",
+    supplierCity: "",
+    supplierCountryCode: "",
     supplierTaxId: "",
+    supplierPhone: "",
+    supplierElectronicAddress: "",
+    supplierElectronicAddressScheme: "",
     recipientName: "",
-    recipientAddress: "",
+    recipientStreet: "",
+    recipientPostalCode: "",
+    recipientCity: "",
+    recipientCountryCode: "",
+    recipientElectronicAddress: "",
+    recipientElectronicAddressScheme: "",
+    recipientTaxId: "",
+    buyerReference: "",
     invoiceNumber: "",
     quoteValidUntil: "",
     issueDate: "",
@@ -4537,12 +7659,16 @@ function EntityList({
     reductionNote: "",
     taxExemptionNote: "",
     reverseChargeNote: "",
+    reverseCharge13b: "",
+    reverseChargeEvidence: "",
   });
   const [editingInvoiceError, setEditingInvoiceError] = useState("");
   const amountErrorId = editingId ? `${editingId}-amount-error` : undefined;
   const invoiceErrorId = editingId ? `${editingId}-invoice-error` : undefined;
   const canEditAmount =
-    entityKey === "projects" || entityKey === "quotes" || entityKey === "invoices";
+    entityKey === "projects" ||
+    entityKey === "quotes" ||
+    entityKey === "invoices";
   const canEditCustomerDetails = entityKey === "customers";
   const canEditQuoteDetails = entityKey === "quotes";
   const canEditInvoiceDetails = entityKey === "invoices";
@@ -4552,21 +7678,42 @@ function EntityList({
     setEditingTitle(item.title);
     setEditingSubtitle(item.subtitle);
     setEditingAmount(
-      typeof item.amount === "number" ? String(Math.round(item.amount)) : "",
+      typeof item.amount === "number" ? String(item.amount) : "",
+    );
+    setEditingLineItemsText(
+      serializeCommercialLineItems(getCommercialLineItems(item)),
     );
     setEditingAmountError("");
     setEditingInvoiceError("");
     setEditingCustomerFields({
       customerEmail: item.customerEmail ?? item.subtitle ?? "",
       customerPhone: item.customerPhone ?? "",
-      customerAddress: item.customerAddress ?? "",
+      customerStreet: item.customerPostalAddress?.street ?? "",
+      customerPostalCode: item.customerPostalAddress?.postalCode ?? "",
+      customerCity: item.customerPostalAddress?.city ?? "",
+      customerCountryCode: item.customerPostalAddress?.countryCode ?? "",
     });
     setEditingInvoiceFields({
       supplierName: item.supplierName ?? "",
-      supplierAddress: item.supplierAddress ?? "",
+      supplierStreet: item.supplierPostalAddress?.street ?? "",
+      supplierPostalCode: item.supplierPostalAddress?.postalCode ?? "",
+      supplierCity: item.supplierPostalAddress?.city ?? "",
+      supplierCountryCode: item.supplierPostalAddress?.countryCode ?? "",
       supplierTaxId: item.supplierTaxId ?? "",
+      supplierPhone: item.supplierPhone ?? "",
+      supplierElectronicAddress: item.supplierElectronicAddress ?? "",
+      supplierElectronicAddressScheme:
+        item.supplierElectronicAddressScheme ?? "",
       recipientName: item.recipientName ?? "",
-      recipientAddress: item.recipientAddress ?? "",
+      recipientStreet: item.recipientPostalAddress?.street ?? "",
+      recipientPostalCode: item.recipientPostalAddress?.postalCode ?? "",
+      recipientCity: item.recipientPostalAddress?.city ?? "",
+      recipientCountryCode: item.recipientPostalAddress?.countryCode ?? "",
+      recipientElectronicAddress: item.recipientElectronicAddress ?? "",
+      recipientElectronicAddressScheme:
+        item.recipientElectronicAddressScheme ?? "",
+      recipientTaxId: item.recipientTaxId ?? "",
+      buyerReference: item.buyerReference ?? "",
       invoiceNumber: item.invoiceNumber || item.id,
       quoteValidUntil: item.quoteValidUntil || addDaysToIsoDate(item.date, 30),
       issueDate: item.date,
@@ -4583,11 +7730,12 @@ function EntityList({
       discountDays:
         typeof item.discountDays === "number" ? String(item.discountDays) : "0",
       serviceDescription: item.serviceDescription || item.subtitle,
-      taxRate:
-        typeof item.taxRate === "number" ? String(item.taxRate) : "19",
+      taxRate: typeof item.taxRate === "number" ? String(item.taxRate) : "19",
       reductionNote: item.reductionNote ?? "",
       taxExemptionNote: item.taxExemptionNote ?? "",
       reverseChargeNote: item.reverseChargeNote ?? "",
+      reverseCharge13b: item.reverseChargeConfirmation ? "yes" : "",
+      reverseChargeEvidence: item.reverseChargeConfirmation?.evidence ?? "",
     });
   };
 
@@ -4596,19 +7744,36 @@ function EntityList({
     setEditingTitle("");
     setEditingSubtitle("");
     setEditingAmount("");
+    setEditingLineItemsText("");
     setEditingAmountError("");
     setEditingInvoiceError("");
     setEditingCustomerFields({
       customerEmail: "",
       customerPhone: "",
-      customerAddress: "",
+      customerStreet: "",
+      customerPostalCode: "",
+      customerCity: "",
+      customerCountryCode: "",
     });
     setEditingInvoiceFields({
       supplierName: "",
-      supplierAddress: "",
+      supplierStreet: "",
+      supplierPostalCode: "",
+      supplierCity: "",
+      supplierCountryCode: "",
       supplierTaxId: "",
+      supplierPhone: "",
+      supplierElectronicAddress: "",
+      supplierElectronicAddressScheme: "",
       recipientName: "",
-      recipientAddress: "",
+      recipientStreet: "",
+      recipientPostalCode: "",
+      recipientCity: "",
+      recipientCountryCode: "",
+      recipientElectronicAddress: "",
+      recipientElectronicAddressScheme: "",
+      recipientTaxId: "",
+      buyerReference: "",
       invoiceNumber: "",
       quoteValidUntil: "",
       issueDate: "",
@@ -4622,11 +7787,31 @@ function EntityList({
       reductionNote: "",
       taxExemptionNote: "",
       reverseChargeNote: "",
+      reverseCharge13b: "",
+      reverseChargeEvidence: "",
     });
   };
 
   const saveEditing = (item: BetaEntity) => {
     const parsedAmount = parseLocalAmountInput(editingAmount);
+    const parsedLineItems =
+      entityKey === "quotes" || entityKey === "invoices"
+        ? parseCommercialLineItemsText(editingLineItemsText)
+        : { items: [], errors: [] };
+    const hasEditedLineItems = editingLineItemsText.trim().length > 0;
+    if (hasEditedLineItems && parsedLineItems.errors.length > 0) {
+      setEditingAmountError(parsedLineItems.errors[0]);
+      return;
+    }
+    const computedLineItemsAmount = hasEditedLineItems
+      ? getCommercialLineItemsNetAmount({
+          lineItems: parsedLineItems.items,
+        } as BetaEntity)
+      : null;
+    const lineItemsChanged =
+      hasEditedLineItems &&
+      JSON.stringify(parsedLineItems.items) !==
+        JSON.stringify(getCommercialLineItems(item));
     if (
       canEditAmount &&
       entityKey === "invoices" &&
@@ -4643,7 +7828,8 @@ function EntityList({
       );
       return;
     }
-    const parsedTaxRate = parseLocalAmountInput(editingInvoiceFields.taxRate);
+    const applyReverseCharge = canEditInvoiceDetails && editingInvoiceFields.reverseCharge13b === "yes";
+    const parsedTaxRate = parseLocalAmountInput(applyReverseCharge ? "0" : editingInvoiceFields.taxRate);
     if (
       canEditInvoiceDetails &&
       (!parsedTaxRate.ok ||
@@ -4712,7 +7898,10 @@ function EntityList({
         )
       : 0;
     const discountPercent = parsedDiscountPercent.ok
-      ? Math.min(MAX_DISCOUNT_PERCENT, Math.max(0, parsedDiscountPercent.value ?? 0))
+      ? Math.min(
+          MAX_DISCOUNT_PERCENT,
+          Math.max(0, parsedDiscountPercent.value ?? 0),
+        )
       : 0;
     const discountDays = parsedDiscountDays.ok
       ? Math.min(
@@ -4742,13 +7931,59 @@ function EntityList({
       );
       return;
     }
+    const supplierPostalAddress = normalizeOptionalPostalAddress({
+      street: editingInvoiceFields.supplierStreet,
+      postalCode: editingInvoiceFields.supplierPostalCode,
+      city: editingInvoiceFields.supplierCity,
+      countryCode: editingInvoiceFields.supplierCountryCode,
+    });
+    const recipientPostalAddress = normalizeOptionalPostalAddress({
+      street: editingInvoiceFields.recipientStreet,
+      postalCode: editingInvoiceFields.recipientPostalCode,
+      city: editingInvoiceFields.recipientCity,
+      countryCode: editingInvoiceFields.recipientCountryCode,
+    });
+    const customerPostalAddress = normalizeOptionalPostalAddress({
+      street: editingCustomerFields.customerStreet,
+      postalCode: editingCustomerFields.customerPostalCode,
+      city: editingCustomerFields.customerCity,
+      countryCode: editingCustomerFields.customerCountryCode,
+    });
+    const supplierVat = germanVatIdentifier(editingInvoiceFields.supplierTaxId);
+    const recipientVat = germanVatIdentifier(editingInvoiceFields.recipientTaxId);
+    const reverseChargeEvidence = editingInvoiceFields.reverseChargeEvidence.trim();
+    const reverseChargeConfirmation = applyReverseCharge ? normalizeReverseChargeConfirmation({
+      evidence: reverseChargeEvidence,
+      confirmedAt: item.reverseChargeConfirmation?.evidence === reverseChargeEvidence &&
+        item.supplierTaxId === supplierVat && item.recipientTaxId === recipientVat
+        ? item.reverseChargeConfirmation.confirmedAt : new Date().toISOString(),
+    }) : undefined;
     const invoiceUpdates = canEditInvoiceDetails
       ? {
           supplierName: editingInvoiceFields.supplierName.trim(),
-          supplierAddress: editingInvoiceFields.supplierAddress.trim(),
-          supplierTaxId: editingInvoiceFields.supplierTaxId.trim(),
+          supplierAddress:
+            formatPostalAddress(supplierPostalAddress) ||
+            item.supplierAddress?.trim() ||
+            "",
+          supplierPostalAddress,
+          supplierTaxId: (applyReverseCharge ? supplierVat : undefined) ?? editingInvoiceFields.supplierTaxId.trim(),
+          supplierPhone: editingInvoiceFields.supplierPhone.trim(),
+          supplierElectronicAddress:
+            editingInvoiceFields.supplierElectronicAddress.trim(),
+          supplierElectronicAddressScheme:
+            editingInvoiceFields.supplierElectronicAddressScheme.trim(),
           recipientName: editingInvoiceFields.recipientName.trim(),
-          recipientAddress: editingInvoiceFields.recipientAddress.trim(),
+          recipientAddress:
+            formatPostalAddress(recipientPostalAddress) ||
+            item.recipientAddress?.trim() ||
+            "",
+          recipientPostalAddress,
+          recipientElectronicAddress:
+            editingInvoiceFields.recipientElectronicAddress.trim(),
+          recipientElectronicAddressScheme:
+            editingInvoiceFields.recipientElectronicAddressScheme.trim(),
+          recipientTaxId: recipientVat ?? editingInvoiceFields.recipientTaxId.trim(),
+          buyerReference: editingInvoiceFields.buyerReference.trim(),
           invoiceNumber: editingInvoiceFields.invoiceNumber.trim() || item.id,
           date: editingInvoiceFields.issueDate.trim(),
           serviceDate: editingInvoiceFields.serviceDate.trim(),
@@ -4757,10 +7992,11 @@ function EntityList({
           discountPercent,
           discountDays,
           serviceDescription: editingInvoiceFields.serviceDescription.trim(),
-          taxRate: parsedTaxRate.ok ? parsedTaxRate.value ?? 19 : 19,
+          taxRate: parsedTaxRate.ok ? (parsedTaxRate.value ?? 19) : 19,
           reductionNote: editingInvoiceFields.reductionNote.trim(),
           taxExemptionNote: editingInvoiceFields.taxExemptionNote.trim(),
-          reverseChargeNote: editingInvoiceFields.reverseChargeNote.trim(),
+          reverseChargeNote: applyReverseCharge ? reverseChargeNotice : editingInvoiceFields.reverseChargeNote.trim(),
+          reverseChargeConfirmation,
         }
       : undefined;
     const quoteUpdates = canEditQuoteDetails
@@ -4774,11 +8010,33 @@ function EntityList({
       ? {
           customerEmail: editingCustomerFields.customerEmail.trim(),
           customerPhone: editingCustomerFields.customerPhone.trim(),
-          customerAddress: editingCustomerFields.customerAddress.trim(),
+          customerAddress:
+            formatPostalAddress(customerPostalAddress) ||
+            item.customerAddress?.trim() ||
+            "",
+          customerPostalAddress,
         }
       : undefined;
     const entityUpdates = invoiceUpdates ?? quoteUpdates ?? customerUpdates;
+    const commercialUpdates =
+      entityKey === "quotes" || entityKey === "invoices"
+        ? {
+            ...entityUpdates,
+            lineItems: hasEditedLineItems ? parsedLineItems.items : undefined,
+            ...(entityKey === "quotes" && lineItemsChanged
+              ? {
+                  tenderCalculationSnapshot: undefined,
+                  tenderSuggestionAdoptions: undefined,
+                }
+              : {}),
+          }
+        : entityUpdates;
     if (invoiceUpdates) {
+      const reverseIssue = applyReverseCharge ? localReverseChargeIssue(invoiceUpdates) : undefined;
+      if (reverseIssue) {
+        setEditingInvoiceError(reverseIssue);
+        return;
+      }
       const duplicateInvoice = findDuplicateInvoiceNumber(
         items,
         invoiceUpdates.invoiceNumber,
@@ -4796,9 +8054,11 @@ function EntityList({
         title: editingTitle.trim(),
         subtitle: editingSubtitle.trim(),
         amount:
-          canEditAmount && parsedAmount.ok
-            ? parsedAmount.value ?? undefined
-            : item.amount,
+          computedLineItemsAmount ??
+          (canEditAmount && parsedAmount.ok
+            ? (parsedAmount.value ?? undefined)
+            : item.amount),
+        lineItems: hasEditedLineItems ? parsedLineItems.items : item.lineItems,
       });
       if (!requiredStatus.complete) {
         setEditingInvoiceError(
@@ -4812,8 +8072,9 @@ function EntityList({
       item.id,
       editingTitle,
       editingSubtitle,
-      canEditAmount && parsedAmount.ok ? parsedAmount.value : undefined,
-      entityUpdates,
+      computedLineItemsAmount ??
+        (canEditAmount && parsedAmount.ok ? parsedAmount.value : undefined),
+      commercialUpdates,
     );
     cancelEditing();
   };
@@ -4826,6 +8087,10 @@ function EntityList({
         ...current,
         [field]: value,
       };
+      if (field === "reverseCharge13b" && value === "" && current.reverseChargeNote === reverseChargeNotice) {
+        next.reverseChargeNote = "";
+        if (current.taxRate === "0") next.taxRate = String(readBillingProfile().defaultTaxRate);
+      }
       if (field === "paymentTermsDays") {
         const parsedDays = parseLocalAmountInput(value);
         if (parsedDays.ok && parsedDays.value !== null) {
@@ -4875,784 +8140,332 @@ function EntityList({
               entityKey === "invoices" && isFinalizedInvoice(item);
             const invoiceCorrection =
               entityKey === "invoices" && isCorrectionInvoice(item);
+            const invoiceOverdue =
+              entityKey === "invoices" && isInvoiceOverdue(item);
             const hasInvoiceCorrection =
               entityKey === "invoices" &&
-              items.some((candidate) => candidate.correctionOfInvoiceId === item.id);
+              items.some(
+                (candidate) => candidate.correctionOfInvoiceId === item.id,
+              );
             const hasInvoiceFromQuote =
               entityKey === "quotes" &&
               invoices.some((invoice) => invoice.quoteId === item.id);
+            const contextLabel = getEntityContextLabel(
+              item,
+              projects,
+              customers,
+            );
 
             return (
-            <div
-              key={item.id}
-              className="grid gap-4 rounded-md border bg-background p-4 lg:grid-cols-[minmax(260px,1fr)_auto] lg:items-start"
-            >
-              <div>
-                {editingId === item.id ? (
-                  <div
-                    className={`grid gap-2 lg:items-center ${
-                      canEditAmount
-                        ? "lg:grid-cols-[minmax(180px,1fr)_minmax(220px,1.3fr)_minmax(140px,0.6fr)_auto]"
-                        : "lg:grid-cols-[minmax(180px,1fr)_minmax(220px,1.3fr)_auto]"
-                    }`}
-                  >
-                    <Input
-                      aria-label={`Titel für ${item.title} bearbeiten`}
-                      value={editingTitle}
-                      onChange={(event) => setEditingTitle(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") saveEditing(item);
-                        if (event.key === "Escape") cancelEditing();
-                      }}
-                    />
-                    <Input
-                      aria-label={`Beschreibung für ${item.title} bearbeiten`}
-                      value={editingSubtitle}
-                      onChange={(event) => setEditingSubtitle(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") saveEditing(item);
-                        if (event.key === "Escape") cancelEditing();
-                      }}
-                    />
-                    {canEditAmount ? (
-                      <Input
-                        aria-label={`Betrag für ${item.title} bearbeiten`}
-                        inputMode="decimal"
-                        value={editingAmount}
-                        placeholder="Betrag"
-                        aria-invalid={editingAmountError ? "true" : undefined}
-                        aria-describedby={
-                          editingAmountError ? amountErrorId : undefined
+              <div
+                key={item.id}
+                aria-label={`Eintrag ${item.title}`}
+                className="grid gap-4 rounded-md border bg-background p-4 lg:grid-cols-[minmax(260px,1fr)_auto] lg:items-start"
+              >
+                <div className="min-w-0">
+                  {editingId === item.id ? (
+                    <div className="grid min-w-0 gap-4">
+                      <EntityBasicEditFields
+                        itemTitle={item.title}
+                        title={editingTitle}
+                        subtitle={editingSubtitle}
+                        amount={editingAmount}
+                        amountError={editingAmountError}
+                        amountErrorId={amountErrorId}
+                        lineItemsText={editingLineItemsText}
+                        canEditAmount={canEditAmount}
+                        canEditLineItems={
+                          canEditQuoteDetails || canEditInvoiceDetails
                         }
-                        onChange={(event) => {
-                          setEditingAmount(event.target.value);
+                        onTitleChange={setEditingTitle}
+                        onSubtitleChange={setEditingSubtitle}
+                        onAmountChange={(value) => {
+                          setEditingAmount(value);
                           setEditingAmountError("");
                         }}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") saveEditing(item);
-                          if (event.key === "Escape") cancelEditing();
+                        onLineItemsChange={(value) => {
+                          setEditingLineItemsText(value);
+                          setEditingAmountError("");
                         }}
+                        onSave={() => saveEditing(item)}
+                        onCancel={cancelEditing}
                       />
-                    ) : null}
-                    <div className="flex gap-2">
-                      <Button size="sm" onClick={() => saveEditing(item)}>
-                        Speichern
-                      </Button>
-                      <Button variant="outline" size="sm" onClick={cancelEditing}>
-                        Abbrechen
-                      </Button>
+                      {canEditCustomerDetails ? (
+                        <CustomerEditFields
+                          values={editingCustomerFields}
+                          onChange={(field, value) =>
+                            setEditingCustomerFields((current) => ({
+                              ...current,
+                              [field]: value,
+                            }))
+                          }
+                        />
+                      ) : null}
+                      {canEditQuoteDetails ? (
+                        <QuoteConditionsEditFields
+                          values={editingInvoiceFields}
+                          error={editingInvoiceError}
+                          errorId={invoiceErrorId}
+                          onChange={updateEditingInvoiceField}
+                        />
+                      ) : null}
+                      {canEditInvoiceDetails ? (
+                        <Suspense
+                          fallback={
+                            <div className="h-48 rounded-md border bg-muted/20 lg:col-span-full" />
+                          }
+                        >
+                          <InvoiceRequiredEditFields
+                            values={editingInvoiceFields}
+                            error={editingInvoiceError}
+                            errorId={invoiceErrorId}
+                            onChange={updateEditingInvoiceField}
+                          />
+                        </Suspense>
+                      ) : null}
                     </div>
-                    {editingAmountError ? (
-                      <p
-                        id={amountErrorId}
-                        className="text-sm text-destructive lg:col-span-full"
-                        role="alert"
+                  ) : null}
+                  <EntityItemHeader
+                    item={item}
+                    contextLabel={contextLabel}
+                    showTitle={editingId !== item.id}
+                  />
+                  {entityKey === "customers" ? (
+                    <CustomerContactPreview customer={item} />
+                  ) : null}
+                  {entityKey === "quotes" ? (
+                    <>
+                      <Suspense
+                        fallback={
+                          <div className="mt-2 h-12 rounded-md border bg-muted/20" />
+                        }
                       >
-                        {editingAmountError}
-                      </p>
-                    ) : null}
-                    {canEditCustomerDetails ? (
-                      <div className="grid gap-3 rounded-md border bg-muted/40 p-3 lg:col-span-full">
-                        <div>
-                          <p className="text-sm font-semibold">Kundendaten</p>
-                          <p className="text-xs text-muted-foreground">
-                            Anschrift und Kontakt werden lokal gespeichert und
-                            für Angebote sowie Rechnungen wiederverwendet.
-                          </p>
-                        </div>
-                        <div className="grid gap-2 md:grid-cols-2">
-                          <Input
-                            aria-label="E-Mail für Kunde"
-                            value={editingCustomerFields.customerEmail}
-                            placeholder="E-Mail"
-                            onChange={(event) =>
-                              setEditingCustomerFields((current) => ({
-                                ...current,
-                                customerEmail: event.target.value,
-                              }))
-                            }
+                        <QuoteConditionsPreview
+                          item={item}
+                          conditionWarnings={getQuoteConditionWarnings(item)}
+                          formatAmount={formatAmount}
+                        />
+                      </Suspense>
+                      {item.tenderCalculationSnapshot ? (
+                        <Suspense
+                          fallback={
+                            <div className="mt-3 h-9 rounded-md border bg-muted/20" />
+                          }
+                        >
+                          <QuoteCalculationSnapshotPreview
+                            snapshot={item.tenderCalculationSnapshot}
                           />
-                          <Input
-                            aria-label="Telefon für Kunde"
-                            value={editingCustomerFields.customerPhone}
-                            placeholder="Telefon"
-                            onChange={(event) =>
-                              setEditingCustomerFields((current) => ({
-                                ...current,
-                                customerPhone: event.target.value,
-                              }))
-                            }
-                          />
-                          <Textarea
-                            aria-label="Anschrift für Kunde"
-                            className="md:col-span-2"
-                            value={editingCustomerFields.customerAddress}
-                            placeholder="Anschrift"
-                            rows={3}
-                            onChange={(event) =>
-                              setEditingCustomerFields((current) => ({
-                                ...current,
-                                customerAddress: event.target.value,
-                              }))
-                            }
-                          />
-                        </div>
-                      </div>
-                    ) : null}
-                    {canEditQuoteDetails ? (
-                      <div className="grid gap-3 rounded-md border bg-muted/40 p-3 lg:col-span-full">
-                        <div>
-                          <p className="text-sm font-semibold">
-                            Angebotskonditionen
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            Diese Werte werden in Export und Druckansicht
-                            gespeichert.
-                          </p>
-                        </div>
-                        <div className="grid gap-2 md:grid-cols-3">
-                          <Input
-                            aria-label="Angebot gültig bis"
-                            type="date"
-                            value={editingInvoiceFields.quoteValidUntil}
-                            onChange={(event) =>
-                              updateEditingInvoiceField(
-                                "quoteValidUntil",
-                                event.target.value,
-                              )
-                            }
-                          />
-                          <Input
-                            aria-label="Zahlungsziel nach Rechnung in Tagen"
-                            inputMode="numeric"
-                            value={editingInvoiceFields.paymentTermsDays}
-                            placeholder="Zahlungsziel nach Rechnung"
-                            onChange={(event) =>
-                              updateEditingInvoiceField(
-                                "paymentTermsDays",
-                                event.target.value,
-                              )
-                            }
-                          />
-                          <Input
-                            aria-label="Angebotsrabatt in Prozent"
-                            inputMode="decimal"
-                            value={editingInvoiceFields.discountPercent}
-                            placeholder="Rabatt in Prozent"
-                            onChange={(event) =>
-                              updateEditingInvoiceField(
-                                "discountPercent",
-                                event.target.value,
-                              )
-                            }
-                          />
-                        </div>
-                        {editingInvoiceError ? (
-                          <p
-                            id={invoiceErrorId}
-                            className="text-sm text-destructive"
-                            role="alert"
-                          >
-                            {editingInvoiceError}
-                          </p>
-                        ) : null}
-                      </div>
-                    ) : null}
-                    {canEditInvoiceDetails ? (
-                      <div className="grid gap-3 rounded-md border bg-muted/40 p-3 lg:col-span-full">
-                        <div>
-                          <p className="text-sm font-semibold">
-                            Rechnungspflichtangaben
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            Diese Angaben werden für Export und Druckansicht
-                            gespeichert. Finale GoBD-/E-Rechnungsfreigabe folgt
-                            separat.
-                          </p>
-                        </div>
-                        <div className="grid gap-2 md:grid-cols-2">
-                          <Input
-                            aria-label="Leistendes Unternehmen"
-                            value={editingInvoiceFields.supplierName}
-                            placeholder="Leistendes Unternehmen"
-                            onChange={(event) =>
-                              updateEditingInvoiceField(
-                                "supplierName",
-                                event.target.value,
-                              )
-                            }
-                          />
-                          <Input
-                            aria-label="Steuernummer oder USt-IdNr."
-                            value={editingInvoiceFields.supplierTaxId}
-                            placeholder="Steuernummer oder USt-IdNr."
-                            onChange={(event) =>
-                              updateEditingInvoiceField(
-                                "supplierTaxId",
-                                event.target.value,
-                              )
-                            }
-                          />
-                          <Textarea
-                            aria-label="Anschrift leistendes Unternehmen"
-                            value={editingInvoiceFields.supplierAddress}
-                            placeholder="Anschrift leistendes Unternehmen"
-                            rows={3}
-                            onChange={(event) =>
-                              updateEditingInvoiceField(
-                                "supplierAddress",
-                                event.target.value,
-                              )
-                            }
-                          />
-                          <Textarea
-                            aria-label="Anschrift Rechnungsempfänger"
-                            value={editingInvoiceFields.recipientAddress}
-                            placeholder="Anschrift Rechnungsempfänger"
-                            rows={3}
-                            onChange={(event) =>
-                              updateEditingInvoiceField(
-                                "recipientAddress",
-                                event.target.value,
-                              )
-                            }
-                          />
-                          <Input
-                            aria-label="Rechnungsempfänger"
-                            value={editingInvoiceFields.recipientName}
-                            placeholder="Rechnungsempfänger"
-                            onChange={(event) =>
-                              updateEditingInvoiceField(
-                                "recipientName",
-                                event.target.value,
-                              )
-                            }
-                          />
-                          <Input
-                            aria-label="Rechnungsnummer"
-                            value={editingInvoiceFields.invoiceNumber}
-                            placeholder="Rechnungsnummer"
-                            onChange={(event) =>
-                              updateEditingInvoiceField(
-                                "invoiceNumber",
-                                event.target.value,
-                              )
-                            }
-                          />
-                          <Input
-                            aria-label="Ausstellungsdatum"
-                            type="date"
-                            value={editingInvoiceFields.issueDate}
-                            onChange={(event) =>
-                              updateEditingInvoiceField(
-                                "issueDate",
-                                event.target.value,
-                              )
-                            }
-                          />
-                          <Input
-                            aria-label="Leistungsdatum"
-                            type="date"
-                            value={editingInvoiceFields.serviceDate}
-                            onChange={(event) =>
-                              updateEditingInvoiceField(
-                                "serviceDate",
-                                event.target.value,
-                              )
-                            }
-                          />
-                          <Input
-                            aria-label="Fälligkeitsdatum"
-                            type="date"
-                            value={editingInvoiceFields.dueDate}
-                            onChange={(event) =>
-                              updateEditingInvoiceField(
-                                "dueDate",
-                                event.target.value,
-                              )
-                            }
-                          />
-                          <Input
-                            aria-label="Zahlungsziel in Tagen"
-                            inputMode="numeric"
-                            value={editingInvoiceFields.paymentTermsDays}
-                            placeholder="Zahlungsziel in Tagen"
-                            onChange={(event) =>
-                              updateEditingInvoiceField(
-                                "paymentTermsDays",
-                                event.target.value,
-                              )
-                            }
-                          />
-                          <Input
-                            aria-label="Steuersatz"
-                            inputMode="decimal"
-                            value={editingInvoiceFields.taxRate}
-                            placeholder="Steuersatz"
-                            onChange={(event) =>
-                              updateEditingInvoiceField(
-                                "taxRate",
-                                event.target.value,
-                              )
-                            }
-                          />
-                          <Input
-                            aria-label="Rabatt oder Skonto in Prozent"
-                            inputMode="decimal"
-                            value={editingInvoiceFields.discountPercent}
-                            placeholder="Rabatt oder Skonto in Prozent"
-                            onChange={(event) =>
-                              updateEditingInvoiceField(
-                                "discountPercent",
-                                event.target.value,
-                              )
-                            }
-                          />
-                          <Input
-                            aria-label="Skontofrist in Tagen"
-                            inputMode="numeric"
-                            value={editingInvoiceFields.discountDays}
-                            placeholder="Skontofrist in Tagen"
-                            onChange={(event) =>
-                              updateEditingInvoiceField(
-                                "discountDays",
-                                event.target.value,
-                              )
-                            }
-                          />
-                          <Textarea
-                            aria-label="Leistungsbeschreibung"
-                            className="md:col-span-2"
-                            value={editingInvoiceFields.serviceDescription}
-                            placeholder="Leistungsbeschreibung"
-                            rows={3}
-                            onChange={(event) =>
-                              updateEditingInvoiceField(
-                                "serviceDescription",
-                                event.target.value,
-                              )
-                            }
-                          />
-                          <Input
-                            aria-label="Minderung oder Skonto"
-                            value={editingInvoiceFields.reductionNote}
-                            placeholder="Minderung oder Skonto, falls relevant"
-                            onChange={(event) =>
-                              updateEditingInvoiceField(
-                                "reductionNote",
-                                event.target.value,
-                              )
-                            }
-                          />
-                          <Input
-                            aria-label="Steuerbefreiungshinweis"
-                            value={editingInvoiceFields.taxExemptionNote}
-                            placeholder="Steuerbefreiungshinweis, falls relevant"
-                            onChange={(event) =>
-                              updateEditingInvoiceField(
-                                "taxExemptionNote",
-                                event.target.value,
-                              )
-                            }
-                          />
-                          <Input
-                            aria-label="Reverse-Charge-Hinweis"
-                            className="md:col-span-2"
-                            value={editingInvoiceFields.reverseChargeNote}
-                            placeholder="Reverse-Charge-Hinweis, falls relevant"
-                            onChange={(event) =>
-                              updateEditingInvoiceField(
-                                "reverseChargeNote",
-                                event.target.value,
-                              )
-                            }
-                          />
-                        </div>
-                        {editingInvoiceError ? (
-                          <p
-                            id={invoiceErrorId}
-                            className="text-sm text-destructive"
-                            role="alert"
-                          >
-                            {editingInvoiceError}
-                          </p>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-medium">{item.title}</p>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-xs ${getStatusBadgeClass(item.status)}`}
-                    >
-                      {item.status}
-                    </span>
-                  </div>
-                )}
-                <p className="text-sm text-muted-foreground">
-                  {item.id} - {item.subtitle} - {item.date}
-                </p>
-                {getEntityContextLabel(item, projects, customers) ? (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Kontext: {getEntityContextLabel(item, projects, customers)}
-                  </p>
-                ) : null}
-                {entityKey === "customers" ? (
-                  <div className="mt-2 rounded-md border bg-muted/40 p-2 text-xs text-muted-foreground">
-                    {item.customerEmail ? (
-                      <div className="mb-1">E-Mail: {item.customerEmail}</div>
-                    ) : null}
-                    {item.customerPhone ? (
-                      <div className="mb-1">Telefon: {item.customerPhone}</div>
-                    ) : null}
-                    {item.customerAddress ? (
-                      <div className="whitespace-pre-line">
-                        Anschrift: {item.customerAddress}
-                      </div>
-                    ) : (
-                      <div>Anschrift noch nicht hinterlegt.</div>
-                    )}
-                  </div>
-                ) : null}
-                {entityKey === "quotes" ? (
-                  <div className="mt-2 rounded-md border bg-muted/40 p-2 text-xs text-muted-foreground">
-                    {getQuoteConditionWarnings(item).length > 0 ? (
-                      <div className="mb-1 font-medium text-amber-700">
-                        Konditionen prüfen:{" "}
-                        {getQuoteConditionWarnings(item).join(", ")}.
-                      </div>
-                    ) : null}
-                    {item.quoteValidUntil ? (
-                      <div className="mb-1">
-                        Angebot gültig bis {item.quoteValidUntil}.
-                      </div>
-                    ) : null}
-                    {getQuotePaymentTermsDays(item) !== null ? (
-                      <div className="mb-1">
-                        Zahlungsziel nach Rechnung:{" "}
-                        {getQuotePaymentTermsDays(item)} Tage.
-                      </div>
-                    ) : null}
-                    {getQuoteAmounts(item).discountPercent > 0 ? (
-                      <div className="mb-1">
-                        Angebotsrabatt: {getQuoteAmounts(item).discountPercent} %.
-                      </div>
-                    ) : null}
-                    {getQuoteAmounts(item).discountAmount &&
-                    getQuoteAmounts(item).amountAfterDiscount ? (
-                      <div className="mb-1">
-                        Rabattbetrag:{" "}
-                        {formatAmount(
-                          getQuoteAmounts(item).discountAmount ?? undefined,
-                        )}
-                        , Angebot nach Rabatt:{" "}
-                        {formatAmount(
-                          getQuoteAmounts(item).amountAfterDiscount ??
-                            undefined,
-                        )}
-                        .
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-                {entityKey === "invoices" ? (
-                  <div className="mt-2 rounded-md border bg-muted/40 p-2 text-xs text-muted-foreground">
-                    {invoiceFinalized ? (
-                      <div className="mb-1 font-medium text-slate-700">
-                        Finalisierte Rechnung: Bearbeiten und Löschen gesperrt.
-                      </div>
-                    ) : null}
-                    {invoiceCorrection ? (
-                      <div className="mb-1 font-medium text-slate-700">
-                        Gutschrift zu Rechnung {item.correctionOfInvoiceId}.
-                      </div>
-                    ) : null}
-                    {item.quoteId ? (
-                      <div className="mb-1 font-medium text-slate-700">
-                        Erstellt aus Angebot {item.quoteId}.
-                      </div>
-                    ) : null}
-                    {item.paidAt ? (
-                      <div className="mb-1 font-medium text-emerald-700">
-                        Zahlung bestätigt:{" "}
-                        {item.paymentSource === "bank_match"
-                          ? "Bankzuordnung"
-                          : "Manuell"}
-                        .
-                      </div>
-                    ) : null}
-                    {!item.paidAt && item.paymentReversedAt ? (
-                      <div className="mb-1 font-medium text-amber-700">
-                        Zahlungsbestätigung storniert.
-                      </div>
-                    ) : null}
-                    {item.dueDate ? (
-                      <div
-                        className={`mb-1 font-medium ${
-                          isInvoiceOverdue(item)
-                            ? "text-destructive"
-                            : "text-slate-700"
-                        }`}
-                      >
-                        {isInvoiceOverdue(item)
-                          ? `Überfällig seit ${item.dueDate}.`
-                          : `Fällig am ${item.dueDate}.`}
-                      </div>
-                    ) : null}
-                    {getInvoiceConditionWarnings(item).length > 0 ? (
-                      <div className="mb-1 font-medium text-amber-700">
-                        Rechnungswerte prüfen:{" "}
-                        {getInvoiceConditionWarnings(item).join(", ")}.
-                      </div>
-                    ) : null}
-                    {getInvoicePaymentTermsDays(item) !== null ? (
-                      <div className="mb-1">
-                        Zahlungsziel: {getInvoicePaymentTermsDays(item)} Tage.
-                      </div>
-                    ) : null}
-                    {getInvoiceDiscountPercent(item) > 0 ? (
-                      <div className="mb-1">
-                        Rabatt/Skonto: {getInvoiceDiscountPercent(item)} %
-                        {getInvoiceDiscountDays(item)
-                          ? ` innerhalb ${getInvoiceDiscountDays(item)} Tagen`
-                          : ""}
-                        {getInvoiceDiscountDueDate(item)
-                          ? ` bis ${getInvoiceDiscountDueDate(item)}`
-                          : ""}
-                        .
-                      </div>
-                    ) : null}
-                    {getInvoiceAmounts(item).discountAmount &&
-                    getInvoiceAmounts(item).payableWithDiscount ? (
-                      <div className="mb-1">
-                        Skontobetrag:{" "}
-                        {formatAmount(
-                          getInvoiceAmounts(item).discountAmount ?? undefined,
-                        )}
-                        , Zahlbetrag bei Skonto:{" "}
-                        {formatAmount(
-                          getInvoiceAmounts(item).payableWithDiscount ??
-                            undefined,
-                        )}
-                        .
-                      </div>
-                    ) : null}
-                    {item.reminderLevel ? (
-                      <div className="mb-1 font-medium text-amber-700">
-                        Mahnstufe {item.reminderLevel}
-                        {item.reminderDate ? ` seit ${item.reminderDate}` : ""}.
-                      </div>
-                    ) : null}
-                    {getInvoiceRequiredFieldStatus(item).complete ? (
-                      <span className="font-medium text-emerald-700">
-                        Pflichtangaben vollständig erfasst
-                      </span>
-                    ) : (
-                      <>
-                        <span className="font-medium text-amber-700">
-                          Pflichtangaben unvollständig:
-                        </span>{" "}
-                        {getInvoiceRequiredFieldStatus(item).missing.join(", ")}
-                      </>
-                    )}
-                  </div>
-                ) : null}
-                {entityKey === "documents" ? (
-                  <div className="mt-2 flex flex-wrap gap-2 text-xs text-muted-foreground">
-                    <span className="rounded-full bg-muted px-2 py-0.5">
-                      {item.documentSource === "imported"
-                        ? "Importiert"
-                        : item.documentSource === "linked"
-                          ? "Verlinkt"
-                          : "Ohne Datei"}
-                    </span>
-                    {item.missing ? (
-                      <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-destructive">
-                        Datei fehlt
-                      </span>
-                    ) : null}
-                    {formatFileSize(item.fileSize) ? (
-                      <span>{formatFileSize(item.fileSize)}</span>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-              <div className="flex flex-col gap-3 lg:items-end">
-                <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-                  {formatAmount(item.amount) ? (
-                    <p className="mr-2 font-semibold">{formatAmount(item.amount)}</p>
+                        </Suspense>
+                      ) : null}
+                      {item.tenderSuggestionAdoptions?.length ? (
+                        <details className="mt-3 rounded-md border bg-muted/20 px-3 py-2 text-xs">
+                          <summary className="cursor-pointer font-medium">
+                            Kalkulationsherkunft für{" "}
+                            {item.tenderSuggestionAdoptions.length} übernommenen
+                            Erfahrungswert
+                            {item.tenderSuggestionAdoptions.length === 1
+                              ? ""
+                              : "e"}
+                          </summary>
+                          <ul className="mt-2 space-y-1 text-muted-foreground">
+                            {item.tenderSuggestionAdoptions.map((adoption) => (
+                              <li
+                                key={`${adoption.lineItemOrdinal}-${adoption.sourceRecordId}`}
+                              >
+                                OZ {adoption.lineItemOrdinal}:{" "}
+                                {formatAmount(adoption.suggestedUnitPrice)} ·{" "}
+                                {adoption.origin === "company-archive"
+                                  ? "Firmenarchiv"
+                                  : "Kalkulation"}
+                                {adoption.sourceProjectName
+                                  ? ` · ${adoption.sourceProjectName}`
+                                  : ""}
+                                {` · freigegeben ${new Intl.DateTimeFormat("de-DE").format(new Date(adoption.sourceAcceptedAt))}`}
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      ) : null}
+                    </>
                   ) : null}
-                  {entityKey && statusOptions && onStatusChange ? (
-                    <select
-                      aria-label={`Status für ${item.title}`}
-                      className="h-9 rounded-md border bg-background px-2 text-sm"
-                      value={item.status}
-                      onChange={(event) =>
-                        onStatusChange(item.id, event.target.value)
+                  {entityKey === "invoices" ? (
+                    <Suspense
+                      fallback={
+                        <div className="mt-2 h-16 rounded-md border bg-muted/20" />
                       }
                     >
-                      {statusOptions.map((status) => (
-                        <option key={status} value={status}>
-                          {status}
-                        </option>
-                      ))}
-                    </select>
+                      <InvoiceConditionsPreview
+                        item={item}
+                        finalized={invoiceFinalized}
+                        correction={invoiceCorrection}
+                        conditionWarnings={getInvoiceConditionWarnings(item)}
+                        requiredFieldStatus={getInvoiceRequiredFieldStatus(
+                          item,
+                        )}
+                        eInvoiceReadiness={
+                          getInvoiceExportDetails(item).eInvoiceReadiness
+                        }
+                        discountDueDate={getInvoiceDiscountDueDate(item)}
+                        overdue={invoiceOverdue}
+                        formatAmount={formatAmount}
+                      />
+                    </Suspense>
                   ) : null}
-                  {entityKey &&
-                  onRelationChange &&
-                  customers.length > 0 &&
-                  entityKey !== "customers" &&
-                  !invoiceFinalized ? (
-                    <select
-                      aria-label={`Kunde für ${item.title}`}
-                      className="h-9 rounded-md border bg-background px-2 text-sm"
-                      value={item.customerId ?? ""}
-                      onChange={(event) =>
-                        onRelationChange(item.id, "customerId", event.target.value)
-                      }
-                    >
-                      <option value="">Kein Kunde</option>
-                      {customers.map((customer) => (
-                        <option key={customer.id} value={customer.id}>
-                          {customer.title}
-                        </option>
-                      ))}
-                    </select>
-                  ) : null}
-                  {entityKey &&
-                  onRelationChange &&
-                  projects.length > 0 &&
-                  entityKey !== "projects" &&
-                  entityKey !== "customers" &&
-                  !invoiceFinalized ? (
-                    <select
-                      aria-label={`Projekt für ${item.title}`}
-                      className="h-9 rounded-md border bg-background px-2 text-sm"
-                      value={item.projectId ?? ""}
-                      onChange={(event) =>
-                        onRelationChange(item.id, "projectId", event.target.value)
-                      }
-                    >
-                      <option value="">Kein Projekt</option>
-                      {projects.map((project) => (
-                        <option key={project.id} value={project.id}>
-                          {project.title}
-                        </option>
-                      ))}
-                    </select>
+                  {entityKey === "documents" ? (
+                    <DocumentFileBadges
+                      document={item}
+                      fileSizeLabel={formatFileSize(item.fileSize)}
+                    />
                   ) : null}
                 </div>
-                <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-                  {entityKey && onTitleChange && !invoiceFinalized ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      aria-label={`Eintrag ${item.title} bearbeiten`}
-                      onClick={() => startEditing(item)}
-                    >
-                      Bearbeiten
-                    </Button>
-                  ) : null}
-                  {entityKey && onExport ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      aria-label={`Eintrag ${item.title} exportieren`}
-                      onClick={() => onExport(entityKey, item)}
-                    >
-                      <Download className="h-4 w-4" />
-                      Exportieren
-                    </Button>
-                  ) : null}
-                  {entityKey && onPrint ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      aria-label={`Eintrag ${item.title} Druckansicht öffnen`}
-                      onClick={() => onPrint(entityKey, item)}
-                    >
-                      <Printer className="h-4 w-4" />
-                      Druckansicht
-                    </Button>
-                  ) : null}
-                  {entityKey === "quotes" &&
-                  item.status === "Angenommen" &&
-                  !hasInvoiceFromQuote &&
-                  onCreateInvoiceFromQuote ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      aria-label={`Rechnung aus ${item.title} anlegen`}
-                      onClick={() => onCreateInvoiceFromQuote(item.id)}
-                    >
-                      Rechnung anlegen
-                    </Button>
-                  ) : null}
-                  {invoiceFinalized &&
-                  !invoiceCorrection &&
-                  !hasInvoiceCorrection &&
-                  onCreateInvoiceCorrection ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      aria-label={`Gutschrift für ${item.title} anlegen`}
-                      onClick={() => onCreateInvoiceCorrection(item.id)}
-                    >
-                      Gutschrift anlegen
-                    </Button>
-                  ) : null}
-                  {entityKey === "invoices" &&
-                  isInvoiceOverdue(item) &&
-                  !invoiceCorrection &&
-                  onRecordInvoiceReminder ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      aria-label={`Mahnung für ${item.title} erfassen`}
-                      onClick={() => onRecordInvoiceReminder(item.id)}
-                    >
-                      Mahnung erfassen
-                    </Button>
-                  ) : null}
-                  {canUseDocumentFileActions && onOpenDocument ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      aria-label={`Datei ${item.title} öffnen`}
-                      onClick={() => onOpenDocument(item.id)}
-                    >
-                      Öffnen
-                    </Button>
-                  ) : null}
-                  {canUseDocumentFileActions && onRelinkDocument ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      aria-label={`Datei ${item.title} neu zuordnen`}
-                      onClick={() => onRelinkDocument(item.id)}
-                    >
-                      Neu zuordnen
-                    </Button>
-                  ) : null}
-                  {entityKey && onDelete && !invoiceFinalized ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      aria-label={`Eintrag ${item.title} löschen`}
-                      onClick={() => {
-                        const confirmed = window.confirm(
-                          `"${item.title}" wirklich löschen?`,
-                        );
-                        if (confirmed) onDelete(item.id);
-                      }}
-                    >
-                      Löschen
-                    </Button>
-                  ) : null}
-                </div>
+                <Suspense
+                  fallback={
+                    <div
+                      className="h-20 min-w-56 rounded-md border bg-muted/20"
+                      aria-label="Aktionen werden geladen"
+                    />
+                  }
+                >
+                  <EntityItemControls
+                    item={item}
+                    amountLabel={formatAmount(
+                      getEntityDisplayAmount(entityKey, item),
+                    )}
+                    statusOptions={
+                      entityKey && onStatusChange ? statusOptions : undefined
+                    }
+                    customers={
+                      entityKey &&
+                      onRelationChange &&
+                      entityKey !== "customers" &&
+                      !invoiceFinalized
+                        ? customers
+                        : []
+                    }
+                    projects={
+                      entityKey &&
+                      onRelationChange &&
+                      entityKey !== "projects" &&
+                      entityKey !== "customers" &&
+                      !invoiceFinalized
+                        ? projects
+                        : []
+                    }
+                    onStatusChange={
+                      entityKey && onStatusChange
+                        ? (status) => onStatusChange(item.id, status)
+                        : undefined
+                    }
+                    onCustomerChange={
+                      entityKey &&
+                      onRelationChange &&
+                      entityKey !== "customers" &&
+                      !invoiceFinalized
+                        ? (customerId) =>
+                            onRelationChange(item.id, "customerId", customerId)
+                        : undefined
+                    }
+                    onProjectChange={
+                      entityKey &&
+                      onRelationChange &&
+                      entityKey !== "projects" &&
+                      entityKey !== "customers" &&
+                      !invoiceFinalized
+                        ? (projectId) =>
+                            onRelationChange(item.id, "projectId", projectId)
+                        : undefined
+                    }
+                    onEdit={
+                      entityKey && onTitleChange && !invoiceFinalized
+                        ? () => startEditing(item)
+                        : undefined
+                    }
+                    onExport={
+                      entityKey && onExport
+                        ? () => onExport(entityKey, item)
+                        : undefined
+                    }
+                    onDownloadPdf={
+                      (entityKey === "quotes" || entityKey === "invoices") &&
+                      onDownloadPdf &&
+                      (entityKey !== "invoices" ||
+                        getFinalInvoiceOutputBlockReason(item) === null)
+                        ? () => onDownloadPdf(entityKey, item)
+                        : undefined
+                    }
+                    onValidateEInvoice={
+                      entityKey === "invoices" &&
+                      invoiceFinalized &&
+                      !item.eInvoiceEvidence?.accepted &&
+                      onValidateInvoiceEInvoice
+                        ? () => onValidateInvoiceEInvoice(item.id)
+                        : undefined
+                    }
+                    onOpenEInvoiceXml={
+                      item.eInvoiceEvidence?.accepted &&
+                      onOpenInvoiceEInvoiceArtifact
+                        ? () => onOpenInvoiceEInvoiceArtifact(item.id, "xml")
+                        : undefined
+                    }
+                    onDownloadEInvoiceXml={
+                      entityKey === "invoices" && item.eInvoiceEvidence?.accepted &&
+                      window.desktop?.readFile && onOpenInvoiceEInvoiceArtifact
+                        ? () => onOpenInvoiceEInvoiceArtifact(item.id, "download-xml")
+                        : undefined
+                    }
+                    onOpenEInvoiceReport={
+                      item.eInvoiceEvidence?.accepted &&
+                      onOpenInvoiceEInvoiceArtifact
+                        ? () => onOpenInvoiceEInvoiceArtifact(item.id, "report")
+                        : undefined
+                    }
+                    onPrint={
+                      entityKey && onPrint
+                        ? () => onPrint(entityKey, item)
+                        : undefined
+                    }
+                    onCreateInvoice={
+                      entityKey === "quotes" &&
+                      item.status === "Angenommen" &&
+                      !hasInvoiceFromQuote &&
+                      onCreateInvoiceFromQuote
+                        ? () => onCreateInvoiceFromQuote(item.id)
+                        : undefined
+                    }
+                    onCreateCorrection={
+                      invoiceFinalized &&
+                      !invoiceCorrection &&
+                      !hasInvoiceCorrection &&
+                      onCreateInvoiceCorrection
+                        ? () => onCreateInvoiceCorrection(item.id)
+                        : undefined
+                    }
+                    onRecordReminder={
+                      entityKey === "invoices" &&
+                      invoiceOverdue &&
+                      !invoiceCorrection &&
+                      onRecordInvoiceReminder
+                        ? () => onRecordInvoiceReminder(item.id)
+                        : undefined
+                    }
+                    onOpenDocument={
+                      canUseDocumentFileActions && onOpenDocument
+                        ? () => onOpenDocument(item.id)
+                        : undefined
+                    }
+                    onRelinkDocument={
+                      canUseDocumentFileActions && onRelinkDocument
+                        ? () => onRelinkDocument(item.id)
+                        : undefined
+                    }
+                    onDelete={
+                      entityKey && onDelete && !invoiceFinalized
+                        ? () => onDelete(item.id)
+                        : undefined
+                    }
+                  />
+                </Suspense>
               </div>
-            </div>
             );
           })
         )}
@@ -5661,7 +8474,11 @@ function EntityList({
   );
 }
 
-function SettingsPage() {
+function SettingsPage({
+  eInvoiceValidatorState,
+}: {
+  eInvoiceValidatorState: EInvoiceValidatorState;
+}) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
   const capabilities = getAppCapabilities("desktop-beta");
@@ -5670,6 +8487,10 @@ function SettingsPage() {
   const [backupWarnings, setBackupWarnings] = useState<string[]>(() =>
     readPendingBackupWarnings(),
   );
+  const replaceBackupWarnings = (warnings: string[]) => {
+    setBackupWarnings(warnings);
+    savePendingBackupWarnings(warnings);
+  };
   const [updateStatus, setUpdateStatus] = useState(() =>
     canCheckDesktopUpdates
       ? "Noch nicht geprüft."
@@ -5682,163 +8503,887 @@ function SettingsPage() {
   const [billingProfile, setBillingProfile] = useState<BillingProfile>(() =>
     readBillingProfile(),
   );
-  const [bankTransactions, setBankTransactions] = useState<BankTransaction[]>(() =>
-    readBankTransactions(),
+  useEffect(() => {
+    const refreshProfile = () => { setPrintSettings(readPrintSettings()); setBillingProfile(readBillingProfile()); };
+    window.addEventListener('bauplan:organization-profile-updated', refreshProfile);
+    return () => window.removeEventListener('bauplan:organization-profile-updated', refreshProfile);
+  }, []);
+  const [calculationProfile, setCalculationProfile] =
+    useState<CalculationProfile>(() => readCalculationProfile());
+  const [bankTransactions, setBankTransactions] = useState<BankTransaction[]>(
+    () => readBankTransactionsIntegrity().transactions,
   );
+  const bankAuditMutationActiveRef = useRef(false);
+  const organizationPatchRef = useRef<Partial<OrganizationProfile>>({});
+  const organizationPatchTimerRef = useRef<number | null>(null);
+  const scheduleOrganizationProfilePatch = (patch: Partial<OrganizationProfile>) => {
+    if (getEnvVar("VITE_USE_API", "false") !== "true") return;
+    organizationPatchRef.current = { ...organizationPatchRef.current, ...patch };
+    if (organizationPatchTimerRef.current !== null) window.clearTimeout(organizationPatchTimerRef.current);
+    organizationPatchTimerRef.current = window.setTimeout(() => {
+      const pending = organizationPatchRef.current;
+      organizationPatchRef.current = {};
+      organizationPatchTimerRef.current = null;
+      void organizationProfileApi.update(pending).then(applyOrganizationProfile).then(() => setMessage("Firmendaten wurden zentral für alle Geräte gespeichert.")).catch(() => setMessage("Lokal gespeichert; die zentrale Synchronisierung ist momentan nicht erreichbar."));
+    }, 800);
+  };
+  useEffect(() => () => {
+    if (organizationPatchTimerRef.current !== null) window.clearTimeout(organizationPatchTimerRef.current);
+  }, []);
 
-  const importBankCsv = async (file: File) => {
-    if (!file.name.toLocaleLowerCase("de-DE").endsWith(".csv")) {
-      setMessage("Bitte eine CSV-Datei für den lokalen Bankimport auswählen.");
+  const saveBankTransactionsWithAudit = async (
+    nextTransactions: BankTransaction[],
+    mutations: BetaAuditMutation[],
+  ) => {
+    const bankIntegrity = readBankTransactionsIntegrity();
+    if (!bankIntegrity.valid) {
+      setMessage(
+        "Der lokale Bankumsatzspeicher ist beschädigt oder unvollständig. Die Änderung wurde blockiert. Bitte Supportbericht herunterladen und den Support kontaktieren.",
+      );
+      return false;
+    }
+    if (!mutations.length) {
+      try {
+        saveBankTransactions(nextTransactions);
+        setBankTransactions(nextTransactions);
+        return true;
+      } catch {
+        setMessage(
+          "Die lokalen Bankumsätze konnten nicht gespeichert werden. Bitte Speicherplatz prüfen und eine Datensicherung erstellen.",
+        );
+        return false;
+      }
+    }
+
+    const auditIntegrity = readAuditJournalIntegrity();
+    if (!auditIntegrity.valid) {
+      setMessage(
+        "Das lokale Audit-Journal ist beschädigt oder unvollständig. Die Bankumsatz-Änderung wurde blockiert. Bitte Supportbericht herunterladen und den Support kontaktieren.",
+      );
+      return false;
+    }
+    const previousJournal = auditIntegrity.entries;
+    const previousAnchor = createAuditAnchorSnapshot(previousJournal);
+    const desktop = window.desktop;
+    if (bankAuditMutationActiveRef.current) {
+      setMessage(
+        "Eine Bankumsatz-Zuordnung wird bereits sicher gespeichert. Bitte warten Sie einen Moment.",
+      );
+      return false;
+    }
+    bankAuditMutationActiveRef.current = true;
+    if (desktop?.inspectAuditAnchor && desktop.initializeAuditAnchor) {
+      try {
+        let currentAnchor = await desktop.inspectAuditAnchor(previousAnchor);
+        if (currentAnchor.ok && currentAnchor.status === "uninitialized") {
+          currentAnchor = await desktop.initializeAuditAnchor(previousAnchor);
+        }
+        if (
+          !currentAnchor.ok ||
+          !["match", "initialized"].includes(currentAnchor.status ?? "")
+        ) {
+          setMessage(
+            "Der geschützte Rechnungs-Prüfpunkt passt nicht zum Audit-Journal. Die Bankumsatz-Änderung wurde blockiert.",
+          );
+          bankAuditMutationActiveRef.current = false;
+          return false;
+        }
+      } catch {
+        setMessage(
+          "Der geschützte Rechnungs-Prüfpunkt ist nicht verfügbar. Die Bankumsatz-Änderung wurde blockiert.",
+        );
+        bankAuditMutationActiveRef.current = false;
+        return false;
+      }
+    }
+    let nextJournal = previousJournal;
+    try {
+      for (const mutation of mutations) {
+        const signedEntry = createSignedAuditEntry(
+          mutation.action,
+          mutation.item,
+          mutation.details ?? {},
+          nextJournal[0]?.entryHash,
+        );
+        nextJournal = [signedEntry, ...nextJournal];
+      }
+      saveAuditJournal(nextJournal);
+    } catch {
+      setMessage(
+        "Das lokale Audit-Journal konnte nicht gespeichert werden. Die Bankumsatz-Änderung wurde nicht übernommen.",
+      );
+      bankAuditMutationActiveRef.current = false;
+      return false;
+    }
+
+    try {
+      saveBankTransactions(nextTransactions);
+      if (desktop?.advanceAuditAnchor) {
+        const nextAnchor = createAuditAnchorSnapshot(nextJournal);
+        let advanced = false;
+        try {
+          const result = await desktop.advanceAuditAnchor(
+            previousAnchor,
+            nextAnchor,
+          );
+          advanced = result.ok && result.status === "advanced";
+          if (!advanced && desktop.inspectAuditAnchor) {
+            const verification = await desktop.inspectAuditAnchor(nextAnchor);
+            advanced = verification.ok && verification.status === "match";
+          }
+        } catch {
+          advanced = false;
+        }
+        if (!advanced) {
+          saveBankTransactions(bankIntegrity.transactions);
+          saveAuditJournal(previousJournal);
+          setMessage(
+            "Der geschützte Rechnungs-Prüfpunkt konnte nicht fortgeschrieben werden. Die Bankumsatz-Änderung wurde zurückgesetzt.",
+          );
+          bankAuditMutationActiveRef.current = false;
+          return false;
+        }
+      }
+      setBankTransactions(nextTransactions);
+      bankAuditMutationActiveRef.current = false;
+      return true;
+    } catch {
+      try {
+        saveAuditJournal(previousJournal);
+      } catch {
+        setMessage(
+          "Audit-Journal und Bankumsätze konnten nach dem Speicherfehler nicht sicher zurückgesetzt werden. Bitte keine weiteren Zuordnungen vornehmen und den Supportbericht herunterladen.",
+        );
+        bankAuditMutationActiveRef.current = false;
+        return false;
+      }
+      setMessage(
+        "Die lokalen Bankumsätze konnten nicht gespeichert werden. Die Audit-Änderung wurde zurückgesetzt.",
+      );
+      bankAuditMutationActiveRef.current = false;
+      return false;
+    }
+  };
+
+  const getBankTransactionInvoiceOptions = (transaction: BankTransaction) => {
+    const store = readBetaStore();
+    return store.invoices.filter((invoice) => {
+      if (
+        transaction.amount <= 0 ||
+        invoice.status === "Gutschrift" ||
+        invoice.correctionOfInvoiceId
+      ) {
+        return false;
+      }
+      const grossAmount =
+        getInvoiceAmounts(invoice).grossAmount ?? invoice.amount;
+      const amountMatches =
+        typeof grossAmount === "number" &&
+        grossAmount > 0 &&
+        Math.abs(transaction.amount - grossAmount) < 0.01;
+      return amountMatches || invoice.id === transaction.matchedInvoiceId;
+    });
+  };
+
+  const updateBankTransactionMatch = async (
+    transactionId: string,
+    invoiceId: string,
+  ) => {
+    const normalizedInvoiceId = invoiceId.trim() || undefined;
+    const transaction = bankTransactions.find(
+      (item) => item.id === transactionId,
+    );
+    if (!transaction) return;
+
+    const store = readBetaStore();
+    if (normalizedInvoiceId) {
+      const targetInvoice = store.invoices.find(
+        (invoice) => invoice.id === normalizedInvoiceId,
+      );
+      const grossAmount =
+        targetInvoice &&
+        (getInvoiceAmounts(targetInvoice).grossAmount ?? targetInvoice.amount);
+      const amountMatches =
+        transaction.amount > 0 &&
+        typeof grossAmount === "number" &&
+        grossAmount > 0 &&
+        Math.abs(transaction.amount - grossAmount) < 0.01;
+      if (
+        !targetInvoice ||
+        targetInvoice.status === "Gutschrift" ||
+        targetInvoice.correctionOfInvoiceId ||
+        !amountMatches
+      ) {
+        setMessage(
+          "Bankumsatz konnte keiner passenden Rechnung zugeordnet werden.",
+        );
+        return;
+      }
+    }
+
+    const nextTransactions = bankTransactions.map((item) =>
+      item.id === transactionId
+        ? {
+            ...item,
+            matchedInvoiceId: normalizedInvoiceId,
+            matchedBy: normalizedInvoiceId ? ("manual" as const) : undefined,
+            matchRule: undefined,
+          }
+        : item,
+    );
+    const auditMutations: BetaAuditMutation[] = [];
+    if (
+      transaction.matchedInvoiceId &&
+      transaction.matchedInvoiceId !== normalizedInvoiceId
+    ) {
+      const previousInvoice = store.invoices.find(
+        (invoice) => invoice.id === transaction.matchedInvoiceId,
+      );
+      if (previousInvoice) {
+        auditMutations.push({
+          action: "invoice.bank_match_removed",
+          item: previousInvoice,
+          details: {
+            bankTransactionFingerprint: transaction.fingerprint,
+            previousAssignment: transaction.matchedBy,
+          },
+        });
+      }
+    }
+    if (
+      normalizedInvoiceId &&
+      (transaction.matchedInvoiceId !== normalizedInvoiceId ||
+        transaction.matchedBy !== "manual")
+    ) {
+      const targetInvoice = store.invoices.find(
+        (invoice) => invoice.id === normalizedInvoiceId,
+      );
+      if (targetInvoice) {
+        auditMutations.push({
+          action: "invoice.bank_match_assigned",
+          item: targetInvoice,
+          details: {
+            bankTransactionFingerprint: transaction.fingerprint,
+            assignment: "manual",
+          },
+        });
+      }
+    }
+    if (!(await saveBankTransactionsWithAudit(nextTransactions, auditMutations))) {
+      return;
+    }
+    setMessage(
+      normalizedInvoiceId
+        ? "Bankumsatz wurde lokal einer Rechnung zugeordnet."
+        : "Bankumsatz-Zuordnung wurde entfernt.",
+    );
+  };
+
+  const importBankFile = async (file: File) => {
+    if (!/\.(csv|xml)$/i.test(file.name)) {
+      setMessage(
+        "Bitte eine CSV- oder CAMT.053-XML-Datei für den lokalen Bankimport auswählen.",
+      );
       return;
     }
 
     try {
-      const parsed = parseBankCsv(await file.text());
-      if (!parsed.length) {
-        setMessage("Die CSV-Datei enthält keine lesbaren Bankumsätze.");
+      const result = parseBankImport(await file.text(), file.name);
+      if (!result.transactions.length) {
+        setMessage(
+          result.warnings.length
+            ? `Keine EUR-Bankumsätze importiert. ${result.warnings.join(" ")}`
+            : "Die Bankumsatzdatei enthält keine lesbaren Bankumsätze.",
+        );
         return;
       }
       const store = readBetaStore();
-      const matched = parsed.map((transaction) => {
-        const match = findBankMatch(transaction, store.invoices);
+      const matched = result.transactions.map((transaction) => {
+        const match = findAutomaticBankMatch(
+          transaction,
+          store.invoices,
+          store.customers,
+        );
         return {
           ...transaction,
-          matchedInvoiceId: match?.id,
+          matchedInvoiceId: match?.invoice.id,
+          matchedBy: match ? ("auto" as const) : undefined,
+          matchRule: match?.rule,
         };
       });
-      const existingFingerprints = new Set(
-        bankTransactions.map(
-          (transaction) =>
-            transaction.fingerprint ?? buildBankTransactionFingerprint(transaction),
-        ),
+      const merged = mergeBankTransactions(matched, bankTransactions);
+      const importedTransactions = merged.transactions.slice(
+        0,
+        merged.importedCount,
       );
-      const newTransactions = matched.filter((transaction) => {
-        const fingerprint =
-          transaction.fingerprint ?? buildBankTransactionFingerprint(transaction);
-        if (existingFingerprints.has(fingerprint)) return false;
-        existingFingerprints.add(fingerprint);
-        return true;
+      const auditMutations = importedTransactions.flatMap((transaction) => {
+        if (!transaction.matchedInvoiceId) return [];
+        const invoice = store.invoices.find(
+          (item) => item.id === transaction.matchedInvoiceId,
+        );
+        if (!invoice) return [];
+        return [
+          {
+            action: "invoice.bank_match_assigned" as const,
+            item: invoice,
+            details: {
+              bankTransactionFingerprint: transaction.fingerprint,
+              assignment: "automatic",
+              matchRule: transaction.matchRule,
+            },
+          },
+        ];
       });
-      const skippedDuplicates = matched.length - newTransactions.length;
-      const nextTransactions = [...newTransactions, ...bankTransactions].slice(0, 500);
-      saveBankTransactions(nextTransactions);
-      setBankTransactions(nextTransactions);
+      if (!(await saveBankTransactionsWithAudit(merged.transactions, auditMutations))) {
+        return;
+      }
       setMessage(
-        `Bankumsätze lokal importiert: ${newTransactions.length}, davon ${
-          newTransactions.filter((item) => item.matchedInvoiceId).length
+        `Bankumsätze lokal importiert: ${merged.importedCount}, davon ${
+          importedTransactions.filter((item) => item.matchedInvoiceId).length
         } zugeordnet.${
-          skippedDuplicates
-            ? ` ${skippedDuplicates} bereits vorhandene Umsätze wurden übersprungen.`
+          merged.duplicateCount
+            ? ` ${merged.duplicateCount} bereits vorhandene Umsätze wurden übersprungen.`
             : ""
-        }`,
+        }${
+          merged.truncatedCount
+            ? ` ${merged.truncatedCount} weitere Umsätze wurden wegen des lokalen Limits nicht gespeichert.`
+            : ""
+        }${result.warnings.length ? ` ${result.warnings.join(" ")}` : ""}`,
       );
     } catch {
-      setMessage("Die CSV-Datei konnte nicht gelesen werden.");
+      setMessage(
+        "Die Bankumsatzdatei konnte nicht sicher gelesen werden. Bitte CSV oder CAMT.053 XML prüfen.",
+      );
     }
   };
+
+  const deleteImportedDocumentPaths = async (paths: string[]) => {
+    const uniquePaths = [...new Set(paths.filter(Boolean))];
+    if (!uniquePaths.length) return [] as string[];
+
+    const deleteImportedFile = window.desktop?.deleteImportedFile;
+    if (!deleteImportedFile) {
+      return [
+        `${uniquePaths.length} lokale Dokumentkopie${uniquePaths.length === 1 ? "" : "n"} konnte${uniquePaths.length === 1 ? "" : "n"} in dieser Umgebung nicht entfernt werden.`,
+      ];
+    }
+
+    const warnings: string[] = [];
+    for (const targetPath of uniquePaths) {
+      try {
+        const result = await deleteImportedFile(targetPath);
+        if (result.ok) continue;
+      } catch {
+        // The warning below keeps IPC failures inside the restore/reset flow.
+      }
+      warnings.push(
+        `${getFileNameFromPath(targetPath)}: lokale Dokumentkopie konnte nicht entfernt werden.`,
+      );
+    }
+    return warnings;
+  };
+
+  const getEInvoiceArtifactPaths = (invoices: BetaEntity[]) =>
+    invoices.flatMap((invoice) => {
+      const evidence = invoice.eInvoiceEvidence;
+      return evidence
+        ? [
+            evidence.invoiceXmlPath,
+            evidence.reportXmlPath,
+            evidence.reportHtmlPath,
+          ]
+        : [];
+    });
+
+  const deleteEInvoiceArtifactPaths = cleanupDesktopEInvoiceArtifacts;
 
   const saveBackup = async () => {
     try {
       const backup = await buildBetaBackup();
       downloadJsonFile("bauplan-buddy-beta-backup", backup);
-      setBackupWarnings(backup.documentFileWarnings);
+      const backupWarnings = [
+        ...backup.documentFileWarnings,
+        ...backup.eInvoiceFileWarnings,
+      ];
+      replaceBackupWarnings(backupWarnings);
       setMessage(
-        backup.documentFileWarnings.length
-          ? `Datensicherung wurde mit ${backup.documentFileWarnings.length} Dateihinweisen erstellt.`
-          : "Datensicherung wurde inklusive verfügbarer Dokumentdateien erstellt.",
+        backupWarnings.length
+          ? `Datensicherung wurde mit ${backupWarnings.length} Dateihinweisen erstellt.`
+          : "Datensicherung wurde inklusive verfügbarer Dokument- und E-Rechnungsdateien erstellt.",
       );
-    } catch {
-      setBackupWarnings([]);
-      setMessage("Datensicherung konnte nicht erstellt werden.");
+    } catch (error) {
+      replaceBackupWarnings([]);
+      setMessage(
+        error instanceof Error &&
+          error.message === "invalid_local_audit_journal"
+          ? "Datensicherung wurde blockiert, weil das lokale Audit-Journal beschädigt oder unvollständig ist. Bitte Supportbericht herunterladen und den Support kontaktieren."
+          : error instanceof Error &&
+              error.message === "invalid_local_invoice_audit_consistency"
+            ? "Datensicherung wurde blockiert, weil finalisierte Rechnungen und Audit-Nachweise nicht vollständig zusammenpassen. Bitte Supportbericht herunterladen und den Support kontaktieren."
+          : error instanceof Error &&
+              error.message === "invalid_local_bank_transactions"
+            ? "Datensicherung wurde blockiert, weil der lokale Bankumsatzspeicher beschädigt oder unvollständig ist. Bitte Supportbericht herunterladen und den Support kontaktieren."
+            : error instanceof Error &&
+                error.message === "invalid_protected_audit_anchor"
+              ? "Datensicherung wurde blockiert, weil der geschützte Rechnungs-Prüfpunkt nicht zum lokalen Audit-Journal passt oder nicht verfügbar ist. Bitte Supportbericht herunterladen und den Support kontaktieren."
+            : "Datensicherung konnte nicht erstellt werden.",
+      );
     }
   };
 
   const importBackup = async (file: File) => {
+    const previousStore = readBetaStore();
+    const previousAuditIntegrity = readAuditJournalIntegrity();
+    const previousImportedPaths = previousStore.documents
+      .filter(
+        (item) =>
+          item.documentSource === "imported" && Boolean(item.documentPath),
+      )
+      .map((item) => item.documentPath as string);
+    const previousEInvoicePaths = getEInvoiceArtifactPaths(
+      previousStore.invoices,
+    );
+    let restoredDocumentPaths: string[] = [];
+    let restoredEInvoicePaths: string[] = [];
+    let anchorReplacement:
+      | {
+          previous: DesktopAuditAnchorSnapshot;
+          next: DesktopAuditAnchorSnapshot;
+        }
+      | undefined;
+    let anchorRecoveryApplied = false;
+    let anchorRollbackFailed = false;
     try {
+      if (!previousAuditIntegrity.valid) {
+        throw new Error("invalid_local_audit_journal");
+      }
+      const {
+        companyArchiveReviewStorageKey,
+        legacyCompanyArchiveReviewStorageKey,
+        normalizeCompanyArchiveLearningReviewList,
+        replaceCompanyArchiveLearningReviews,
+      } = await import("@/domain/companyArchiveReviewRepository");
       const raw = await file.text();
       const parsed = JSON.parse(raw);
       assertSupportedBetaBackupPayload(parsed);
+      const backupAuditIntegrity = inspectAuditJournal(
+        parsed.auditJournal === undefined ? [] : parsed.auditJournal,
+      );
+      if (!backupAuditIntegrity.valid) {
+        throw new Error("invalid_backup_audit_journal");
+      }
+      const backupBankIntegrity = inspectBankTransactions(
+        parsed.bankTransactions === undefined ? [] : parsed.bankTransactions,
+      );
+      if (!backupBankIntegrity.valid) {
+        throw new Error("invalid_backup_bank_transactions");
+      }
+      const backupCompanyArchiveReviews =
+        parsed.companyArchiveReviews === undefined
+          ? []
+          : normalizeCompanyArchiveLearningReviewList(
+              parsed.companyArchiveReviews,
+            );
+      if (!backupCompanyArchiveReviews) {
+        throw new Error("invalid_backup_company_archive_reviews");
+      }
+      const activeArchiveExperienceIds = backupCompanyArchiveReviews.flatMap(
+        (review) =>
+          review.analysis?.approvedExperiences.map(
+            (experience) => experience.id,
+          ) ?? [],
+      );
+      const normalizedStore = normalizeBetaStore(parsed.store);
+      const reconciledStore = {
+        ...normalizedStore,
+        tenderExperiences: reconcileCompanyArchiveExperienceRecords(
+          normalizedStore.tenderExperiences,
+          activeArchiveExperienceIds,
+        ),
+      };
+      const backupInvoiceAuditConsistency = inspectInvoiceAuditConsistency(
+        reconciledStore.invoices,
+        backupAuditIntegrity.entries,
+      );
+      if (!backupInvoiceAuditConsistency.valid) {
+        throw new Error("invalid_backup_invoice_audit_consistency");
+      }
       const confirmed = window.confirm(
         "Datensicherung einspielen? Aktuelle lokale Daten werden durch die Sicherung ersetzt.",
       );
       if (!confirmed) {
-        setBackupWarnings([]);
+        replaceBackupWarnings([]);
         setMessage("Datensicherung wurde nicht eingespielt.");
         return;
       }
-      const restoreResult = await restoreDocumentFilesFromBackup(
-        normalizeBetaStore(parsed.store),
+      const { restoreDocumentBackupFiles } =
+        await import("@/domain/documentBackup");
+      const capabilities = getAppCapabilities("desktop-beta");
+      const documentRestoreResult = await restoreDocumentBackupFiles(
+        reconciledStore.documents,
         Array.isArray(parsed.documentFiles) ? parsed.documentFiles : [],
+        capabilities.canWriteLocalFiles && window.desktop?.writeFile
+          ? (filename, dataBase64) =>
+              window.desktop!.writeFile(filename, dataBase64)
+          : undefined,
+        MAX_BACKUP_DOCUMENT_BYTES,
       );
-      const nextStore = restoreResult.store;
-      localStorage.setItem(STORE_KEY, JSON.stringify(nextStore));
-      saveNumberingState(normalizeNumberingState(parsed.numbering, nextStore));
-      if (parsed.printSettings) {
-        const nextPrintSettings = normalizePrintSettings(parsed.printSettings);
-        savePrintSettings(nextPrintSettings);
-        setPrintSettings(nextPrintSettings);
-      }
-      if (parsed.billingProfile) {
-        const nextBillingProfile = normalizeBillingProfile(parsed.billingProfile);
-        saveBillingProfile(nextBillingProfile);
-        setBillingProfile(nextBillingProfile);
-      }
-      if (Array.isArray(parsed.auditJournal)) {
-        saveAuditJournal(
-          parsed.auditJournal
-            .map(normalizeAuditEntry)
-            .filter((entry): entry is BetaAuditEntry => Boolean(entry)),
+      restoredDocumentPaths = documentRestoreResult.documents
+        .filter((item) => {
+          if (item.documentSource !== "imported" || !item.documentPath) {
+            return false;
+          }
+          const beforeRestore = reconciledStore.documents.find(
+            (candidate) => candidate.id === item.id,
+          );
+          return beforeRestore?.documentPath !== item.documentPath;
+        })
+        .map((item) => item.documentPath as string);
+      const restoredStore = {
+        ...reconciledStore,
+        documents: documentRestoreResult.documents,
+      };
+      const { restoreEInvoiceBackupArtifacts } =
+        await import("@/domain/eInvoiceBackup");
+      const eInvoiceRestoreResult = await restoreEInvoiceBackupArtifacts(
+        restoredStore.invoices,
+        Array.isArray(parsed.eInvoiceFiles) ? parsed.eInvoiceFiles : [],
+        capabilities.canWriteLocalFiles && window.desktop?.writeFile
+          ? (filename, dataBase64) =>
+              window.desktop!.writeFile(filename, dataBase64)
+          : undefined,
+        MAX_BACKUP_DOCUMENT_BYTES,
+      );
+      const nextStore = {
+        ...restoredStore,
+        invoices: eInvoiceRestoreResult.invoices,
+      };
+      restoredEInvoicePaths = eInvoiceRestoreResult.writtenPaths;
+      const persistedImportedPaths = new Set(
+        nextStore.documents
+          .filter(
+            (item) =>
+              item.documentSource === "imported" && Boolean(item.documentPath),
+          )
+          .map((item) => item.documentPath as string),
+      );
+      const persistedEInvoicePaths = new Set(
+        getEInvoiceArtifactPaths(nextStore.invoices),
+      );
+      const nextPrintSettings = parsed.printSettings
+        ? normalizePrintSettings(parsed.printSettings)
+        : undefined;
+      const nextBillingProfile = parsed.billingProfile
+        ? normalizeBillingProfile(parsed.billingProfile)
+        : undefined;
+      const nextCalculationProfile = normalizeCalculationProfile(
+        parsed.calculationProfile ?? defaultCalculationProfile,
+      );
+
+      const desktop = window.desktop;
+      if (
+        desktop?.inspectAuditAnchor &&
+        desktop.initializeAuditAnchor &&
+        desktop.replaceAuditAnchorForRestore
+      ) {
+        const previousAnchor = createAuditAnchorSnapshot(
+          previousAuditIntegrity.entries,
         );
-      } else {
-        saveAuditJournal([]);
-      }
-      if (Array.isArray(parsed.bankTransactions)) {
-        saveBankTransactions(
-          parsed.bankTransactions
-            .map(normalizeBankTransaction)
-            .filter((item): item is BankTransaction => Boolean(item)),
+        const nextAnchor = createAuditAnchorSnapshot(
+          backupAuditIntegrity.entries,
         );
-      } else {
-        saveBankTransactions([]);
+        let currentAnchor = await desktop.inspectAuditAnchor(previousAnchor);
+        if (currentAnchor.ok && currentAnchor.status === "uninitialized") {
+          currentAnchor = await desktop.initializeAuditAnchor(previousAnchor);
+        }
+        if (!currentAnchor.ok) {
+          throw new Error("protected_audit_anchor_mismatch");
+        }
+        if (["match", "initialized"].includes(currentAnchor.status ?? "")) {
+          const replaced = await desktop.replaceAuditAnchorForRestore(
+            previousAnchor,
+            nextAnchor,
+          );
+          if (!replaced.ok || replaced.status !== "replaced") {
+            throw new Error("protected_audit_anchor_replace_failed");
+          }
+          anchorReplacement = { previous: previousAnchor, next: nextAnchor };
+        } else if (
+          currentAnchor.status === "mismatch" &&
+          desktop.recoverAuditAnchorForRestore
+        ) {
+          const recoverConfirmed = window.confirm(
+            "Der geschützte Rechnungs-Prüfpunkt stimmt nicht mit den aktuellen lokalen Daten überein. Nur fortfahren, wenn diese Sicherung aus einer vertrauenswürdigen Bauplan-Buddy-Installation stammt. Sicherung zur Wiederherstellung verwenden?",
+          );
+          if (!recoverConfirmed) {
+            throw new Error("protected_audit_anchor_recovery_cancelled");
+          }
+          const recovered = await desktop.recoverAuditAnchorForRestore(
+            previousAnchor,
+            nextAnchor,
+          );
+          if (!recovered.ok || recovered.status !== "recovered") {
+            throw new Error("protected_audit_anchor_recovery_failed");
+          }
+          anchorRecoveryApplied = true;
+        } else {
+          throw new Error("protected_audit_anchor_mismatch");
+        }
       }
-      setBackupWarnings(restoreResult.documentFileWarnings);
-      savePendingBackupWarnings(restoreResult.documentFileWarnings);
+
+      commitLocalStorageTransaction(
+        localStorage,
+        [
+          STORE_KEY,
+          companyArchiveReviewStorageKey,
+          legacyCompanyArchiveReviewStorageKey,
+          NUMBERING_KEY,
+          PRINT_SETTINGS_KEY,
+          BILLING_PROFILE_KEY,
+          CALCULATION_PROFILE_KEY,
+          AUDIT_JOURNAL_KEY,
+          BANK_TRANSACTIONS_KEY,
+        ],
+        () => {
+          getBetaWorkspaceRepository().write(nextStore);
+          replaceCompanyArchiveLearningReviews(
+            localStorage,
+            backupCompanyArchiveReviews,
+          );
+          saveNumberingState(
+            normalizeNumberingState(parsed.numbering, nextStore),
+          );
+          if (nextPrintSettings) savePrintSettings(nextPrintSettings);
+          if (nextBillingProfile) saveBillingProfile(nextBillingProfile);
+          saveCalculationProfile(nextCalculationProfile);
+          saveAuditJournal(backupAuditIntegrity.entries);
+          saveBankTransactions(backupBankIntegrity.transactions);
+        },
+      );
+
+      if (nextPrintSettings) setPrintSettings(nextPrintSettings);
+      if (nextBillingProfile) setBillingProfile(nextBillingProfile);
+      setCalculationProfile(nextCalculationProfile);
+      const replacedDocumentWarnings = await deleteImportedDocumentPaths(
+        previousImportedPaths.filter(
+          (targetPath) => !persistedImportedPaths.has(targetPath),
+        ),
+      );
+      const replacedEInvoiceWarnings = await deleteEInvoiceArtifactPaths([
+        ...previousEInvoicePaths.filter(
+          (targetPath) => !persistedEInvoicePaths.has(targetPath),
+        ),
+        ...restoredEInvoicePaths.filter(
+          (targetPath) => !persistedEInvoicePaths.has(targetPath),
+        ),
+      ]);
+      const restoreWarnings = [
+        ...documentRestoreResult.documentFileWarnings,
+        ...eInvoiceRestoreResult.warnings,
+        ...replacedDocumentWarnings,
+        ...replacedEInvoiceWarnings,
+      ];
+      replaceBackupWarnings(restoreWarnings);
       setMessage(
-        restoreResult.documentFileWarnings.length
-          ? `Datensicherung wurde mit ${restoreResult.documentFileWarnings.length} Dateihinweisen eingespielt. Die Ansicht wird neu geladen.`
+        restoreWarnings.length
+          ? `Datensicherung wurde mit ${restoreWarnings.length} Dateihinweisen eingespielt. Die Ansicht wird neu geladen.`
           : "Datensicherung wurde eingespielt. Die Ansicht wird neu geladen.",
       );
-      window.setTimeout(() => window.location.reload(), 200);
+      window.location.reload();
     } catch (error) {
-      setBackupWarnings([]);
-      setMessage(
-        error instanceof Error &&
-          error.message === UNSUPPORTED_BACKUP_SCHEMA_ERROR
+      if (anchorReplacement && window.desktop?.replaceAuditAnchorForRestore) {
+        try {
+          const rollback = await window.desktop.replaceAuditAnchorForRestore(
+            anchorReplacement.next,
+            anchorReplacement.previous,
+          );
+          anchorRollbackFailed = !rollback.ok || rollback.status !== "replaced";
+        } catch {
+          anchorRollbackFailed = true;
+        }
+      }
+      const rollbackFailed =
+        anchorRollbackFailed ||
+        (error instanceof LocalStorageTransactionError &&
+          error.phase === "rollback");
+      const cleanupWarnings = rollbackFailed
+        ? []
+        : [
+            ...(await deleteImportedDocumentPaths(restoredDocumentPaths)),
+            ...(await deleteEInvoiceArtifactPaths(restoredEInvoicePaths)),
+          ];
+      replaceBackupWarnings([]);
+      const failureMessage = anchorRecoveryApplied
+        ? "Die lokalen Daten konnten nach der Prüfpunkt-Wiederherstellung nicht vollständig geschrieben werden. Der geschützte Prüfpunkt bleibt gesperrt. Bitte dieselbe vertrauenswürdige Sicherung erneut einspielen oder den Support kontaktieren."
+        : rollbackFailed
+        ? "Die Datensicherung konnte nicht sicher zurückgerollt werden. Bitte keine weiteren Änderungen vornehmen, Supportbericht herunterladen und den Support kontaktieren."
+        : error instanceof Error &&
+            error.message === "protected_audit_anchor_recovery_cancelled"
+          ? "Die Prüfpunkt-Wiederherstellung wurde abgebrochen. Lokale Daten wurden nicht ersetzt."
+        : error instanceof Error &&
+            (error.message === "protected_audit_anchor_mismatch" ||
+              error.message === "protected_audit_anchor_replace_failed" ||
+              error.message === "protected_audit_anchor_recovery_failed" ||
+              error.message === "invalid_local_audit_journal")
+          ? "Die Datensicherung wurde blockiert, weil der geschützte Rechnungs-Prüfpunkt oder das lokale Audit-Journal nicht sicher bestätigt werden konnte."
+        : error instanceof Error &&
+            error.message === UNSUPPORTED_BACKUP_SCHEMA_ERROR
           ? "Diese Datensicherung stammt aus einer neueren Version und kann mit dieser App nicht sicher eingespielt werden."
-          : "Die Datei konnte nicht als Datensicherung gelesen werden.",
+          : error instanceof Error &&
+              error.message === "invalid_backup_audit_journal"
+            ? "Diese Datensicherung enthält ein beschädigtes oder unvollständiges Audit-Journal und wurde nicht eingespielt."
+            : error instanceof Error &&
+                error.message === "invalid_backup_invoice_audit_consistency"
+              ? "Diese Datensicherung enthält finalisierte Rechnungen ohne vollständig passende Audit-Nachweise und wurde nicht eingespielt."
+            : error instanceof Error &&
+                error.message === "invalid_backup_bank_transactions"
+              ? "Diese Datensicherung enthält beschädigte, doppelte oder nicht unterstützte Bankumsätze und wurde nicht eingespielt."
+              : error instanceof Error &&
+                  error.message === "invalid_backup_company_archive_reviews"
+                ? "Diese Datensicherung enthält ungültige oder unvollständige Lernprüfungen und wurde nicht eingespielt."
+                : "Die Datei konnte nicht als Datensicherung gelesen werden.";
+      setMessage(
+        cleanupWarnings.length
+          ? `${failureMessage} ${cleanupWarnings.length} Dateihinweis${cleanupWarnings.length === 1 ? "" : "e"} wurde${cleanupWarnings.length === 1 ? "" : "n"} protokolliert.`
+          : failureMessage,
       );
     }
   };
 
-  const resetData = () => {
+  const resetData = async () => {
     const confirmed = window.confirm(
       "Lokale Daten wirklich zurücksetzen? Vorhandene Projekte, Kunden, Angebote, Rechnungen, Termine und Dokumenteinträge werden durch Beispieldaten ersetzt.",
     );
     if (!confirmed) return;
 
-    localStorage.setItem(STORE_KEY, JSON.stringify(defaultStore));
-    saveNumberingState(normalizeNumberingState({}, defaultStore));
-    saveAuditJournal([]);
-    saveBankTransactions([]);
-    window.location.reload();
+    const currentStore = readBetaStore();
+    const importedPaths = currentStore.documents
+      .filter(
+        (item) =>
+          item.documentSource === "imported" && Boolean(item.documentPath),
+      )
+      .map((item) => item.documentPath as string);
+    const eInvoicePaths = getEInvoiceArtifactPaths(currentStore.invoices);
+    const currentAuditIntegrity = readAuditJournalIntegrity();
+    let anchorReplaced = false;
+    let previousAnchor: DesktopAuditAnchorSnapshot | undefined;
+    const emptyAnchor = createAuditAnchorSnapshot([]);
+
+    try {
+      if (!currentAuditIntegrity.valid) {
+        throw new Error("invalid_local_audit_journal");
+      }
+      const desktop = window.desktop;
+      if (
+        desktop?.inspectAuditAnchor &&
+        desktop.initializeAuditAnchor &&
+        desktop.replaceAuditAnchorForRestore
+      ) {
+        previousAnchor = createAuditAnchorSnapshot(currentAuditIntegrity.entries);
+        let currentAnchor = await desktop.inspectAuditAnchor(previousAnchor);
+        if (currentAnchor.ok && currentAnchor.status === "uninitialized") {
+          currentAnchor = await desktop.initializeAuditAnchor(previousAnchor);
+        }
+        if (
+          !currentAnchor.ok ||
+          !["match", "initialized"].includes(currentAnchor.status ?? "")
+        ) {
+          throw new Error("protected_audit_anchor_mismatch");
+        }
+        const replaced = await desktop.replaceAuditAnchorForRestore(
+          previousAnchor,
+          emptyAnchor,
+        );
+        if (!replaced.ok || replaced.status !== "replaced") {
+          throw new Error("protected_audit_anchor_replace_failed");
+        }
+        anchorReplaced = true;
+      }
+      const {
+        companyArchiveReviewStorageKey,
+        legacyCompanyArchiveReviewStorageKey,
+        replaceCompanyArchiveLearningReviews,
+      } = await import("@/domain/companyArchiveReviewRepository");
+      commitLocalStorageTransaction(
+        localStorage,
+        [
+          STORE_KEY,
+          companyArchiveReviewStorageKey,
+          legacyCompanyArchiveReviewStorageKey,
+          NUMBERING_KEY,
+          AUDIT_JOURNAL_KEY,
+          BANK_TRANSACTIONS_KEY,
+        ],
+        () => {
+          getBetaWorkspaceRepository().write(defaultStore);
+          replaceCompanyArchiveLearningReviews(localStorage, []);
+          saveNumberingState(normalizeNumberingState({}, defaultStore));
+          saveAuditJournal([]);
+          saveBankTransactions([]);
+        },
+      );
+      const cleanupWarnings = [
+        ...(await deleteImportedDocumentPaths(importedPaths)),
+        ...(await deleteEInvoiceArtifactPaths(eInvoicePaths)),
+      ];
+      replaceBackupWarnings(cleanupWarnings);
+      window.location.reload();
+    } catch (error) {
+      let anchorRollbackFailed = false;
+      if (
+        anchorReplaced &&
+        previousAnchor &&
+        window.desktop?.replaceAuditAnchorForRestore
+      ) {
+        try {
+          const rollback = await window.desktop.replaceAuditAnchorForRestore(
+            emptyAnchor,
+            previousAnchor,
+          );
+          anchorRollbackFailed = !rollback.ok || rollback.status !== "replaced";
+        } catch {
+          anchorRollbackFailed = true;
+        }
+      }
+      setMessage(
+        anchorRollbackFailed ||
+          (error instanceof LocalStorageTransactionError &&
+            error.phase === "rollback")
+          ? "Die lokalen Daten konnten nicht sicher zurückgerollt werden. Bitte keine weiteren Änderungen vornehmen, Supportbericht herunterladen und den Support kontaktieren."
+          : error instanceof Error &&
+              (error.message === "protected_audit_anchor_mismatch" ||
+                error.message === "protected_audit_anchor_replace_failed" ||
+                error.message === "invalid_local_audit_journal")
+            ? "Die lokalen Daten wurden nicht zurückgesetzt, weil der geschützte Rechnungs-Prüfpunkt nicht sicher bestätigt werden konnte."
+          : "Die lokalen Daten konnten nicht vollständig zurückgesetzt werden. Der vorherige Stand wurde wiederhergestellt. Bitte Speicherplatz prüfen und eine Datensicherung erstellen.",
+      );
+    }
   };
 
   const updateBillingProfile = (next: BillingProfile) => {
     const normalized = normalizeBillingProfile(next);
     setBillingProfile(normalized);
     saveBillingProfile(normalized);
-    setBackupWarnings([]);
+    replaceBackupWarnings([]);
     setMessage("Rechnungsdaten wurden lokal gespeichert.");
+    scheduleOrganizationProfilePatch({
+      name: normalized.supplierName,
+      legalName: normalized.supplierName,
+      street: normalized.supplierPostalAddress.street,
+      postalCode: normalized.supplierPostalAddress.postalCode,
+      city: normalized.supplierPostalAddress.city,
+      countryCode: normalized.supplierPostalAddress.countryCode,
+      taxNumber: normalized.supplierTaxId || null,
+      phone: normalized.supplierPhone || null,
+      email: normalized.supplierElectronicAddress || null,
+      eInvoiceAddress: normalized.supplierElectronicAddress || null,
+      eInvoiceAddressScheme: normalized.supplierElectronicAddressScheme || null,
+      bankName: normalized.bankName || null,
+      iban: normalized.iban || null,
+      bic: normalized.bic || null,
+      defaultTaxRate: normalized.defaultTaxRate,
+      defaultPaymentTermsDays: normalized.defaultPaymentTermsDays,
+    });
   };
 
   const updateBillingProfileNumber = (
@@ -5867,11 +9412,38 @@ function SettingsPage() {
     setMessage("Rechnungsdaten wurden auf Standardwerte zurückgesetzt.");
   };
 
+  const updateCalculationProfileNumber = (
+    key: keyof CalculationProfile,
+    value: string,
+  ) => {
+    if (!value.trim()) return;
+    const nextProfile = normalizeCalculationProfile({
+      ...calculationProfile,
+      [key]: value,
+    });
+    setCalculationProfile(nextProfile);
+    saveCalculationProfile(nextProfile);
+    replaceBackupWarnings([]);
+    setMessage("Kalkulationsstammdaten wurden lokal gespeichert.");
+  };
+
+  const resetCalculationProfile = () => {
+    const confirmed = window.confirm(
+      "Kalkulationsstammdaten wirklich zurücksetzen? Neue Excel-Kalkulationen werden danach wieder ohne Firmenwerte vorbereitet.",
+    );
+    if (!confirmed) return;
+
+    setCalculationProfile(defaultCalculationProfile);
+    saveCalculationProfile(defaultCalculationProfile);
+    setMessage("Kalkulationsstammdaten wurden zurückgesetzt.");
+  };
+
   const updatePrintSettings = (next: PrintSettings) => {
     setPrintSettings(next);
     savePrintSettings(next);
-    setBackupWarnings([]);
+    replaceBackupWarnings([]);
     setMessage("Drucklayout wurde lokal gespeichert.");
+    scheduleOrganizationProfilePatch({ logoUrl: next.logoDataUrl || null, documentFooter: next.footer || null, defaultDocumentOrientation: next.orientation });
   };
 
   const resetPrintSettings = () => {
@@ -5921,7 +9493,10 @@ function SettingsPage() {
   };
 
   const checkDesktopUpdates = async () => {
-    if (!capabilities.canCheckDesktopUpdates || !window.desktop?.checkForUpdates) {
+    if (
+      !capabilities.canCheckDesktopUpdates ||
+      !window.desktop?.checkForUpdates
+    ) {
       setUpdateStatus("Update-Checks sind nur in der Desktop-App verfügbar.");
       return;
     }
@@ -5938,7 +9513,9 @@ function SettingsPage() {
       } else if (result.reason === "check_failed") {
         setUpdateStatus(DESKTOP_BETA_UPDATE_LIMITATION);
       } else {
-        setUpdateStatus(result.message || "Update-Check konnte nicht ausgeführt werden.");
+        setUpdateStatus(
+          result.message || "Update-Check konnte nicht ausgeführt werden.",
+        );
       }
     } catch {
       setUpdateStatus(DESKTOP_BETA_UPDATE_LIMITATION);
@@ -5952,634 +9529,220 @@ function SettingsPage() {
       title="Einstellungen"
       description="Lokale Datenverwaltung und Desktop-Einstellungen."
     >
-      <Card>
-        <CardContent className="space-y-4 p-5">
-          <div>
-            <p className="font-medium">Datenmodus</p>
-            <p className="text-sm text-muted-foreground">
-              Offline und lokal zuerst. Keine Internetverbindung erforderlich.
-            </p>
+      <Suspense
+        fallback={
+          <div
+            aria-label="Einstellungen werden geladen"
+            className="rounded-md border bg-card p-6 text-sm text-muted-foreground"
+          >
+            Einstellungen werden geladen...
           </div>
-          <div className="grid gap-3 md:grid-cols-3">
-            <div className="rounded-md border bg-background p-3">
-              <p className="text-sm font-medium">Lokale Kerndaten</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Projekte, Kunden, Angebote, Rechnungen, Termine und
-                Dokumenteinträge bleiben im lokalen Speicher.
-              </p>
-            </div>
-            <div className="rounded-md border bg-background p-3">
-              <p className="text-sm font-medium">Drucklayout</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Logo, Briefkopf und Brieffuß werden mit Backups gesichert und
-                beim Restore wiederhergestellt.
-              </p>
-            </div>
-            <div className="rounded-md border bg-background p-3">
-              <p className="text-sm font-medium">Dateien</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Importierte und verlinkte Dokumente sind lokal nutzbar. Backups
-                nehmen verfügbare Datei-Inhalte als lokale Archivdaten mit.
-              </p>
-            </div>
-          </div>
-          <div className="grid gap-3 xl:grid-cols-[1fr_auto] xl:items-center">
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Button variant="outline" onClick={() => void saveBackup()}>
-                Daten sichern
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                Sicherung einspielen
-              </Button>
-              <Button variant="outline" onClick={downloadBetaSupportReport}>
-                Supportbericht herunterladen
-              </Button>
-            </div>
-            <Button
-              variant="outline"
-              className="border-destructive/30 text-destructive hover:bg-destructive/10"
-              onClick={resetData}
-            >
-              Beispieldaten zurücksetzen
-            </Button>
-          </div>
-          <input
-            ref={fileInputRef}
-            className="hidden"
-            type="file"
-            accept="application/json,.json"
-            aria-label="Datensicherung auswählen"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (file) void importBackup(file);
-            }}
-          />
-          {message ? (
-            <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
-              {message}
-            </p>
-          ) : null}
-          {backupWarnings.length ? (
-            <div
-              className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
-              role="alert"
-            >
-              <p className="font-medium">Dateihinweise zur Datensicherung</p>
-              <ul className="mt-2 list-disc space-y-1 pl-5">
-                {backupWarnings.map((warning) => (
-                  <li key={warning}>{warning}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Rechnungsdaten</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Diese lokalen Angaben werden für neue Rechnungen und Rechnungen aus
-            Angeboten vorbefüllt. Fehlende Pflichtdaten bleiben in der Rechnung
-            sichtbar.
-          </p>
-        </CardHeader>
-        <CardContent className="space-y-4 p-5">
-          <div className="grid gap-3 lg:grid-cols-2">
-            <label className="block space-y-2">
-              <span className="text-sm font-medium">
-                Leistendes Unternehmen für Rechnungen
-              </span>
-              <Input
-                aria-label="Leistendes Unternehmen für Rechnungen"
-                value={billingProfile.supplierName}
-                onChange={(event) =>
-                  updateBillingProfile({
-                    ...billingProfile,
-                    supplierName: event.target.value,
-                  })
-                }
-              />
-            </label>
-            <label className="block space-y-2">
-              <span className="text-sm font-medium">
-                Steuernummer oder USt-IdNr. für Rechnungen
-              </span>
-              <Input
-                aria-label="Steuernummer oder USt-IdNr. für Rechnungen"
-                value={billingProfile.supplierTaxId}
-                onChange={(event) =>
-                  updateBillingProfile({
-                    ...billingProfile,
-                    supplierTaxId: event.target.value,
-                  })
-                }
-              />
-            </label>
-          </div>
-          <label className="block space-y-2">
-            <span className="text-sm font-medium">
-              Anschrift leistendes Unternehmen für Rechnungen
-            </span>
-            <Textarea
-              aria-label="Anschrift leistendes Unternehmen für Rechnungen"
-              className="min-h-24"
-              value={billingProfile.supplierAddress}
-              onChange={(event) =>
-                updateBillingProfile({
-                  ...billingProfile,
-                  supplierAddress: event.target.value,
-                })
-              }
-            />
-          </label>
-          <div className="grid gap-3 lg:grid-cols-3">
-            <label className="block space-y-2">
-              <span className="text-sm font-medium">Bankname für Rechnungen</span>
-              <Input
-                aria-label="Bankname für Rechnungen"
-                value={billingProfile.bankName}
-                onChange={(event) =>
-                  updateBillingProfile({
-                    ...billingProfile,
-                    bankName: event.target.value,
-                  })
-                }
-              />
-            </label>
-            <label className="block space-y-2">
-              <span className="text-sm font-medium">IBAN für Rechnungen</span>
-              <Input
-                aria-label="IBAN für Rechnungen"
-                value={billingProfile.iban}
-                onChange={(event) =>
-                  updateBillingProfile({
-                    ...billingProfile,
-                    iban: event.target.value,
-                  })
-                }
-              />
-            </label>
-            <label className="block space-y-2">
-              <span className="text-sm font-medium">BIC für Rechnungen</span>
-              <Input
-                aria-label="BIC für Rechnungen"
-                value={billingProfile.bic}
-                onChange={(event) =>
-                  updateBillingProfile({
-                    ...billingProfile,
-                    bic: event.target.value,
-                  })
-                }
-              />
-            </label>
-          </div>
-          <label className="block space-y-2">
-            <span className="text-sm font-medium">
-              Zahlungshinweis für Rechnungen
-            </span>
-            <Textarea
-              aria-label="Zahlungshinweis für Rechnungen"
-              className="min-h-20"
-              value={billingProfile.paymentNote}
-              onChange={(event) =>
-                updateBillingProfile({
-                  ...billingProfile,
-                  paymentNote: event.target.value,
-                })
-              }
-            />
-          </label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block space-y-2">
-              <span className="text-sm font-medium">
-                Standard-Steuersatz für Rechnungen
-              </span>
-              <Input
-                aria-label="Standard-Steuersatz für Rechnungen"
-                inputMode="decimal"
-                type="number"
-                min="0"
-                max="100"
-                step="0.01"
-                value={billingProfile.defaultTaxRate}
-                onChange={(event) =>
-                  updateBillingProfileNumber("defaultTaxRate", event.target.value)
-                }
-              />
-            </label>
-            <label className="block space-y-2">
-              <span className="text-sm font-medium">
-                Standard-Zahlungsziel in Tagen
-              </span>
-              <Input
-                aria-label="Standard-Zahlungsziel in Tagen"
-                inputMode="numeric"
-                type="number"
-                min="0"
-                max="365"
-                step="1"
-                value={billingProfile.defaultPaymentTermsDays}
-                onChange={(event) =>
-                  updateBillingProfileNumber(
-                    "defaultPaymentTermsDays",
-                    event.target.value,
-                  )
-                }
-              />
-            </label>
-          </div>
-          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-            <Button type="button" variant="subtle" onClick={resetBillingProfile}>
-              <RotateCcw className="mr-2 h-4 w-4" />
-              Rechnungsdaten zurücksetzen
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Rechnungs- und Audit-Export</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Lokaler Pruefexport fuer Rechnungen, Nummernkreis, Audit-Journal
-            und Bankimporte. Das ist keine GoBD- oder E-Rechnungsfreigabe.
-          </p>
-        </CardHeader>
-        <CardContent className="space-y-4 p-5">
-          <div className="grid gap-3 md:grid-cols-3">
-            <div className="rounded-md border bg-background p-3">
-              <p className="text-sm font-medium">Rechnungen</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Pflichtfeldstatus, Finalisierung, Gutschriften und
-                Rechnungswerte werden exportiert.
-              </p>
-            </div>
-            <div className="rounded-md border bg-background p-3">
-              <p className="text-sm font-medium">Audit-Journal</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Steuerrelevante lokale Ereignisse werden als Journal-Auszug
-                mitgesichert.
-              </p>
-            </div>
-            <div className="rounded-md border bg-background p-3">
-              <p className="text-sm font-medium">Bankimport</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Importierte Bankumsaetze und lokale Zuordnungen werden fuer die
-                Nachpruefung ausgegeben.
-              </p>
-            </div>
-          </div>
-          <Button variant="outline" onClick={downloadBetaComplianceExport}>
-            <Download className="h-4 w-4" />
-            Rechnungs- und Audit-Export herunterladen
-          </Button>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Bankabgleich</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Lokaler CSV-Import für Kontoauszüge. Es werden keine Bankzugangsdaten
-            gespeichert und kein automatischer Bankabruf ausgeführt.
-          </p>
-        </CardHeader>
-        <CardContent className="space-y-4 p-5">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Button variant="outline" asChild>
-              <label className="cursor-pointer">
-                CSV importieren
-                <input
-                  accept=".csv,text/csv"
-                  aria-label="Bankumsatz-CSV auswählen"
-                  className="sr-only"
-                  type="file"
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    if (file) void importBankCsv(file);
-                    event.currentTarget.value = "";
-                  }}
-                />
-              </label>
-            </Button>
-            <p className="text-sm text-muted-foreground">
-              Erwartete Spalten: Datum, Name, Verwendungszweck, Betrag.
-            </p>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="rounded-md border bg-background p-3">
-              <p className="text-sm text-muted-foreground">Importiert</p>
-              <p className="mt-1 text-2xl font-semibold">
-                {bankTransactions.length}
-              </p>
-            </div>
-            <div className="rounded-md border bg-background p-3">
-              <p className="text-sm text-muted-foreground">Zugeordnet</p>
-              <p className="mt-1 text-2xl font-semibold">
-                {bankTransactions.filter((item) => item.matchedInvoiceId).length}
-              </p>
-            </div>
-            <div className="rounded-md border bg-background p-3">
-              <p className="text-sm text-muted-foreground">Offen</p>
-              <p className="mt-1 text-2xl font-semibold">
-                {bankTransactions.filter((item) => !item.matchedInvoiceId).length}
-              </p>
-            </div>
-          </div>
-          {bankTransactions.length ? (
-            <div className="space-y-2">
-              {bankTransactions.slice(0, 5).map((transaction) => (
-                <div
-                  key={transaction.id}
-                  className="grid gap-2 rounded-md border bg-background p-3 text-sm md:grid-cols-[120px_1fr_auto]"
-                >
-                  <span>{transaction.date}</span>
-                  <span className="min-w-0">
-                    <span className="font-medium">{transaction.name || "Umsatz"}</span>
-                    <br />
-                    <span className="text-muted-foreground">
-                      {transaction.purpose || "Ohne Verwendungszweck"}
-                    </span>
-                  </span>
-                  <span className="text-right font-semibold">
-                    {formatAmount(transaction.amount)}
-                    <br />
-                    <span className="text-xs font-normal text-muted-foreground">
-                      {transaction.matchedInvoiceId
-                        ? `Zugeordnet: ${transaction.matchedInvoiceId}`
-                        : "Nicht zugeordnet"}
-                    </span>
-                  </span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
-              Noch keine Bankumsätze importiert.
-            </p>
-          )}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Drucklayout</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Logo, Briefkopf und Brieffuß werden lokal gespeichert und in der
-            Druckansicht von Angeboten und Rechnungen verwendet.
-          </p>
-        </CardHeader>
-        <CardContent className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_420px]">
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <p className="text-sm font-medium">Logo optional</p>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => logoInputRef.current?.click()}
-                >
-                  Logo auswählen
-                </Button>
-                {printSettings.logoDataUrl ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={removePrintLogo}
-                  >
-                    Logo entfernen
-                  </Button>
-                ) : null}
-              </div>
-              <input
-                ref={logoInputRef}
-                className="hidden"
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                aria-label="Logo für Drucklayout auswählen"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = "";
-                  if (file) void importPrintLogo(file);
-                }}
-              />
-              <p className="text-xs text-muted-foreground">
-                {printSettings.logoName
-                  ? `Aktuelles Logo: ${printSettings.logoName}`
-                  : "Optional: PNG, JPG oder WebP bis 1 MB. Ohne Logo wird nur der Briefkopf gedruckt."}
-              </p>
-              {printSettings.logoDataUrl ? (
-                <div className="grid max-w-xl gap-3 sm:grid-cols-2">
-                  <label className="block space-y-2">
-                    <span className="text-sm font-medium">Logogröße</span>
-                    <select
-                      aria-label="Logogröße für Drucklayout"
-                      className="h-10 w-full rounded-md border bg-background px-3 text-sm"
-                      value={printSettings.logoSize}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        updatePrintSettings({
-                          ...printSettings,
-                          logoSize:
-                            value === "small" || value === "large"
-                              ? value
-                              : "medium",
-                        });
-                      }}
-                    >
-                      <option value="small">Klein</option>
-                      <option value="medium">Normal</option>
-                      <option value="large">Groß</option>
-                    </select>
-                  </label>
-                  <label className="block space-y-2">
-                    <span className="text-sm font-medium">Logo-Position</span>
-                    <select
-                      aria-label="Logo-Position für Drucklayout"
-                      className="h-10 w-full rounded-md border bg-background px-3 text-sm"
-                      value={printSettings.logoPlacement}
-                      onChange={(event) =>
-                        updatePrintSettings({
-                          ...printSettings,
-                          logoPlacement:
-                            event.target.value === "above" ? "above" : "beside",
-                        })
-                      }
-                    >
-                      <option value="beside">Neben Briefkopf</option>
-                      <option value="above">Über Briefkopf</option>
-                    </select>
-                  </label>
-                </div>
-              ) : null}
-            </div>
-            <label className="block space-y-2">
-              <span className="text-sm font-medium">Briefkopf</span>
-              <Textarea
-                aria-label="Briefkopf für Drucklayout"
-                className="min-h-28"
-                value={printSettings.letterhead}
-                onChange={(event) =>
-                  updatePrintSettings({
-                    ...printSettings,
-                    letterhead: event.target.value,
-                  })
-                }
-              />
-            </label>
-            <label className="block space-y-2">
-              <span className="text-sm font-medium">Brieffuß</span>
-              <Textarea
-                aria-label="Brieffuß für Drucklayout"
-                className="min-h-28"
-                value={printSettings.footer}
-                onChange={(event) =>
-                  updatePrintSettings({
-                    ...printSettings,
-                    footer: event.target.value,
-                  })
-                }
-              />
-            </label>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <label className="block space-y-2">
-                <span className="text-sm font-medium">Papierformat</span>
-                <select
-                  aria-label="Papierformat für Drucklayout"
-                  className="h-10 w-full rounded-md border bg-background px-3 text-sm"
-                  value={printSettings.paperSize}
-                  onChange={(event) =>
-                    updatePrintSettings({
-                      ...printSettings,
-                      paperSize: event.target.value === "Letter" ? "Letter" : "A4",
-                    })
-                  }
-                >
-                  <option value="A4">A4</option>
-                  <option value="Letter">Letter</option>
-                </select>
-              </label>
-              <label className="block space-y-2">
-                <span className="text-sm font-medium">Ausrichtung</span>
-                <select
-                  aria-label="Ausrichtung für Drucklayout"
-                  className="h-10 w-full rounded-md border bg-background px-3 text-sm"
-                  value={printSettings.orientation}
-                  onChange={(event) =>
-                    updatePrintSettings({
-                      ...printSettings,
-                      orientation:
-                        event.target.value === "landscape"
-                          ? "landscape"
-                          : "portrait",
-                    })
-                  }
-                >
-                  <option value="portrait">Hochformat</option>
-                  <option value="landscape">Querformat</option>
-                </select>
-              </label>
-              <label className="block space-y-2">
-                <span className="text-sm font-medium">Ränder</span>
-                <select
-                  aria-label="Ränder für Drucklayout"
-                  className="h-10 w-full rounded-md border bg-background px-3 text-sm"
-                  value={printSettings.marginPreset}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    updatePrintSettings({
-                      ...printSettings,
-                      marginPreset:
-                        value === "compact" || value === "wide"
-                          ? value
-                          : "normal",
-                    });
-                  }}
-                >
-                  <option value="compact">Schmal</option>
-                  <option value="normal">Normal</option>
-                  <option value="wide">Breit</option>
-                </select>
-              </label>
-            </div>
-            <div className="rounded-md bg-muted p-3 text-sm text-muted-foreground">
-              Drucker, Papierfach, Skalierung und Zielgerät werden im nativen
-              Druckdialog des Betriebssystems gewählt. Diese Ansicht liefert die
-              lokale Dokumentansicht dafür.
-            </div>
-            <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={openPrintSettingsTestPreview}
-              >
-                <Printer className="mr-2 h-4 w-4" />
-                Drucklayout-Vorschau öffnen
-              </Button>
-              <Button type="button" variant="subtle" onClick={resetPrintSettings}>
-                <RotateCcw className="mr-2 h-4 w-4" />
-                Drucklayout zurücksetzen
-              </Button>
-            </div>
-          </div>
-          <div>
-            <p className="mb-2 text-sm font-medium">Vorschau</p>
-            <PrintSettingsPreview settings={printSettings} />
-          </div>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardContent className="space-y-4 p-5">
-          <div>
-            <p className="font-medium">Desktop-Updates</p>
-            <p className="text-sm text-muted-foreground">
-              Die Desktop-App prüft den nativen Update-Kanal ohne externe Dienste.
-            </p>
-          </div>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Button
-              variant="outline"
-              onClick={() => void checkDesktopUpdates()}
-              disabled={!canCheckDesktopUpdates || isCheckingUpdate}
-            >
-              {isCheckingUpdate
-                ? "Updater läuft..."
-                : canCheckDesktopUpdates
-                  ? "Updater prüfen"
-                  : "Nur Desktop-App"}
-            </Button>
-            <p
-              className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground"
-              aria-live="polite"
-            >
-              {updateStatus}
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+        }
+      >
+        <DesktopSettingsContent
+          fileInputRef={fileInputRef}
+          logoInputRef={logoInputRef}
+          canCheckDesktopUpdates={canCheckDesktopUpdates}
+          message={message}
+          backupWarnings={backupWarnings}
+          updateStatus={updateStatus}
+          isCheckingUpdate={isCheckingUpdate}
+          printSettings={printSettings}
+          billingProfile={billingProfile}
+          eInvoiceValidatorState={eInvoiceValidatorState}
+          calculationProfile={calculationProfile}
+          bankTransactions={bankTransactions}
+          saveBackup={saveBackup}
+          importBackup={importBackup}
+          resetData={resetData}
+          downloadSupportReport={downloadBetaSupportReport}
+          updateBillingProfile={updateBillingProfile}
+          updateBillingProfileNumber={updateBillingProfileNumber}
+          resetBillingProfile={resetBillingProfile}
+          updateCalculationProfileNumber={updateCalculationProfileNumber}
+          resetCalculationProfile={resetCalculationProfile}
+          downloadComplianceExport={async () => {
+            const downloaded = await downloadBetaComplianceExport();
+            if (!downloaded) {
+              setMessage(
+                "Der Rechnungs- und Audit-Export wurde blockiert, weil Audit-Journal oder geschützter Prüfpunkt nicht sicher bestätigt werden konnten.",
+              );
+            }
+          }}
+          importBankFile={importBankFile}
+          updateBankTransactionMatch={updateBankTransactionMatch}
+          getBankTransactionInvoiceOptions={getBankTransactionInvoiceOptions}
+          formatAmount={formatAmount}
+          updatePrintSettings={updatePrintSettings}
+          resetPrintSettings={resetPrintSettings}
+          importPrintLogo={importPrintLogo}
+          removePrintLogo={removePrintLogo}
+          openPrintPreview={openPrintSettingsTestPreview}
+          checkDesktopUpdates={checkDesktopUpdates}
+        />
+      </Suspense>
     </Page>
   );
 }
 
 function BetaRoutes() {
+  const centralDataMode = getEnvVar("VITE_USE_API", "false") === "true";
   const [appMessage, setAppMessage] = useState("");
+  const [auditAnchorWarning, setAuditAnchorWarning] = useState("");
+  const [eInvoiceValidatorState, setEInvoiceValidatorState] =
+    useState<EInvoiceValidatorState>(() => desktopEInvoiceValidatorState);
   const location = useLocation();
+
+  useEffect(() => {
+    let active = true;
+    const loadValidatorStatus = async () => {
+      if (!window.desktop?.getEInvoiceValidatorStatus) return;
+      try {
+        const result = await window.desktop.getEInvoiceValidatorStatus();
+        if (!active) return;
+        const policy = result.policy;
+        const nextState: EInvoiceValidatorState =
+          result.ok && result.available && policy
+            ? {
+                available: true,
+                javaRuntimeVersion: policy.javaRuntimeVersion,
+                engineVersion: policy.validatorEngineVersion,
+                configurationRelease: policy.validatorConfigurationRelease,
+                xrechnungVersion: policy.xrechnungVersion,
+                cenRulesVersion: policy.cenRulesVersion,
+              }
+            : { available: false };
+        desktopEInvoiceValidatorState = nextState;
+        setEInvoiceValidatorState(nextState);
+      } catch {
+        desktopEInvoiceValidatorState = { available: false };
+        setEInvoiceValidatorState({ available: false });
+      }
+    };
+    void loadValidatorStatus();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const verifyProtectedAuditAnchor = async () => {
+      const desktop = window.desktop;
+      if (!desktop?.inspectAuditAnchor || !desktop.initializeAuditAnchor) return;
+      const integrity = readAuditJournalIntegrity();
+      if (!integrity.valid) {
+        if (active) {
+          setAuditAnchorWarning(
+            "Das lokale Rechnungs-Audit-Journal ist beschädigt. Rechnungsänderungen bleiben gesperrt.",
+          );
+        }
+        return;
+      }
+      const snapshot = createAuditAnchorSnapshot(integrity.entries);
+      try {
+        let result = await desktop.inspectAuditAnchor(snapshot);
+        if (result.ok && result.status === "uninitialized") {
+          result = await desktop.initializeAuditAnchor(snapshot);
+        }
+        if (!active) return;
+        if (
+          result.ok &&
+          ["match", "initialized"].includes(result.status ?? "")
+        ) {
+          setAuditAnchorWarning("");
+          return;
+        }
+        setAuditAnchorWarning(
+          "Der geschützte Rechnungs-Prüfpunkt stimmt nicht mit dem lokalen Audit-Journal überein. Rechnungsänderungen sind gesperrt. Bitte Supportbericht herunterladen und den Support kontaktieren.",
+        );
+      } catch {
+        if (active) {
+          setAuditAnchorWarning(
+            "Der geschützte Rechnungs-Prüfpunkt ist nicht verfügbar. Rechnungsänderungen bleiben vorsorglich gesperrt.",
+          );
+        }
+      }
+    };
+    void verifyProtectedAuditAnchor();
+    return () => {
+      active = false;
+    };
+  }, []);
   const {
     store,
     addEntity,
     updateEntityStatus,
     updateEntityTitle,
     updateEntityRelation,
+    updateQuotePipeline,
+    updateQuotePipelineSettings,
+    updateQuotePipelineMigrationMappings,
+    saveWorkforceMember,
+    deleteWorkforceMember,
+    saveWorkforceCapacityEvent,
+    deleteWorkforceCapacityEvent,
+    saveProjectBuffers,
+    saveProjectRisk,
+    deleteProjectRisk,
+    saveProjectRiskCatalogItem,
+    deleteProjectRiskCatalogItem,
+    saveWeeklyPlanningApproval,
     deleteEntity,
+    deleteDocumentEntity,
     createInvoiceCorrection,
     createInvoiceFromQuote,
+    convertQuoteToProject,
+    initializeProjectPlan,
+    updateProjectPhase,
+    saveProjectTimeEntry,
+    deleteProjectTimeEntry,
+    saveProjectDirectCostEntry,
+    deleteProjectDirectCostEntry,
+    createQuoteFromTenderText,
+    createQuoteFromExcelCalculation,
+    previewQuoteFromTenderText,
+    saveTenderRecipeTemplate,
+    saveCompanyArchiveExperiences,
+    reconcileCompanyArchiveExperiences,
+    updateTenderRecipeTemplate,
+    deleteTenderRecipeTemplate,
+    saveTenderTabularProfile,
+    deleteTenderTabularProfile,
+    saveTenderPlanReview,
     recordInvoiceReminder,
     addImportedDocument,
     addLinkedDocument,
     openDocument,
     relinkDocument,
+    validateInvoiceEInvoice,
+    openInvoiceEInvoiceArtifact,
+    createPurchaseOrder,
+    transitionPurchaseOrder,
+    recordGoodsReceipt,
+    createSupplierInvoice,
+    transitionSupplierInvoice,
+    createDeliveryNote,
+    transitionDeliveryNote,
+    downloadDeliveryNotePdf,
+    toggleRolePermission,
   } = useBetaStore(setAppMessage);
+  const currentUser = readJson<BetaUser | null>(USER_KEY, null) ?? {
+    email: "",
+    name: "Lokale Administration",
+    role: "Admin" as const,
+  };
+
+  const getQuoteConversionBlockReason = (quote: WorkspaceItem) => {
+    const planningWeek = getIsoWeekForDate(quote.executionStart);
+    if (!planningWeek) {
+      return "Ein gültiger Ausführungsbeginn ist für die Kapazitätsprüfung erforderlich.";
+    }
+    const release = getPlanningReleaseGate(store, planningWeek);
+    return release.released
+      ? null
+      : `Für ${planningWeek} fehlen aktuelle Freigaben: ${release.missingRoles.join(", ")}. Im Dashboard unter Unternehmenssteuerung prüfen.`;
+  };
 
   useEffect(() => {
     setAppMessage("");
@@ -6588,32 +9751,62 @@ function BetaRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<ProductLoginPage />} />
+      <Route path="/register" element={<ProductRegisterPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/accept-invite" element={<ResetPasswordPage />} />
+      <Route path="/project-plan/:projectId" element={centralDataMode
+        ? <ProtectedRoute><Suspense fallback={<p role="status" className="p-4">Projektplan wird geladen.</p>}><CentralProjectPlanPage /></Suspense></ProtectedRoute>
+        : <Navigate to="/dashboard" replace />} />
+      {centralDataMode ? (
+        <>
+          <Route path="/week-plan" element={<ProtectedRoute requiredRole="MANAGER"><Suspense fallback={<p role="status" className="p-4">Wochenplan wird geladen.</p>}><CentralWeekPlanPage /></Suspense></ProtectedRoute>} />
+          <Route path="/week-plan/window/:start" element={<ProtectedRoute requiredRole="MANAGER"><Suspense fallback={<p role="status" className="p-4">Wochenplan wird geladen.</p>}><CentralWeekPlanPage separateWindow /></Suspense></ProtectedRoute>} />
+          <Route path="/dashboard" element={<ProtectedRoute><Suspense fallback={<div className="min-h-screen bg-background p-8 text-sm text-muted-foreground">Geschäftsführungsübersicht wird geladen…</div>}><CentralManagementPage /></Suspense></ProtectedRoute>} />
+          <Route path="/calendar" element={<ProtectedRoute><Suspense fallback={<div className="min-h-screen bg-background p-8 text-sm text-muted-foreground">Zentrale Termine werden geladen…</div>}><CentralCalendarPage /></Suspense></ProtectedRoute>} />
+          <Route path="/quotes" element={<ProtectedRoute><Suspense fallback={<div className="min-h-screen bg-background p-8 text-sm text-muted-foreground">Zentrale Angebote werden geladen…</div>}><CentralWorkspacePage page="quotes" /></Suspense></ProtectedRoute>} />
+          <Route path="/projects" element={<ProtectedRoute><Suspense fallback={<div className="min-h-screen bg-background p-8 text-sm text-muted-foreground">Zentrale Projekte werden geladen…</div>}><CentralWorkspacePage page="projects" /></Suspense></ProtectedRoute>} />
+          <Route path="/invoices" element={<ProtectedRoute><Suspense fallback={<div className="min-h-screen bg-background p-8 text-sm text-muted-foreground">Zentrale Rechnungen werden geladen…</div>}><CentralInvoicesPage /></Suspense></ProtectedRoute>} />
+        </>
+      ) : null}
       <Route
         path="/*"
         element={
           <ProtectedRoute>
+            <>
             <Shell>
-              {appMessage ? (
-                <div
-                  className="mb-4 flex items-start justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"
-                >
+              {auditAnchorWarning || appMessage ? (
+                <div className="mb-4 flex items-start justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
                   <span role="status" aria-live="polite">
-                    {appMessage}
+                    {auditAnchorWarning || appMessage}
                   </span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 px-2 text-amber-950 hover:bg-amber-100"
-                    onClick={() => setAppMessage("")}
-                  >
-                    Schließen
-                  </Button>
+                  {!auditAnchorWarning ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-amber-950 hover:bg-amber-100"
+                      onClick={() => setAppMessage("")}
+                    >
+                      Schließen
+                    </Button>
+                  ) : null}
                 </div>
               ) : null}
               <Routes>
-                <Route path="/" element={<Navigate to="/dashboard" replace />} />
-                <Route path="/dashboard" element={<DashboardPage store={store} />} />
+                <Route
+                  path="/"
+                  element={<Navigate to="/dashboard" replace />}
+                />
+                <Route
+                  path="/dashboard"
+                  element={
+                    <DashboardPage
+                      store={store}
+                      onSaveApproval={saveWeeklyPlanningApproval}
+                    />
+                  }
+                />
                 <Route
                   path="/projects"
                   element={
@@ -6622,12 +9815,18 @@ function BetaRoutes() {
                       description="Projektübersicht für lokale Daten."
                       entityKey="projects"
                       items={store.projects}
-                      onAdd={(title) => addEntity("projects", title)}
+                      onAdd={(title, customerId) => addEntity("projects", title, customerId)}
                       onStatusChange={(id, status) =>
                         updateEntityStatus("projects", id, status)
                       }
                       onTitleChange={(id, title, subtitle, amount) =>
-                        updateEntityTitle("projects", id, title, subtitle, amount)
+                        updateEntityTitle(
+                          "projects",
+                          id,
+                          title,
+                          subtitle,
+                          amount,
+                        )
                       }
                       onRelationChange={(id, relation, value) =>
                         updateEntityRelation("projects", id, relation, value)
@@ -6639,10 +9838,75 @@ function BetaRoutes() {
                       statusOptions={["Aktiv", "Pausiert", "Abgeschlossen"]}
                       emptyText="Noch keine Projekte vorhanden."
                       moduleSummary={
-                        <ProjectModuleSummary
-                          projects={store.projects}
-                          customers={store.customers}
-                        />
+                        <div className="space-y-4">
+                          <Suspense
+                            fallback={
+                              <div className="min-h-28 rounded-md border bg-card" />
+                            }
+                          >
+                            <DesktopModuleSummary
+                              kind="projects"
+                              projects={store.projects}
+                              customers={store.customers}
+                              formatAmount={formatAmount}
+                            />
+                          </Suspense>
+                          <Suspense
+                            fallback={
+                              <div className="min-h-56 rounded-md border bg-card" />
+                            }
+                          >
+                            <ProjectPlanningBoard
+                              projects={store.projects}
+                              invoices={store.invoices}
+                              workforceMembers={store.workforceMembers}
+                              workforceCapacityEvents={
+                                store.workforceCapacityEvents
+                              }
+                              projectTimeEntries={store.projectTimeEntries}
+                              projectDirectCostEntries={
+                                store.projectDirectCostEntries
+                              }
+                              purchaseOrders={store.purchaseOrders}
+                              onInitialize={initializeProjectPlan}
+                              onUpdatePhase={updateProjectPhase}
+                              onSaveTimeEntry={saveProjectTimeEntry}
+                              onDeleteTimeEntry={deleteProjectTimeEntry}
+                              onSaveDirectCost={saveProjectDirectCostEntry}
+                              onDeleteDirectCost={deleteProjectDirectCostEntry}
+                            />
+                          </Suspense>
+                          <Suspense
+                            fallback={
+                              <div className="min-h-56 rounded-md border bg-card" />
+                            }
+                          >
+                            <WorkforceCapacityBoard
+                              projects={store.projects}
+                              members={store.workforceMembers}
+                              events={store.workforceCapacityEvents}
+                              onSaveMember={saveWorkforceMember}
+                              onDeleteMember={deleteWorkforceMember}
+                              onSaveEvent={saveWorkforceCapacityEvent}
+                              onDeleteEvent={deleteWorkforceCapacityEvent}
+                            />
+                          </Suspense>
+                          <Suspense
+                            fallback={
+                              <div className="min-h-56 rounded-md border bg-card" />
+                            }
+                          >
+                            <ProjectRiskBoard
+                              projects={store.projects}
+                              catalog={store.projectRiskCatalog}
+                              onSaveBuffers={saveProjectBuffers}
+                              onSaveRisk={saveProjectRisk}
+                              onDeleteRisk={deleteProjectRisk}
+                              onSaveCatalogItem={saveProjectRiskCatalogItem}
+                              onDeleteCatalogItem={deleteProjectRiskCatalogItem}
+                            />
+                          </Suspense>
+                        </div>
                       }
                     />
                   }
@@ -6655,7 +9919,7 @@ function BetaRoutes() {
                       description="Angebote lokal erfassen und verfolgen."
                       entityKey="quotes"
                       items={store.quotes}
-                      onAdd={(title) => addEntity("quotes", title)}
+                      onAdd={(title, customerId) => addEntity("quotes", title, customerId)}
                       onStatusChange={(id, status) =>
                         updateEntityStatus("quotes", id, status)
                       }
@@ -6676,23 +9940,89 @@ function BetaRoutes() {
                       onCreateInvoiceFromQuote={(id) =>
                         createInvoiceFromQuote(id)
                       }
+                      onCreateQuoteFromTenderText={createQuoteFromTenderText}
+                      onCreateQuoteFromExcelCalculation={
+                        createQuoteFromExcelCalculation
+                      }
+                      onPreviewQuoteFromTenderText={previewQuoteFromTenderText}
+                      onSaveTenderRecipeTemplate={saveTenderRecipeTemplate}
+                      onApproveCompanyArchiveExperiences={
+                        saveCompanyArchiveExperiences
+                      }
+                      onReconcileCompanyArchiveExperiences={
+                        reconcileCompanyArchiveExperiences
+                      }
+                      tenderRecipeTemplates={listTenderRecipeTemplates(
+                        store.tenderExperiences,
+                      )}
+                      onUpdateTenderRecipeTemplate={updateTenderRecipeTemplate}
+                      onDeleteTenderRecipeTemplate={deleteTenderRecipeTemplate}
+                      customTenderTabularProfiles={store.tenderTabularProfiles}
+                      onSaveTenderTabularProfile={saveTenderTabularProfile}
+                      onDeleteTenderTabularProfile={deleteTenderTabularProfile}
+                      tenderPlanReviews={store.tenderPlanReviews}
+                      tenderPlanDocuments={store.documents.filter(
+                        (document) => document.documentKind === "tender-plan",
+                      )}
+                      tenderPlanCalibrations={store.tenderPlanCalibrations}
+                      onSaveTenderPlanReview={saveTenderPlanReview}
                       onNotify={setAppMessage}
                       projects={store.projects}
                       customers={store.customers}
                       invoices={store.invoices}
+                      calculationProfile={readCalculationProfile()}
                       placeholder="Angebotstitel eingeben"
                       statusOptions={["Entwurf", "Gesendet", "Angenommen"]}
                       emptyText="Noch keine Angebote vorhanden."
                       exportable
                       printable
                       moduleSummary={
-                        <QuoteModuleSummary
-                          quotes={store.quotes}
-                          projects={store.projects}
-                          customers={store.customers}
-                        />
+                        <Suspense
+                          fallback={
+                            <div className="min-h-28 rounded-md border bg-card" />
+                          }
+                        >
+                          <DesktopModuleSummary
+                            kind="quotes"
+                            quotes={store.quotes}
+                            projects={store.projects}
+                            customers={store.customers}
+                            formatAmount={formatAmount}
+                            getQuoteDisplayAmount={getQuoteDisplayAmount}
+                          />
+                        </Suspense>
                       }
                     />
+                  }
+                />
+                <Route
+                  path="/quote-pipeline"
+                  element={
+                    <Suspense
+                      fallback={
+                        <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
+                          Angebotspipeline wird geladen...
+                        </p>
+                      }
+                    >
+                      <QuotePipelinePage
+                        quotes={store.quotes}
+                        projects={store.projects}
+                        customers={store.customers}
+                        nextProjectId={nextEntityId(store.projects, "PRJ")}
+                        settings={store.quotePipelineSettings}
+                        history={store.quotePipelineHistory}
+                        migrationMappings={store.quotePipelineMigrationMappings}
+                        onUpdateQuote={updateQuotePipeline}
+                        onConvertQuoteToProject={convertQuoteToProject}
+                        getConversionBlockReason={getQuoteConversionBlockReason}
+                        onUpdateSettings={updateQuotePipelineSettings}
+                        onUpdateMigrationMappings={
+                          updateQuotePipelineMigrationMappings
+                        }
+                        formatAmount={formatAmount}
+                      />
+                    </Suspense>
                   }
                 />
                 <Route
@@ -6703,7 +10033,7 @@ function BetaRoutes() {
                       description="Rechnungen lokal erfassen und verfolgen."
                       entityKey="invoices"
                       items={store.invoices}
-                      onAdd={(title) => addEntity("invoices", title)}
+                      onAdd={(title, customerId) => addEntity("invoices", title, customerId)}
                       onStatusChange={(id, status) =>
                         updateEntityStatus("invoices", id, status)
                       }
@@ -6727,21 +10057,46 @@ function BetaRoutes() {
                       onRecordInvoiceReminder={(id) =>
                         recordInvoiceReminder(id)
                       }
+                      onValidateInvoiceEInvoice={
+                        eInvoiceValidatorState.available
+                          ? (id) => void validateInvoiceEInvoice(id)
+                          : undefined
+                      }
+                      onOpenInvoiceEInvoiceArtifact={(id, artifact) =>
+                        void openInvoiceEInvoiceArtifact(id, artifact)
+                      }
                       onNotify={setAppMessage}
                       projects={store.projects}
                       customers={store.customers}
                       placeholder="Rechnungstitel eingeben"
-                      statusOptions={["Entwurf", "Offen", "Bezahlt", "Exportiert", "Finalisiert"]}
+                      statusOptions={[
+                        "Entwurf",
+                        "Offen",
+                        "Bezahlt",
+                        "Exportiert",
+                        "Finalisiert",
+                      ]}
                       emptyText="Noch keine Rechnungen vorhanden."
                       exportable
                       printable
                       moduleSummary={
-                        <InvoiceModuleSummary
-                          invoices={store.invoices}
-                          quotes={store.quotes}
-                          projects={store.projects}
-                          customers={store.customers}
-                        />
+                        <Suspense
+                          fallback={
+                            <div className="min-h-28 rounded-md border bg-card" />
+                          }
+                        >
+                          <DesktopModuleSummary
+                            kind="invoices"
+                            invoices={store.invoices}
+                            quotes={store.quotes}
+                            projects={store.projects}
+                            customers={store.customers}
+                            formatAmount={formatAmount}
+                            getInvoiceDisplayAmount={getInvoiceDisplayAmount}
+                            isInvoiceOverdue={isInvoiceOverdue}
+                            isFinalizedInvoice={isFinalizedInvoice}
+                          />
+                        </Suspense>
                       }
                     />
                   }
@@ -6759,32 +10114,83 @@ function BetaRoutes() {
                         updateEntityStatus("appointments", id, status)
                       }
                       onTitleChange={(id, title, subtitle, amount) =>
-                        updateEntityTitle("appointments", id, title, subtitle, amount)
+                        updateEntityTitle(
+                          "appointments",
+                          id,
+                          title,
+                          subtitle,
+                          amount,
+                        )
                       }
                       onRelationChange={(id, relation, value) =>
-                        updateEntityRelation("appointments", id, relation, value)
+                        updateEntityRelation(
+                          "appointments",
+                          id,
+                          relation,
+                          value,
+                        )
                       }
                       onDelete={(id) => deleteEntity("appointments", id)}
                       onNotify={setAppMessage}
                       projects={store.projects}
                       customers={store.customers}
                       placeholder="Termin eingeben"
-                      statusOptions={["Geplant", "Erledigt", "Abgesagt"]}
+                      statusOptions={APPOINTMENT_STATUSES}
                       emptyText="Noch keine Termine vorhanden."
                       moduleSummary={
-                        <CalendarModuleSummary
-                          appointments={store.appointments}
-                          projects={store.projects}
-                          customers={store.customers}
-                        />
+                        <Suspense
+                          fallback={
+                            <div className="min-h-28 rounded-md border bg-card" />
+                          }
+                        >
+                          <DesktopModuleSummary
+                            kind="appointments"
+                            appointments={store.appointments}
+                            projects={store.projects}
+                            customers={store.customers}
+                            formatAmount={formatAmount}
+                          />
+                        </Suspense>
                       }
                     />
                   }
                 />
                 <Route
+                  path="/operations"
+                  element={
+                    <Suspense
+                      fallback={
+                        <div className="min-h-56 rounded-md border bg-card" />
+                      }
+                    >
+                      <OperationsBoard
+                        projects={store.projects}
+                        customers={store.customers}
+                        costCenters={store.costCenters}
+                        purchaseOrders={store.purchaseOrders}
+                        goodsReceipts={store.goodsReceipts}
+                        supplierInvoices={store.supplierInvoices}
+                        deliveryNotes={store.deliveryNotes}
+                        roleProfiles={store.roleProfiles}
+                        currentUserName={currentUser.name}
+                        currentUserRole={currentUser.role}
+                        printSettings={readPrintSettings()}
+                        onCreatePurchaseOrder={createPurchaseOrder}
+                        onTransitionPurchaseOrder={transitionPurchaseOrder}
+                        onRecordGoodsReceipt={recordGoodsReceipt}
+                        onCreateSupplierInvoice={createSupplierInvoice}
+                        onTransitionSupplierInvoice={transitionSupplierInvoice}
+                        onCreateDeliveryNote={createDeliveryNote}
+                        onTransitionDeliveryNote={transitionDeliveryNote}
+                        onDownloadDeliveryNote={downloadDeliveryNotePdf}
+                      />
+                    </Suspense>
+                  }
+                />
+                <Route
                   path="/customers"
                   element={
-                    <EntityPage
+                    centralDataMode ? <Suspense fallback={<p role="status">Zentrale Kunden werden geladen…</p>}><CentralCompanyData view="customers" printSettings={readPrintSettings()} /></Suspense> : <EntityPage
                       title="Kunden"
                       description="Kundendaten für Projekte und Angebote."
                       entityKey="customers"
@@ -6809,11 +10215,19 @@ function BetaRoutes() {
                       statusOptions={["Aktiv", "Interessent", "Archiviert"]}
                       emptyText="Noch keine Kunden vorhanden."
                       moduleSummary={
-                        <CustomerModuleSummary
-                          customers={store.customers}
-                          projects={store.projects}
-                          quotes={store.quotes}
-                        />
+                        <Suspense
+                          fallback={
+                            <div className="min-h-28 rounded-md border bg-card" />
+                          }
+                        >
+                          <DesktopModuleSummary
+                            kind="customers"
+                            customers={store.customers}
+                            projects={store.projects}
+                            quotes={store.quotes}
+                            formatAmount={formatAmount}
+                          />
+                        </Suspense>
                       }
                     />
                   }
@@ -6821,7 +10235,7 @@ function BetaRoutes() {
                 <Route
                   path="/documents"
                   element={
-                    <EntityPage
+                    centralDataMode ? <Suspense fallback={<p role="status">Zentrale Dokumente werden geladen…</p>}><CentralCompanyData view="documents" printSettings={readPrintSettings()} /></Suspense> : <EntityPage
                       title="Dokumente"
                       description="Lokale Dokumenteinträge. Dateien können importiert, verlinkt und lokal zugeordnet werden."
                       entityKey="documents"
@@ -6831,12 +10245,18 @@ function BetaRoutes() {
                         updateEntityStatus("documents", id, status)
                       }
                       onTitleChange={(id, title, subtitle, amount) =>
-                        updateEntityTitle("documents", id, title, subtitle, amount)
+                        updateEntityTitle(
+                          "documents",
+                          id,
+                          title,
+                          subtitle,
+                          amount,
+                        )
                       }
                       onRelationChange={(id, relation, value) =>
                         updateEntityRelation("documents", id, relation, value)
                       }
-                      onDelete={(id) => deleteEntity("documents", id)}
+                      onDelete={deleteDocumentEntity}
                       projects={store.projects}
                       customers={store.customers}
                       onImportDocument={() => void addImportedDocument()}
@@ -6848,19 +10268,62 @@ function BetaRoutes() {
                       statusOptions={["Verfügbar", "Geprüft", "Archiviert"]}
                       emptyText="Noch keine Dokumenteinträge vorhanden."
                       moduleSummary={
-                        <DocumentModuleSummary
-                          documents={store.documents}
-                          projects={store.projects}
-                          customers={store.customers}
-                        />
+                        <Suspense
+                          fallback={
+                            <div className="min-h-28 rounded-md border bg-card" />
+                          }
+                        >
+                          <DesktopModuleSummary
+                            kind="documents"
+                            documents={store.documents}
+                            projects={store.projects}
+                            customers={store.customers}
+                            formatAmount={formatAmount}
+                          />
+                        </Suspense>
                       }
                     />
                   }
                 />
-                <Route path="/settings" element={<SettingsPage />} />
-                <Route path="*" element={<Navigate to="/dashboard" replace />} />
+                <Route
+                  path="/settings"
+                  element={
+                    <SettingsPage
+                      eInvoiceValidatorState={eInvoiceValidatorState}
+                    />
+                  }
+                />
+                <Route
+                  path="/team"
+                  element={centralDataMode ? <Suspense fallback={<div className="min-h-56 rounded-md border bg-card" />}><TeamMembersBoard /></Suspense> : <Navigate to="/access-control" replace />}
+                />
+                <Route
+                  path="/access-control"
+                  element={
+                    centralDataMode ? <Navigate to="/team" replace /> : currentUser.role === "Admin" ? (
+                      <Suspense
+                        fallback={
+                          <div className="min-h-56 rounded-md border bg-card" />
+                        }
+                      >
+                        <AccessControlBoard
+                          profiles={store.roleProfiles}
+                          currentUserRole={currentUser.role}
+                          onTogglePermission={toggleRolePermission}
+                        />
+                      </Suspense>
+                    ) : (
+                      <Navigate to="/dashboard" replace />
+                    )
+                  }
+                />
+                <Route
+                  path="*"
+                  element={<Navigate to="/dashboard" replace />}
+                />
               </Routes>
             </Shell>
+            </>
           </ProtectedRoute>
         }
       />
@@ -6868,23 +10331,27 @@ function BetaRoutes() {
   );
 }
 
-export default function WebApp({ onDesktopReady, onDesktopError }: WebAppProps) {
-  const Router = isDesktopRuntime() ? HashRouter : HashRouter;
-
+export default function WebApp({
+  onDesktopReady,
+  onDesktopError,
+}: WebAppProps) {
   useEffect(() => {
     const frameId = window.requestAnimationFrame(() => onDesktopReady?.());
     return () => window.cancelAnimationFrame(frameId);
   }, [onDesktopReady]);
 
   return (
-    <LanguageProvider defaultLanguage="de">
-      <AuthProvider>
-        <Router>
-          <BetaErrorBoundary onError={onDesktopError}>
-            <BetaRoutes />
-          </BetaErrorBoundary>
-        </Router>
-      </AuthProvider>
-    </LanguageProvider>
+    <ThemeProvider>
+      <LanguageProvider defaultLanguage="de">
+        <HashRouter>
+          <AuthProvider>
+            <BetaErrorBoundary onError={onDesktopError}>
+              <BetaRoutes />
+              <FirstLoginSetup />
+            </BetaErrorBoundary>
+          </AuthProvider>
+        </HashRouter>
+      </LanguageProvider>
+    </ThemeProvider>
   );
 }

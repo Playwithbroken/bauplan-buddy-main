@@ -333,6 +333,7 @@ export function IncomingInvoiceDialog({
         maxWidth={1600}
         preventOutsideClose={true}
         resizable={true}
+        autosave={false}
         defaultFullscreen
         showFullscreenToggle
         footer={

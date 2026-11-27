@@ -191,13 +191,23 @@ const TimeTracking: React.FC<TimeTrackingProps> = ({ className }) => {
               Manual Entry
             </Button>
           </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Create Manual Time Entry</DialogTitle>
-              <DialogDescription>
-                Add a time entry for work already completed
-              </DialogDescription>
-            </DialogHeader>
+          <DialogFrame
+            title="Create Manual Time Entry"
+            description="Add a time entry for work already completed"
+            width="max-w-xl"
+            minWidth={560}
+            onClose={() => setIsCreatingEntry(false)}
+            footer={
+              <>
+                <Button variant="outline" onClick={() => setIsCreatingEntry(false)}>
+                  Cancel
+                </Button>
+                <Button onClick={handleCreateManualEntry}>
+                  Create Entry
+                </Button>
+              </>
+            }
+          >
             <div className="space-y-4">
               <div>
                 <Label htmlFor="manual-description">Description *</Label>
@@ -233,15 +243,7 @@ const TimeTracking: React.FC<TimeTrackingProps> = ({ className }) => {
                 />
               </div>
             </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setIsCreatingEntry(false)}>
-                Cancel
-              </Button>
-              <Button onClick={handleCreateManualEntry}>
-                Create Entry
-              </Button>
-            </DialogFooter>
-          </DialogContent>
+          </DialogFrame>
         </Dialog>
       </div>
 

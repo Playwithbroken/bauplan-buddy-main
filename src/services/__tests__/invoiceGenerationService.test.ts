@@ -1,4 +1,4 @@
-import { InvoiceGenerationService, InvoiceData, InvoicePosition, CompanyInfo } from '../invoiceGenerationService';
+import { InvoiceGenerationService, InvoiceData, InvoicePosition, CompanyInfo, InvoiceIssuerConfigurationError } from '../invoiceGenerationService';
 import { DocumentNumberingService } from '../documentNumberingService';
 
 // Mock jsPDF
@@ -6,7 +6,8 @@ jest.mock('jspdf', () => {
   return jest.fn().mockImplementation(() => ({
     internal: {
       pageSize: {
-        getWidth: () => 210
+        getWidth: () => 210,
+        getHeight: () => 297
       }
     },
     setFont: jest.fn(),
@@ -20,6 +21,11 @@ jest.mock('jspdf', () => {
     setLineWidth: jest.fn(),
     splitTextToSize: jest.fn().mockImplementation((text) => [text]),
     addPage: jest.fn(),
+    addImage: jest.fn(),
+    roundedRect: jest.fn(),
+    getNumberOfPages: jest.fn().mockReturnValue(1),
+    setPage: jest.fn(),
+    save: jest.fn(),
     output: jest.fn().mockReturnValue(new Blob(['mock-pdf-blob']))
   }));
 });
@@ -31,6 +37,21 @@ describe('InvoiceGenerationService', () => {
 
   beforeEach(() => {
     service = InvoiceGenerationService.getInstance();
+    service.updateCompanyInfo({
+      name: 'Testbetrieb GmbH',
+      address: 'Pruefstrasse 1',
+      postalCode: '80331',
+      city: 'Muenchen',
+      country: 'Deutschland',
+      phone: '+49 89 123456789',
+      email: 'rechnung@testbetrieb.de',
+      taxNumber: '143/123/12345',
+      vatNumber: undefined,
+      website: undefined,
+      bankName: undefined,
+      iban: undefined,
+      bic: undefined,
+    });
     
     mockPositions = [
       {
@@ -154,6 +175,14 @@ describe('InvoiceGenerationService', () => {
   });
 
   describe('PDF Generation', () => {
+    it('honors landscape and preprinted paper without duplicating the issuer header', async () => {
+      await service.generateInvoicePDF(mockInvoice, { orientation: 'landscape', paper: 'letterhead' });
+      const jsPdfMock = jest.requireMock('jspdf') as jest.Mock;
+      expect(jsPdfMock).toHaveBeenLastCalledWith(expect.objectContaining({ orientation: 'landscape', format: 'a4' }));
+      const printed = jsPdfMock.mock.results.at(-1)?.value.text.mock.calls.map((call: unknown[]) => call[0]);
+      expect(printed).not.toContain('Testbetrieb GmbH');
+      expect(printed).toContain(mockInvoice.customerName);
+    });
     it('should generate a PDF blob', async () => {
       const blob = await service.generateInvoicePDF(mockInvoice);
       
@@ -168,14 +197,34 @@ describe('InvoiceGenerationService', () => {
       // The actual PDF generation is mocked, but we can verify the service works
       expect(blob).toBeDefined();
     });
+
+    it('prints the required reverse-charge notice without a 0 percent VAT line', async () => {
+      const reverseChargeInvoice: InvoiceData = {
+        ...mockInvoice,
+        positions: mockPositions.map(position => ({ ...position, taxRate: 0 })),
+        subtotal: 450,
+        taxAmount: 0,
+        total: 450,
+        taxTreatment: 'reverse_charge_13b',
+        taxNote: 'Steuerschuldnerschaft des Leistungsempfängers'
+      };
+
+      await service.generateInvoicePDF(reverseChargeInvoice);
+
+      const jsPdfMock = jest.requireMock('jspdf') as jest.Mock;
+      const pdfInstance = jsPdfMock.mock.results.at(-1)?.value;
+      const printedValues = pdfInstance.text.mock.calls.map((call: unknown[]) => call[0]);
+      expect(printedValues).toContain('Steuerschuldnerschaft des Leistungsempfängers (§ 13b UStG)');
+      expect(printedValues.some((value: unknown) => String(value).includes('MwSt. 0%'))).toBe(false);
+    });
   });
 
   describe('Email Sending', () => {
-    it('should send invoice email successfully', async () => {
+    it('must not report a simulated invoice email as sent', async () => {
       const mockBlob = new Blob(['test'], { type: 'application/pdf' });
       const result = await service.sendInvoiceEmail(mockInvoice, mockBlob);
       
-      expect(result).toBe(true);
+      expect(result).toBe(false);
     });
 
     it('should handle email sending errors gracefully', async () => {
@@ -186,18 +235,18 @@ describe('InvoiceGenerationService', () => {
       const mockBlob = new Blob(['test'], { type: 'application/pdf' });
       const result = await service.sendInvoiceEmail(mockInvoice, mockBlob);
       
-      expect(result).toBe(true);
+      expect(result).toBe(false);
       consoleSpy.mockRestore();
     });
   });
 
   describe('Company Information Management', () => {
-    it('should get default company information', () => {
+    it('should get the configured company information', () => {
       const companyInfo = service.getCompanyInfo();
       
-      expect(companyInfo.name).toBe('Bauplan Buddy GmbH');
-      expect(companyInfo.address).toBe('Musterstraße 123');
-      expect(companyInfo.city).toBe('80331 München');
+      expect(companyInfo.name).toBe('Testbetrieb GmbH');
+      expect(companyInfo.address).toBe('Pruefstrasse 1');
+      expect(companyInfo.city).toBe('Muenchen');
     });
 
     it('should update company information', () => {
@@ -212,7 +261,15 @@ describe('InvoiceGenerationService', () => {
       expect(companyInfo.name).toBe('Updated Company GmbH');
       expect(companyInfo.email).toBe('updated@test.de');
       // Other fields should remain unchanged
-      expect(companyInfo.address).toBe('Musterstraße 123');
+      expect(companyInfo.address).toBe('Pruefstrasse 1');
+    });
+
+    it('blocks PDF creation when legally relevant issuer data is missing', async () => {
+      service.updateCompanyInfo({ name: '', taxNumber: undefined, vatNumber: undefined });
+
+      await expect(service.generateInvoicePDF(mockInvoice)).rejects.toBeInstanceOf(
+        InvoiceIssuerConfigurationError,
+      );
     });
   });
 

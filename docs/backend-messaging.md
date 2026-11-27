@@ -1,57 +1,67 @@
-﻿# Messaging & Outbox Guide
+# Messaging & Outbox Guide
 
 ## Overview
 
-The backend services emit domain events using a shared messaging library (`@bauplan/messaging`). Services automatically select between an in-memory outbox/publisher (default) and Postgres + RabbitMQ when the corresponding connection strings are provided via environment variables.
+This is a source reference for the shared messaging factories, not a live
+connection or delivery report. Start with the [documentation index](README.md)
+and [backend entry point](../backend/README.md) for the applicable service.
 
-- `DATABASE_URL` present → use `PostgresOutboxStore`
-- `RABBITMQ_URL` present → use `RabbitMqPublisher`
-- otherwise services fall back to in-memory implementations (handy for local tests)
+The actual factory implementations in
+[backend/libs/messaging/src/index.ts](../backend/libs/messaging/src/index.ts)
+choose the store and publisher independently:
+
+- A supplied database connection string selects `PostgresOutboxStore`.
+- A supplied AMQP URL selects `RabbitMqPublisher`.
+- An omitted value selects the corresponding in-memory implementation.
+- A configured but unreachable service is not silently replaced by an in-memory one.
+
+Environment variable presence therefore identifies configuration, not
+reachability or successful publication. Inspect the wiring of the individual
+service; do not infer that every service uses the same integration.
 
 ## Components
 
-- **OutboxStore** – abstraction for persisting events. Implementations:
-  - `InMemoryOutboxStore` (default fallback)
-  - `PostgresOutboxStore` (requires `DATABASE_URL`, automatically ensures the `event_outbox` table and index)
-- **MessagePublisher** – abstraction for publishing events.
-  - `InMemoryPublisher` (captures messages in memory)
-  - `RabbitMqPublisher` (publishes to `workflow.events` topic exchange)
-- **OutboxWorker** – polls the store and publishes pending events.
+- **OutboxStore** exposes add, pending-record and result operations.
+- **InMemoryOutboxStore** retains records only in the current process.
+- **PostgresOutboxStore** persists records in its configured PostgreSQL table.
+- **InMemoryPublisher** captures messages for local checks; it does not contact a broker.
+- **RabbitMqPublisher** publishes using the supplied exchange and routing key.
+- **OutboxWorker** polls the selected store and calls the selected publisher.
 
-Helper factories `createOutboxStore(connectionString?)` and `createPublisher(amqpUrl?)` encapsulate setup and shutdown logic.
+A recorded publisher call is not by itself proof of consumer processing.
+`probeRabbitMq` checks a connection separately; it does not certify an
+end-to-end business workflow.
 
 ## Schema
 
-`PostgresOutboxStore` expects the table described in `docs/backend-schema-and-events.md` (and will create it if missing):
+Use the [Prisma model](../backend/prisma/schema.prisma),
+[reviewed migrations](../backend/prisma/migrations) and the implementation of
+`PostgresOutboxStore.ensureTable` in the shared source above. The constructor
+defaults to `event_outbox`; the factory also accepts an explicit table name.
+Its current columns include quoted `"eventType"`, `"lastError"` and
+`"updatedAt"`. The old snake_case SQL copied into this guide did not match
+that implementation and has been removed.
 
-```sql
-CREATE TABLE IF NOT EXISTS event_outbox (
-  id UUID PRIMARY KEY,
-  event_type TEXT NOT NULL,
-  payload JSONB NOT NULL,
-  status TEXT NOT NULL,
-  attempts INTEGER NOT NULL DEFAULT 0,
-  last_error TEXT,
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX IF NOT EXISTS event_outbox_status_idx ON event_outbox (status, updated_at);
-```
+The [initial schema sketch](backend-schema-and-events.md) is historical and
+must not be run as a current migration. Follow the
+[database runbook](backend-database.md) for the selected target.
 
 ## Service Integration
 
-Each service initialises its messaging stack in `src/messaging/outbox.ts`:
-
-```ts
-const { store } = createOutboxStore(process.env.DATABASE_URL);
-const { publisher } = createPublisher(process.env.RABBITMQ_URL);
-const worker = new OutboxWorker(store, publisher, { pollIntervalMs: 500 });
-worker.start();
-```
-
-Routes enqueue events by creating `OutboxRecord`s – the worker picks them up and publishes to `workflow.events` using routing keys like `quotes.conversion.requested`, `projects.created`, etc.
-
-Shutdown handlers (`SIGINT`, `SIGTERM`) stop the worker and dispose connections.
+The [quote-service wiring](../backend/services/quote-service/src/messaging/outbox.ts)
+is a concrete example: it passes `DATABASE_URL` and `RABBITMQ_URL` to the
+factories, starts an `OutboxWorker`, and registers shutdown cleanup.
+Its `getPublishedMessages()` helper exposes captured messages only when that
+service selected an `InMemoryPublisher`. Other service integrations must be
+checked in their own source.
 
 ## Local RabbitMQ
 
-Start via `docker compose up -d`. Use the management UI (`http://localhost:15672`) to inspect exchanges/queues. When working in in-memory mode, helper functions like `getPublishedMessages()` expose captured messages for testing.
+The existing [backend Compose file](../backend/docker-compose.yml) describes
+the local infrastructure and ports. Run its commands from `backend/` with
+the intended local configuration; a Compose file is not evidence of a running stack.
+
+Focused readiness checks are defined as `test:messaging-readiness` in
+[backend/package.json](../backend/package.json). A prior successful check is
+dated evidence; the latest source verification belongs in the
+[beta test record](BETA_TEST_GATE.md).

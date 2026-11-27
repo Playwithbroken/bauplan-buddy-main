@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "id": "scan-001",
+      "file": "documents/scan-001.pdf",
+      "mimeType": "application/pdf",
+      "expected": {
+        "isInvoice": true,
+        "invoiceNumber": "ANON-001",
+        "invoiceDate": "2026-09-01",
+        "dueDate": "2026-09-15",
+        "supplierName": "Anonymisierte Lieferantin GmbH",
+        "currency": "EUR",
+        "netAmount": 100,
+        "taxAmount": 19,
+        "grossAmount": 119,
+        "taxRate": 19,
+        "orderReferences": ["ANON-BE-001"],
+        "positions": [
+          {
+            "description": "Anonymisierte Position",
+            "quantity": 2,
+            "unit": "Stk.",
+            "unitPrice": 50,
+            "netAmount": 100
+          }
+        ]
+      }
+    }
+  ]
+}

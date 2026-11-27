@@ -131,6 +131,7 @@ const mapRecordToDeliveryNote = (
     deliveredAt: record.signedAt ? ensureIsoString(record.signedAt) : undefined,
     deliveryMethod: fallbackMethod,
     signature: current?.signature,
+    version: record.version,
   };
 };
 
@@ -153,10 +154,8 @@ export const DeliveryNoteDialog: React.FC<DeliveryNoteDialogProps> = ({
   );
 
   useEffect(() => {
-    const unsubscribe = featureFlags.subscribe((key, value) => {
-      if (key === "ENABLE_API_DELIVERY_NOTES") {
-        setUseApiDelivery(value);
-      }
+    const unsubscribe = featureFlags.subscribe(() => {
+      setUseApiDelivery(featureFlags.isEnabled("ENABLE_API_DELIVERY_NOTES"));
     });
 
     return unsubscribe;
@@ -294,6 +293,7 @@ export const DeliveryNoteDialog: React.FC<DeliveryNoteDialogProps> = ({
             item.deliveredQuantity ?? Number(item.quantity ?? 0),
           metadata: item.notes ? { notes: item.notes } : undefined,
         })),
+        confirmation: "CREATE_DELIVERY_NOTE",
       });
 
       return mapRecordToDeliveryNote(created, normalizedData, null);
@@ -310,7 +310,8 @@ export const DeliveryNoteDialog: React.FC<DeliveryNoteDialogProps> = ({
     if (isRemoteMode) {
       const updated = await updateDeliveryNoteStatusApi(
         currentNote.id,
-        targetStatus as DeliveryNoteStatus
+        targetStatus as DeliveryNoteStatus,
+        currentNote.version ?? 1,
       );
       return mapRecordToDeliveryNote(updated, snapshot, currentNote);
     }
@@ -446,6 +447,7 @@ export const DeliveryNoteDialog: React.FC<DeliveryNoteDialogProps> = ({
           maxWidth={1600}
           preventOutsideClose={true}
           resizable={true}
+          autosave={false}
           showFullscreenToggle
           headerActions={
             <TabsList className="grid w-full grid-cols-2">

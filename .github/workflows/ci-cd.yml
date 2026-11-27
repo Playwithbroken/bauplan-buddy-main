@@ -62,7 +62,7 @@ jobs:
 
       - name: Run unit tests with coverage
         run: >
-          npx jest
+          npm run test --
           --coverage
           --coverageReporters=json-summary
           --coverageReporters=json

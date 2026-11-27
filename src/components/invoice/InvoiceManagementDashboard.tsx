@@ -41,10 +41,8 @@ const InvoiceManagementDashboard: React.FC = () => {
   const { toast } = useToast();
 
   useEffect(() => {
-    const unsubscribe = featureFlags.subscribe((key, value) => {
-      if (key === 'ENABLE_API_INVOICES') {
-        setIsCloudInvoiceMode(value);
-      }
+    const unsubscribe = featureFlags.subscribe(() => {
+      setIsCloudInvoiceMode(featureFlags.isEnabled('ENABLE_API_INVOICES'));
     });
     return unsubscribe;
   }, []);

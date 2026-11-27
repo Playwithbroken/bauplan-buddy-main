@@ -26,7 +26,7 @@ type CommandDialogProps = DialogProps
 
 const CommandDialog = ({ children, ...props }: CommandDialogProps) => {
   return (
-    <Dialog {...props}>
+    <Dialog {...props} confirmClose={false}>
       <DialogFrame
         title="Befehlspalette"
         width="max-w-2xl"

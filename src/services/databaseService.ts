@@ -33,7 +33,7 @@ export class ConfigService {
     this.useApi = getEnvVar('VITE_USE_API', 'false') === 'true';
     
     this.apiConfig = {
-      baseUrl: getEnvVar('VITE_API_URL', 'http://localhost:3001/api') || 'http://localhost:3001/api',
+      baseUrl: getEnvVar('VITE_API_URL', 'http://localhost:4000/api') || 'http://localhost:4000/api',
       timeout: parseInt(getEnvVar('VITE_API_TIMEOUT', '10000') || '10000'),
       retries: parseInt(getEnvVar('VITE_API_RETRIES', '3') || '3'),
       retryDelay: parseInt(getEnvVar('VITE_API_RETRY_DELAY', '1000') || '1000')

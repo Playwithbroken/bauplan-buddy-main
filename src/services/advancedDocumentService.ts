@@ -1,3 +1,5 @@
+import { localFileStorageService } from './localFileStorageService';
+
 // Simple UUID generator to avoid import issues
 function generateUUID(): string {
   return 'xxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
@@ -51,7 +53,9 @@ export interface DocumentMetadata {
   parentDocumentId?: string;
   isStarred: boolean;
   status: 'active' | 'archived' | 'deleted';
-  filePath: string; // DataURL für Preview/Download
+  filePath: string; // Used for external/Supabase URLs when online
+  offlineFileId?: string; // ID assigned by LocalFileStorageService (IndexedDB fallback)
+  localNativePath?: string; // If User saved native to OS File System Access API
   thumbnailPath?: string;
   description?: string;
   extractedText?: string;
@@ -62,11 +66,11 @@ export interface DocumentMetadata {
   accessLog?: DocumentAccessLog[];
 }
 
-export type DocumentType = 
+export type DocumentType =
   | 'pdf' | 'image' | 'excel' | 'word' | 'cad' | 'video' | 'audio' | 'text' | 'other';
 
-export type DocumentCategory = 
-  | 'contracts' | 'invoices' | 'quotes' | 'plans' | 'photos' | 'reports' 
+export type DocumentCategory =
+  | 'contracts' | 'invoices' | 'quotes' | 'plans' | 'photos' | 'reports'
   | 'permits' | 'certificates' | 'correspondence' | 'specifications' | 'other';
 
 export interface AutoDetectedInfo {
@@ -201,7 +205,7 @@ export class AdvancedDocumentService {
     const documentId = uuidv4();
     const fileType = this.detectFileType(file);
     const filePath = await this.saveFile(file); // DataURL
-    
+
     let extractedText: string | undefined;
     let ocrConfidence: number | undefined;
     let autoDetectedInfo: AutoDetectedInfo | undefined;
@@ -222,6 +226,30 @@ export class AdvancedDocumentService {
     let category = metadata.category;
     if (!category && autoDetectedInfo) {
       category = this.suggestCategory(autoDetectedInfo, file.name);
+    }
+
+    // Try storing the heavy Blob reliably offline first
+    let offlineFileId: string | undefined = undefined;
+    let localNativePath: string | undefined = undefined;
+
+    try {
+      if (localFileStorageService.hasFileSystemAccess()) {
+        const path = await localFileStorageService.saveNativeFile(file.name, file);
+        if (path) localNativePath = path;
+      } else {
+        await localFileStorageService.initDB();
+        await localFileStorageService.storeFileInDB(documentId, file, {
+          id: documentId,
+          name: file.name,
+          type: fileType,
+          size: file.size,
+          lastModified: file.lastModified,
+          entityType: 'document'
+        });
+        offlineFileId = documentId;
+      }
+    } catch (e) {
+      console.warn("Could not save to robust local storage", e);
     }
 
     const document: DocumentMetadata = {
@@ -247,7 +275,9 @@ export class AdvancedDocumentService {
       version: 1,
       isStarred: false,
       status: 'active',
-      filePath,
+      filePath, // Still retaining the DataURL fallback if it didn't throw before, but preferably this should be an empty string if offlineFileId exists, kept for legacy UI support.
+      offlineFileId,
+      localNativePath,
       extractedText,
       ocrConfidence,
       autoDetectedInfo,
@@ -284,95 +314,9 @@ export class AdvancedDocumentService {
    * Perform OCR on document
    */
   private async performOCR(file: File): Promise<{ text: string; confidence: number }> {
-    // This would integrate with an OCR service like Tesseract.js or cloud OCR
-    // For now, simulate OCR processing
-    
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        // Simulate OCR results based on file type
-        const mockText = this.generateMockOCRText(file.name);
-        resolve({
-          text: mockText,
-          confidence: 0.85 + Math.random() * 0.10 // 85-95% confidence
-        });
-      }, 1000);
-    });
-  }
-
-  /**
-   * Generate mock OCR text for demo
-   */
-  private generateMockOCRText(fileName: string): string {
-    const lowerName = fileName.toLowerCase();
-    
-    if (lowerName.includes('rechnung') || lowerName.includes('invoice')) {
-      return `
-        RECHNUNG Nr. RE-2024-001
-        Datum: 15.02.2024
-        Bauplan Buddy GmbH
-        Musterstraße 123
-        80331 München
-        
-        Rechnungsempfänger:
-        Familie Müller
-        Beispielstraße 456
-        80333 München
-        
-        Leistungsverzeichnis:
-        Pos. 1: Rohbauarbeiten Wohnhaus - €45.000,00
-        Pos. 2: Dacharbeiten - €15.000,00
-        
-        Gesamtbetrag: €60.000,00
-        MwSt. 19%: €11.400,00
-        Endbetrag: €71.400,00
-        
-        Zahlbar bis: 15.03.2024
-      `;
-    }
-    
-    if (lowerName.includes('vertrag') || lowerName.includes('contract')) {
-      return `
-        BAUVERTRAG
-        
-        zwischen
-        Bauplan Buddy GmbH, München (Auftragnehmer)
-        und
-        Familie Müller, München (Auftraggeber)
-        
-        Bauprojekt: Neubau Einfamilienhaus
-        Baugrundstück: Beispielstraße 456, 80333 München
-        Auftragssumme: €450.000,00
-        Bauzeit: 6 Monate
-        Baubeginn: 01.04.2024
-        
-        Vertragsunterzeichnung: 15.02.2024
-      `;
-    }
-    
-    if (lowerName.includes('genehmigung') || lowerName.includes('permit')) {
-      return `
-        BAUGENEHMIGUNG
-        
-        Aktenzeichen: BG-2024-1234
-        Antragsteller: Familie Müller
-        Bauvorhaben: Neubau Einfamilienhaus
-        Grundstück: Flur 123, Flurstück 456
-        Genehmigt am: 10.02.2024
-        Gültig bis: 10.02.2027
-        
-        Diese Genehmigung berechtigt zur Ausführung der im Antrag beschriebenen Baumaßnahmen.
-      `;
-    }
-    
-    return `
-      Dokument Text Extraktion
-      Datum: ${new Date().toLocaleDateString('de-DE')}
-      
-      Dies ist ein extrahierter Text aus dem Dokument ${fileName}.
-      Der Text wurde automatisch durch OCR-Technologie erkannt.
-      
-      Weitere Informationen sind im Original-Dokument verfügbar.
-    `;
+    const { extractInvoiceFileText } = await import('./invoiceFileTextExtraction');
+    const result = await extractInvoiceFileText(file);
+    return { text: result.text, confidence: result.confidence };
   }
 
   /**
@@ -441,10 +385,10 @@ export class AdvancedDocumentService {
     // Detect language (simple check)
     const germanWords = ['und', 'der', 'die', 'das', 'ist', 'mit', 'von', 'für'];
     const englishWords = ['and', 'the', 'is', 'with', 'from', 'for', 'this'];
-    
+
     const germanCount = germanWords.filter(word => text.toLowerCase().includes(word)).length;
     const englishCount = englishWords.filter(word => text.toLowerCase().includes(word)).length;
-    
+
     info.language = germanCount > englishCount ? 'de' : 'en';
 
     return info;
@@ -457,7 +401,7 @@ export class AdvancedDocumentService {
     if (info.isInvoice) return 'invoices';
     if (info.isContract) return 'contracts';
     if (info.isPermit) return 'permits';
-    
+
     const lowerName = fileName.toLowerCase();
     if (lowerName.includes('plan') || lowerName.includes('dwg') || lowerName.includes('cad')) return 'plans';
     if (lowerName.includes('foto') || lowerName.includes('photo') || lowerName.includes('bild')) return 'photos';
@@ -465,7 +409,7 @@ export class AdvancedDocumentService {
     if (lowerName.includes('bericht') || lowerName.includes('report')) return 'reports';
     if (lowerName.includes('zertifikat') || lowerName.includes('certificate')) return 'certificates';
     if (lowerName.includes('brief') || lowerName.includes('mail') || lowerName.includes('korrespondenz')) return 'correspondence';
-    
+
     return 'other';
   }
 
@@ -474,16 +418,16 @@ export class AdvancedDocumentService {
    */
   private generateDocumentName(fileName: string, autoInfo?: AutoDetectedInfo): string {
     if (!autoInfo) return fileName;
-    
+
     const baseName = fileName.split('.')[0];
     const extension = fileName.split('.').pop();
-    
+
     let smartName = baseName;
-    
+
     if (autoInfo.documentNumber) {
       smartName = autoInfo.documentNumber;
     }
-    
+
     if (autoInfo.isInvoice) {
       smartName = `Rechnung_${smartName}`;
     } else if (autoInfo.isContract) {
@@ -491,12 +435,12 @@ export class AdvancedDocumentService {
     } else if (autoInfo.isPermit) {
       smartName = `Genehmigung_${smartName}`;
     }
-    
+
     if (autoInfo.containsDates && autoInfo.containsDates.length > 0) {
       const date = autoInfo.containsDates[0].replace(/[.\-/]/g, '_');
       smartName += `_${date}`;
     }
-    
+
     return `${smartName}.${extension}`;
   }
 
@@ -563,57 +507,57 @@ export class AdvancedDocumentService {
     if (filters.category) {
       results = results.filter(doc => doc.category === filters.category);
     }
-    
+
     if (filters.type) {
       results = results.filter(doc => doc.type === filters.type);
     }
-    
+
     if (filters.projectId) {
       results = results.filter(doc => doc.projectId === filters.projectId);
     }
-    
+
     if (filters.customerId) {
       results = results.filter(doc => doc.customerId === filters.customerId);
     }
-    
+
     if (filters.supplierId) {
       results = results.filter(doc => doc.supplierId === filters.supplierId);
     }
-    
+
     if (filters.workflowType) {
       results = results.filter(doc => doc.workflowType === filters.workflowType);
     }
-    
+
     if (filters.workflowId) {
       results = results.filter(doc => doc.workflowId === filters.workflowId);
     }
-    
+
     if (filters.counterpartyType) {
       results = results.filter(doc => doc.counterpartyType === filters.counterpartyType);
     }
-    
+
     if (filters.counterpartyId) {
       results = results.filter(doc => doc.counterpartyId === filters.counterpartyId);
     }
-    
+
     if (filters.status) {
       results = results.filter(doc => doc.status === filters.status);
     }
-    
+
     if (filters.hasReminders) {
       results = results.filter(doc => doc.reminders && doc.reminders.length > 0);
     }
-    
+
     if (filters.dateFrom) {
       results = results.filter(doc => doc.uploadDate >= filters.dateFrom!);
     }
-    
+
     if (filters.dateTo) {
       results = results.filter(doc => doc.uploadDate <= filters.dateTo!);
     }
-    
+
     if (filters.tags && filters.tags.length > 0) {
-      results = results.filter(doc => 
+      results = results.filter(doc =>
         filters.tags!.some(tag => doc.tags.includes(tag))
       );
     }
@@ -628,7 +572,7 @@ export class AdvancedDocumentService {
           doc.extractedText || '',
           ...doc.tags
         ].join(' ').toLowerCase();
-        
+
         return searchTerms.every(term => searchableText.includes(term));
       });
     }
@@ -644,45 +588,45 @@ export class AdvancedDocumentService {
    */
   public getDocumentAnalytics(): DocumentAnalytics {
     const docs = Array.from(this.documents.values()).filter(doc => doc.status === 'active');
-    
+
     const totalSize = docs.reduce((sum, doc) => sum + doc.fileSize, 0);
-    
+
     const categoryCounts = docs.reduce((counts, doc) => {
       counts[doc.category] = (counts[doc.category] || 0) + 1;
       return counts;
     }, {} as { [category: string]: number });
-    
+
     const typeCounts = docs.reduce((counts, doc) => {
       counts[doc.type] = (counts[doc.type] || 0) + 1;
       return counts;
     }, {} as { [type: string]: number });
-    
+
     // Upload trends (last 12 months)
     const uploadTrends = this.calculateUploadTrends(docs);
-    
+
     // Top users by upload count
     const userCounts = docs.reduce((counts, doc) => {
       counts[doc.uploadedBy] = (counts[doc.uploadedBy] || 0) + 1;
       return counts;
     }, {} as { [userId: string]: number });
-    
+
     const topUsers = Object.entries(userCounts)
       .map(([userId, count]) => ({ userId, userName: userId, count }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 5);
-    
+
     // Documents expiring soon
     const now = new Date();
     const thirtyDaysFromNow = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-    
-    const expiringSoon = docs.filter(doc => 
-      doc.reminders?.some(reminder => 
-        reminder.isActive && 
+
+    const expiringSoon = docs.filter(doc =>
+      doc.reminders?.some(reminder =>
+        reminder.isActive &&
         new Date(reminder.date) <= thirtyDaysFromNow &&
         new Date(reminder.date) >= now
       )
     );
-    
+
     // Recent activity
     const recentActivity = docs
       .flatMap(doc => doc.accessLog || [])
@@ -706,13 +650,13 @@ export class AdvancedDocumentService {
    */
   private calculateUploadTrends(docs: DocumentMetadata[]): { month: string; count: number }[] {
     const trends: { [month: string]: number } = {};
-    
+
     docs.forEach(doc => {
       const date = new Date(doc.uploadDate);
       const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
       trends[monthKey] = (trends[monthKey] || 0) + 1;
     });
-    
+
     return Object.entries(trends)
       .map(([month, count]) => ({ month, count }))
       .sort((a, b) => a.month.localeCompare(b.month));
@@ -747,7 +691,7 @@ export class AdvancedDocumentService {
   private detectFileType(file: File): DocumentType {
     const mimeType = (file.type || '').toLowerCase();
     const fileName = file.name.toLowerCase();
-    
+
     if (mimeType.includes('pdf') || fileName.endsWith('.pdf')) return 'pdf';
     if (mimeType.includes('image') || /\.(jpg|jpeg|png|gif|bmp|webp)$/.test(fileName)) return 'image';
     if (mimeType.includes('excel') || mimeType.includes('spreadsheet') || /\.(xls|xlsx|xlsm)$/.test(fileName)) return 'excel';
@@ -756,20 +700,26 @@ export class AdvancedDocumentService {
     if (mimeType.includes('video') || /\.(mp4|avi|mov|wmv|flv)$/.test(fileName)) return 'video';
     if (mimeType.includes('audio') || /\.(mp3|wav|flac|aac)$/.test(fileName)) return 'audio';
     if (mimeType.includes('text') || /\.(txt|rtf)$/.test(fileName)) return 'text';
-    
+
     return 'other';
   }
 
   /**
-   * Save file as DataURL (persistable for preview/download)
+   * Return a transient Object URL or safely generated path.
    */
   private async saveFile(file: File): Promise<string> {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve((reader.result ?? '').toString());
-      reader.onerror = () => reject(reader.error ?? new Error('Datei konnte nicht gelesen werden.'));
-      reader.readAsDataURL(file);
-    });
+    // Legacy: Keep generating Data URLs for lightweight files to not break existing previews,
+    // but limit it to small images to prevent LocalStorage Quota Exceeded exceptions.
+    if (file.size < 50000) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve((reader.result ?? '').toString());
+          reader.onerror = () => reject(reader.error ?? new Error('Datei konnte nicht gelesen werden.'));
+          reader.readAsDataURL(file);
+        });
+    }
+    // For large files, we'll rely on offlineFileId/IndexedDB when retrieving later.
+    return '';
   }
 
   /**
@@ -788,38 +738,105 @@ export class AdvancedDocumentService {
   }
 
   /**
+   * Async method to retrieve the actual File/Blob for a document if stored locally
+   * Fallback for large files avoiding DataURL strings
+   */
+  public async getDocumentFile(id: string): Promise<Blob | null> {
+    const doc = this.documents.get(id);
+    if (!doc) return null;
+
+    // Legacy support for small DataURL files
+    if (doc.filePath && doc.filePath.startsWith('data:')) {
+      const response = await fetch(doc.filePath);
+      return await response.blob();
+    }
+
+    // Newer IndexedDB approach
+    if (doc.offlineFileId) {
+       try {
+         const offlineData = await localFileStorageService.getFileFromDB(doc.offlineFileId);
+         if (offlineData) return offlineData.blob;
+       } catch (e) {
+         console.error('Failed to retrieve file from local IndexedDB storage', e);
+       }
+    }
+
+    if (doc.localNativePath) {
+      try {
+        const nativeBlob = await localFileStorageService.readNativeFile(doc.localNativePath);
+        if (nativeBlob) return nativeBlob;
+      } catch (e) {
+        console.error('Failed to retrieve file from native desktop path', e);
+      }
+    }
+
+    return null;
+  }
+
+  /**
    * Update document metadata
    */
   public updateDocument(id: string, updates: Partial<DocumentMetadata>): DocumentMetadata | null {
     const document = this.documents.get(id);
     if (!document) return null;
-    
+
     const updatedDocument = {
       ...document,
       ...updates,
       lastModified: new Date().toISOString(),
       lastModifiedBy: updates.lastModifiedBy || 'current-user'
     } as DocumentMetadata;
-    
+
     this.documents.set(id, updatedDocument);
     this.updateSearchIndex(updatedDocument);
     this.persist();
-    
+
     return updatedDocument;
   }
 
   /**
    * Delete document (soft delete)
    */
-  public deleteDocument(id: string): boolean {
+  public async deleteDocument(id: string): Promise<boolean> {
     const document = this.documents.get(id);
     if (!document) return false;
-    
+
     document.status = 'deleted';
     document.lastModified = new Date().toISOString();
+
+    // Attempt deleting from Local DB offline storage to save space even on soft-delete
+    if (document.offlineFileId) {
+      try {
+        await localFileStorageService.deleteFileFromDB(document.offlineFileId);
+        document.offlineFileId = undefined; // Reference removed
+      } catch (e) {
+        console.error('Failed to cleanup local IndexedDB on deletion', e);
+      }
+    }
+
     this.documents.set(id, document);
     this.persist();
-    
+
+    return true;
+  }
+
+  /**
+   * Permanently delete document (Hard delete)
+   */
+  public async deleteDocumentHard(id: string): Promise<boolean> {
+    const document = this.documents.get(id);
+    if (!document) return false;
+
+    if (document.offlineFileId) {
+      try {
+        await localFileStorageService.deleteFileFromDB(document.offlineFileId);
+      } catch (e) {
+        console.error('Failed to cleanup local IndexedDB on hard deletion', e);
+      }
+    }
+
+    this.documents.delete(id);
+    this.persist();
     return true;
   }
 
@@ -829,12 +846,12 @@ export class AdvancedDocumentService {
   public toggleStar(id: string): boolean {
     const document = this.documents.get(id);
     if (!document) return false;
-    
+
     document.isStarred = !document.isStarred;
     document.lastModified = new Date().toISOString();
     this.documents.set(id, document);
     this.persist();
-    
+
     return true;
   }
 
@@ -844,7 +861,7 @@ export class AdvancedDocumentService {
   public addTag(id: string, tag: string): boolean {
     const document = this.documents.get(id);
     if (!document) return false;
-    
+
     if (!document.tags.includes(tag)) {
       document.tags.push(tag);
       document.lastModified = new Date().toISOString();
@@ -852,7 +869,7 @@ export class AdvancedDocumentService {
       this.documents.set(id, document);
       this.persist();
     }
-    
+
     return true;
   }
 
@@ -862,7 +879,7 @@ export class AdvancedDocumentService {
   public removeTag(id: string, tag: string): boolean {
     const document = this.documents.get(id);
     if (!document) return false;
-    
+
     const index = document.tags.indexOf(tag);
     if (index > -1) {
       document.tags.splice(index, 1);
@@ -871,7 +888,7 @@ export class AdvancedDocumentService {
       this.documents.set(id, document);
       this.persist();
     }
-    
+
     return true;
   }
 
@@ -880,7 +897,7 @@ export class AdvancedDocumentService {
    */
   public getExpiringDocuments(days: number = 30): DocumentMetadata[] {
     const futureDate = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
-    
+
     return Array.from(this.documents.values()).filter(doc =>
       doc.status === 'active' &&
       doc.reminders?.some(reminder =>

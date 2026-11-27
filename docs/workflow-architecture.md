@@ -1,5 +1,10 @@
 ﻿# Backend Workflow Architecture
 
+> **Historischer Architekturplan.** Die nachfolgenden Zukunftsaussagen und
+> Technologiealternativen beschreiben die fruehe Planung. Sie ersetzen weder
+> die bestehende Implementierung noch ihre Betriebsmodus-Grenzen.
+> Aktueller Einstieg: [Dokumentation](README.md) und [Backend](../backend/README.md).
+
 ## Overview
 
 Bauplan Buddy needs a production ready workflow that links quotes, projects, delivery notes, and invoices. We will introduce independent backend services connected through a shared message bus and a relational database. The frontend will replace all LocalStorage stubs with API calls.

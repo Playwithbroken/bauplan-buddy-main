@@ -40,7 +40,7 @@ try {
 
 // Setup environment variables for Jest
 process.env.VITE_USE_API = 'false';
-process.env.VITE_API_URL = 'http://localhost:3001/api';
+process.env.VITE_API_URL = 'http://localhost:4000/api';
 process.env.VITE_USE_MOCK_BACKEND = 'true';
 process.env.MODE = 'test';
 process.env.NODE_ENV = 'test';
@@ -56,7 +56,7 @@ if (typeof (globalThis as any).import.meta === 'undefined') {
   (globalThis as any).import.meta = {
     env: {
       VITE_USE_API: 'false',
-      VITE_API_URL: 'http://localhost:3001/api',
+      VITE_API_URL: 'http://localhost:4000/api',
       VITE_USE_MOCK_BACKEND: 'true',
       MODE: 'test'
     }
@@ -142,4 +142,3 @@ jest.mock('jspdf', () => {
     }))
   };
 });
-

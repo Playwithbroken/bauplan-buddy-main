@@ -12,8 +12,13 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
   className,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [isDrawing, setIsDrawing] = useState(false);
+  const isDrawingRef = useRef(false);
+  const onSaveRef = useRef(onSave);
   const [hasSignature, setHasSignature] = useState(false);
+
+  useEffect(() => {
+    onSaveRef.current = onSave;
+  }, [onSave]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -22,20 +27,30 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    // Set canvas size to match display size
-    const rect = canvas.getBoundingClientRect();
-    canvas.width = rect.width;
-    canvas.height = rect.height;
-
-    ctx.lineWidth = 2;
+    const sizeCanvas = () => {
+      const rect = canvas.getBoundingClientRect();
+      const width = Math.max(1, Math.floor(rect.width));
+      const height = Math.max(1, Math.floor(rect.height));
+      if (canvas.width === width && canvas.height === height) return false;
+      // Changing either dimension erases the canvas and resets drawing styles.
+      canvas.width = width;
+      canvas.height = height;
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "#000000";
+      return true;
+    };
+    sizeCanvas();
+    ctx.lineWidth = 3;
     ctx.lineCap = "round";
     ctx.strokeStyle = "#000000";
 
     const handleResize = () => {
-      const rect = canvas.getBoundingClientRect();
-      canvas.width = rect.width;
-      canvas.height = rect.height;
-      setHasSignature(false); // Clear on resize for simplicity or we'd need to redraw
+      if (!sizeCanvas()) return;
+      isDrawingRef.current = false;
+      setHasSignature(false);
+      // The parent must not retain a signature that is no longer visible.
+      onSaveRef.current(null);
     };
 
     window.addEventListener("resize", handleResize);
@@ -48,7 +63,7 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    setIsDrawing(true);
+    isDrawingRef.current = true;
     setHasSignature(true);
 
     const rect = canvas.getBoundingClientRect();
@@ -62,7 +77,7 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
   };
 
   const draw = (e: React.MouseEvent | React.TouchEvent) => {
-    if (!isDrawing) return;
+    if (!isDrawingRef.current) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -79,13 +94,13 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
   };
 
   const stopDrawing = () => {
-    if (isDrawing) {
+    if (isDrawingRef.current) {
       const canvas = canvasRef.current;
       if (canvas && onSave) {
         onSave(canvas.toDataURL());
       }
     }
-    setIsDrawing(false);
+    isDrawingRef.current = false;
   };
 
   const clear = () => {
@@ -94,6 +109,7 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    isDrawingRef.current = false;
     setHasSignature(false);
     onSave(null);
   };
@@ -111,6 +127,8 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
           onTouchStart={startDrawing}
           onTouchMove={draw}
           onTouchEnd={stopDrawing}
+          onTouchCancel={clear}
+          aria-label="Unterschriftsfeld"
         />
         {!hasSignature && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-gray-400">

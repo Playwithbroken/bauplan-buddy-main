@@ -29,6 +29,7 @@ export function StorageWarningDialog({
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogFrame
         title="Speicher-Warnung"
+        tearOffRoute="storage-warning"
         width="max-w-2xl"
         onClose={onClose}
       >

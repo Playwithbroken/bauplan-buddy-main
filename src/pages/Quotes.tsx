@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from "react";
+import React from "react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -10,7 +10,6 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -19,575 +18,288 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Progress } from "@/components/ui/progress";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { PageHeaderCard } from '@/components/ui/page-patterns';
+import { QuoteOverviewCard } from '@/components/quote/QuoteOverviewCard';
+import { QuotePurchaseCostSourcesDialog } from '@/components/quote/QuotePurchaseCostSourcesDialog';
+import { QuoteTenderOriginalsDialog } from '@/components/quote/QuoteTenderOriginalsDialog';
+import { QuoteOverviewPresence } from '@/components/quote/QuotePresence';
+import { Link } from "react-router-dom";
 import {
   FileText,
   Plus,
   Mail,
   Download,
   Edit,
-  Trash2,
   Building,
   Calculator,
   Euro,
   Calendar,
   User,
-  Phone,
-  MapPin,
   Search,
   ArrowRight,
   CheckCircle,
-  Zap,
   Settings,
   Users,
-  TrendingUp,
-  TrendingDown,
-  BarChart3,
-  PieChart,
-  Activity,
   Target,
   Clock,
   AlertCircle,
   Filter,
-  SortAsc,
-  SortDesc,
   Calendar as CalendarIcon,
   Eye,
   RefreshCw,
   Upload,
   Maximize2,
   Minimize2,
+  History,
 } from "lucide-react";
-import { QuoteToProjectConverter } from "@/components/dialogs/QuoteToProjectConverter";
+import { CentralQuoteProjectDialog } from '@/components/quote/CentralQuoteProjectDialog';
 import { OrderConfirmationDialog } from "@/components/dialogs/OrderConfirmationDialog";
 import { QuoteBatchOperations } from "@/components/batch/QuoteBatchOperations";
-import { useWorkflowDocumentUpload } from "@/hooks/useWorkflowDocumentUpload";
-import { slugifyCounterparty } from "@/utils/documentUpload";
 import { LayoutWithSidebar } from "@/components/LayoutWithSidebar";
 import { Checkbox } from "@/components/ui/checkbox";
 import { EnhancedQuoteCreation } from "@/components/forms/EnhancedQuoteCreation";
-import { useToast } from "@/hooks/use-toast";
 import { QuoteTemplatesManager } from "@/components/templates/QuoteTemplatesManager";
 import AdvancedFilterDialog from "@/components/AdvancedFilterDialog";
-import type {
-  FilterDefinition,
-  FilterCondition,
-  FilterGroup,
-} from "@/types/filtering";
+import { mapApiQuoteToUi, useQuotesPageState } from "@/components/quote/useQuotesPageState";
+import { ExcelCalculationWorkbench } from "@/components/quote/ExcelCalculationWorkbench";
+import { CentralCalculationAssistant } from "@/components/quote/CentralCalculationAssistant";
+import { QuoteDraftEditDialog } from "@/components/quote/QuoteDraftEditDialog";
+import { QuoteRevisionDialog } from "@/components/quote/QuoteRevisionDialog";
+import { QuoteRevisionComparisonDialog } from "@/components/quote/QuoteRevisionComparisonDialog";
+import { buildQuotePdfDocument } from "@/domain/quotePdf";
+import type { BillingProfile, PrintSettings } from "@/components/settings/printSettingsTypes";
+import { useToast } from "@/hooks/use-toast";
+import { quotesApi } from "@/services/api/quotes.api";
+import type { QuoteItem } from "@/components/quote/useQuotesPageState";
+import type { QuoteEmailDispatch } from "@/services/api/quotes.api";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useAuth } from "@/contexts/AuthContext";
+import { readDefaultDocumentOrientation } from "@/domain/documentOrientation";
 
-type QuoteItem = {
-  id: string;
-  customer: string;
-  project: string;
-  amount: number;
-  status: "draft" | "sent" | "accepted" | "rejected" | "expired" | "pending";
-  date: string;
-  validUntil: string;
-  contact: string;
-  phone: string;
-  address: string;
-  positions: Array<{
-    id: string;
-    description: string;
-    quantity: number;
-    unit: string;
-    unitPrice: number;
-    total: number;
-    category: string;
-  }>;
+const defaultQuotePrintSettings: PrintSettings = {
+  logoDataUrl: "", logoName: "", logoSize: "medium", logoPlacement: "beside",
+  letterhead: "", footer: "", paperSize: "A4", orientation: "portrait", marginPreset: "normal",
 };
+const formatQuoteMoney = (value: number) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(value);
+
+function readQuotePrintConfiguration() {
+  try {
+    const layout = { ...defaultQuotePrintSettings, ...JSON.parse(localStorage.getItem("bauplan_beta_print_settings") || "{}") } as PrintSettings;
+    const billing = JSON.parse(localStorage.getItem("bauplan_beta_billing_profile") || "{}") as Partial<BillingProfile>;
+    if (!billing.supplierName?.trim() || !billing.supplierAddress?.trim()) return null;
+    return { layout, billing: billing as BillingProfile };
+  } catch {
+    return null;
+  }
+}
 
 const Quotes = () => {
   const { toast } = useToast();
-  const location = useLocation();
-  const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState("overview");
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const [searchTerm, setSearchTerm] = useState("");
-  const openQuoteCreation = useCallback(() => {
-    setActiveTab("create");
-    window.requestAnimationFrame(() => {
-      const projectNameInput = document.getElementById(
-        "projectName"
-      ) as HTMLInputElement | null;
-      projectNameInput?.focus();
-    });
-  }, [setActiveTab]);
-
-  const locationWantsCreate =
-    (location.state as { openCreate?: boolean } | undefined)?.openCreate ===
-    true;
-
-  useEffect(() => {
-    if (locationWantsCreate) {
-      openQuoteCreation();
-      navigate(location.pathname, { replace: true });
-    }
-  }, [locationWantsCreate, location.pathname, navigate, openQuoteCreation]);
-
-  useEffect(() => {
-    const handleNewQuote = () => openQuoteCreation();
-    window.addEventListener("app:new-quote", handleNewQuote as EventListener);
-    return () => {
-      window.removeEventListener(
-        "app:new-quote",
-        handleNewQuote as EventListener
-      );
-    };
-  }, [openQuoteCreation]);
-
-  const [isConvertingToProject, setIsConvertingToProject] = useState(false);
-  const [convertingQuoteId, setConvertingQuoteId] = useState("");
-  const [showQuoteToProjectDialog, setShowQuoteToProjectDialog] =
-    useState(false);
-  const [showOrderConfirmationDialog, setShowOrderConfirmationDialog] =
-    useState(false);
-  const [showBatchOperations, setShowBatchOperations] = useState(false);
-  const [selectedQuoteIds, setSelectedQuoteIds] = useState<string[]>([]);
-  const [showFilterDialog, setShowFilterDialog] = useState(false);
-  const [advancedFilter, setAdvancedFilter] = useState<FilterDefinition | null>(
-    null
-  );
-  const [selectAll, setSelectAll] = useState(false);
+  const { user, hasRole } = useAuth();
+  const pdfAccountKey = `${user?.organizationId}:${user?.id}`;
+  const pdfScope = React.useRef({ key: pdfAccountKey, active: true });
+  if (pdfScope.current.key !== pdfAccountKey) pdfScope.current = { key: pdfAccountKey, active: true };
+  React.useEffect(() => { const scope = pdfScope.current; scope.active = true; return () => { scope.active = false; }; }, [pdfAccountKey]);
+  const canReadQuoteDispatches = hasRole(["ADMIN", "MANAGER", "USER"]);
+  const canSendQuotes = hasRole(["ADMIN", "MANAGER"]);
+  const canEditQuotes = hasRole(["ADMIN", "MANAGER", "USER"]);
+  const [quoteToEdit, setQuoteToEdit] = React.useState<string | null>(null);
+  const [quoteToRevise, setQuoteToRevise] = React.useState<string | null>(null);
+  const [quoteToCompare, setQuoteToCompare] = React.useState<string | null>(null);
+  const [quoteToSend, setQuoteToSend] = React.useState<QuoteItem | null>(null);
+  const [quoteRecipient, setQuoteRecipient] = React.useState("");
+  const [quoteEmailNote, setQuoteEmailNote] = React.useState("");
+  const [quoteTaxTreatment, setQuoteTaxTreatment] = React.useState<"STANDARD" | "REVERSE_CHARGE_13B">("STANDARD");
+  const [quoteOrientation, setQuoteOrientation] = React.useState<"portrait" | "landscape">(readDefaultDocumentOrientation);
+  const [isQueueingQuote, setIsQueueingQuote] = React.useState(false);
+  const [quoteForDispatchHistory, setQuoteForDispatchHistory] = React.useState<QuoteItem | null>(null);
+  const [purchaseCostQuote, setPurchaseCostQuote] = React.useState<{ id: string; number: string; account: string } | null>(null);
+  const [tenderOriginalsQuote, setTenderOriginalsQuote] = React.useState<{ id: string; number: string; account: string } | null>(null);
+  const [quoteToConvert, setQuoteToConvert] = React.useState<{ quote: QuoteItem; account: string } | null>(null);
+  const [quoteDispatches, setQuoteDispatches] = React.useState<QuoteEmailDispatch[]>([]);
+  const [isLoadingDispatches, setIsLoadingDispatches] = React.useState(false);
+  const [retryingDispatchId, setRetryingDispatchId] = React.useState<string | null>(null);
   const {
-    inputProps: uploadInputProps,
-    startUpload: startWorkflowUpload,
+    activeTab,
+    setActiveTab,
+    isFullscreen,
+    setIsFullscreen,
+    searchTerm,
+    setSearchTerm,
+    openQuoteCreation,
+    showOrderConfirmationDialog,
+    setShowOrderConfirmationDialog,
+    showBatchOperations,
+    setShowBatchOperations,
+    selectedQuoteIds,
+    showFilterDialog,
+    setShowFilterDialog,
+    advancedFilter,
+    setAdvancedFilter,
+    selectAll,
+    uploadInputProps,
     uploadedDocuments,
     isUploadingForKey,
-  } = useWorkflowDocumentUpload();
-
-  const handleQuoteUpload = (quote: QuoteItem) => {
-    startWorkflowUpload({
-      key: quote.id,
-      context: {
-        workflowType: "angebot",
-        workflowId: quote.id,
-        counterpartyType: "kunde",
-        counterpartyId: slugifyCounterparty(quote.customer),
-      },
-      metadata: {
-        name: `${quote.id}_${quote.customer.replace(/\s+/g, "_")}`,
-        description: `Angebot ${quote.id} fuer ${quote.customer}`,
-        tags: ["angebot", quote.id],
-      },
-      successMessage: `Dokument dem Angebot ${quote.id} zugeordnet.`,
-    });
-  };
-  const [sortBy, setSortBy] = useState<
-    "date" | "amount" | "customer" | "status"
-  >("date");
-  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [dateRange, setDateRange] = useState<
-    "week" | "month" | "quarter" | "year"
-  >("month");
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [selectedQuoteForConversion, setSelectedQuoteForConversion] = useState<{
-    id: string;
-    number: string;
-    customer: string;
-    customerId: string;
-    project: string;
-    amount: number;
-    status: "draft" | "sent" | "accepted" | "rejected" | "expired";
-    date: string;
-    validUntil: string;
-    positions: {
-      id: string;
-      description: string;
-      quantity: number;
-      unit: string;
-      unitPrice: number;
-      total: number;
-      category: string;
-    }[];
-    estimatedDuration?: number;
-  } | null>(null);
-  const [
+    handleQuoteUpload,
+    sortBy,
+    setSortBy,
+    sortOrder,
+    setSortOrder,
+    statusFilter,
+    setStatusFilter,
+    dateRange,
+    setDateRange,
+    isLoading,
+    isRefreshing,
+    error,
     selectedQuoteForOrderConfirmation,
     setSelectedQuoteForOrderConfirmation,
-  ] = useState<{
-    id: string;
-    number: string;
-    customer: string;
-    customerId: string;
-    customerEmail?: string;
-    customerAddress?: string;
-    projectName?: string;
-    positions: Array<{
-      id: string;
-      description: string;
-      quantity: number;
-      unit: string;
-      unitPrice: number;
-      total: number;
-    }>;
-    amount: number;
-  } | null>(null);
-
-  // Quote to Project conversion function
-  const convertQuoteToProject = (quote: {
-    id: string;
-    customer: string;
-    project: string;
-    amount: number;
-    status: string;
-  }) => {
-    setIsConvertingToProject(true);
-    setConvertingQuoteId(quote.id);
-
-    // Simulate API call
-    setTimeout(() => {
-      alert(`Angebot ${quote.id} wurde erfolgreich in ein Projekt umgewandelt!
-
-Projekt-ID: PRJ-${quote.id.replace("ANG", "PROJECT")}
-Name: ${quote.project}
-Kunde: ${quote.customer}
-Budget: ${quote.amount.toLocaleString()}`);
-      setIsConvertingToProject(false);
-      setConvertingQuoteId("");
-    }, 2000);
+    quotes,
+    filteredQuotes,
+    analytics,
+    sortedQuotes,
+    handleRefresh,
+    handleSelectAll,
+    handleSelectQuote,
+    handleBatchOperationComplete,
+    handleQuoteCreated,
+  } = useQuotesPageState();
+  const openProjectConversion = (quote: QuoteItem) => setQuoteToConvert({ quote, account: pdfAccountKey });
+  const openOrderConfirmation = (quote: QuoteItem) => {
+    setSelectedQuoteForOrderConfirmation({ id: quote.serverId, number: quote.id, customer: quote.customer,
+      customerId: quote.customerNumber || '', customerEmail: quote.customerEmail, customerAddress: quote.address,
+      projectName: quote.project, positions: quote.positions, amount: quote.amount });
+    setShowOrderConfirmationDialog(true);
   };
+  const presenceQuoteIds = React.useMemo(() => sortedQuotes.filter(quote => quote.editable && quote.status === 'draft')
+    .map(quote => quote.serverId), [sortedQuotes]);
+  const [creationOpened, setCreationOpened] = React.useState(false);
+  const [creationRevision, setCreationRevision] = React.useState(0);
+  React.useEffect(() => { if (activeTab === 'create') setCreationOpened(true); }, [activeTab]);
 
-  // Mock-Daten fr Angebote
-  const quotes = useMemo<QuoteItem[]>(
-    () => [
-      {
-        id: "ANG-2024-001",
-        customer: "Familie Mller",
-        project: "Wohnhaus Mnchen",
-        amount: 450000,
-        status: "sent",
-        date: "2024-02-10",
-        validUntil: "2024-03-10",
-        contact: "Hans Mller",
-        phone: "+49 89 123456",
-        address: "Musterstrae 12, 80331 Mnchen",
-        positions: [
-          {
-            id: "1",
-            description: "Rohbau",
-            quantity: 1,
-            unit: "Pauschal",
-            unitPrice: 180000,
-            total: 180000,
-            category: "construction",
-          },
-          {
-            id: "2",
-            description: "Dacharbeiten",
-            quantity: 120,
-            unit: "m",
-            unitPrice: 850,
-            total: 102000,
-            category: "roofing",
-          },
-          {
-            id: "3",
-            description: "Innenausbau",
-            quantity: 1,
-            unit: "Pauschal",
-            unitPrice: 168000,
-            total: 168000,
-            category: "interior",
-          },
-        ],
-      },
-      {
-        id: "ANG-2024-002",
-        customer: "TechCorp GmbH",
-        project: "Brogebude Berlin",
-        amount: 1200000,
-        status: "accepted",
-        date: "2024-01-25",
-        validUntil: "2024-02-25",
-        contact: "Dr. Schmidt",
-        phone: "+49 30 987654",
-        address: "Alexanderplatz 5, 10178 Berlin",
-        positions: [
-          {
-            id: "1",
-            description: "Fundament",
-            quantity: 1,
-            unit: "Pauschal",
-            unitPrice: 250000,
-            total: 250000,
-            category: "foundation",
-          },
-          {
-            id: "2",
-            description: "Stahlbeton",
-            quantity: 800,
-            unit: "m",
-            unitPrice: 450,
-            total: 360000,
-            category: "concrete",
-          },
-          {
-            id: "3",
-            description: "Fassade",
-            quantity: 2400,
-            unit: "m",
-            unitPrice: 245,
-            total: 588000,
-            category: "exterior",
-          },
-        ],
-      },
-      {
-        id: "ANG-2024-003",
-        customer: "Hausverwaltung Nord",
-        project: "Dachsanierung Hamburg",
-        amount: 75000,
-        status: "pending",
-        date: "2024-02-12",
-        validUntil: "2024-03-12",
-        contact: "Frau Weber",
-        phone: "+49 40 555123",
-        address: "Hafenstrae 88, 20359 Hamburg",
-        positions: [
-          {
-            id: "1",
-            description: "Dachdeckung",
-            quantity: 180,
-            unit: "m",
-            unitPrice: 320,
-            total: 57600,
-            category: "roofing",
-          },
-          {
-            id: "2",
-            description: "Dachdmmung",
-            quantity: 180,
-            unit: "m",
-            unitPrice: 95,
-            total: 17100,
-            category: "insulation",
-          },
-        ],
-      },
-    ],
-    []
-  );
-
-  const evaluateCondition = (
-    quote: QuoteItem,
-    condition: FilterCondition
-  ): boolean => {
-    const valStr = (v: unknown) => (v ?? "").toString().toLowerCase();
-    const field = condition.field;
-    const value = condition.value;
-    const op = condition.operator;
-    // Map generic fields to quote fields
-    const candidate = (() => {
-      switch (field) {
-        case "title":
-          return `${quote.project} ${quote.id} ${quote.customer}`;
-        case "location":
-          return quote.address;
-        case "type":
-          return quote.status;
-        case "date":
-          return quote.date;
-        default:
-          return `${quote.project} ${quote.id} ${quote.customer}`;
-      }
-    })();
-    const c = valStr(candidate);
-    const v = valStr(value);
-    switch (op) {
-      case "equals":
-        return c === v;
-      case "not_equals":
-        return c !== v;
-      case "contains":
-        return c.includes(v);
-      case "not_contains":
-        return !c.includes(v);
-      case "starts_with":
-        return c.startsWith(v);
-      case "ends_with":
-        return c.endsWith(v);
-      default:
-        return true; // unsupported operators treated as pass
+  const downloadQuotePdf = async (quote: (typeof quotes)[number]) => {
+    const scope = pdfScope.current;
+    const assertCurrentScope = () => { if (pdfScope.current !== scope || !scope.active) throw new Error('pdf_account_changed'); };
+    const configuration = readQuotePrintConfiguration();
+    if (!configuration) {
+      toast({ title: "Firmendaten fehlen", description: "Bitte zuerst Firmenname und vollständige Absenderadresse in den Einstellungen hinterlegen.", variant: "destructive" });
+      return;
+    }
+    try {
+      const saved = await quotesApi.getById(quote.serverId);
+      assertCurrentScope();
+      if (saved.id !== quote.serverId) throw new Error('quote_reference_invalid');
+      const current = mapApiQuoteToUi(saved);
+      const { downloadLocalPdf } = await import("@/domain/localPdfExport");
+      await downloadLocalPdf(buildQuotePdfDocument({
+        previousRevision: current.previousRevision,
+        nextRevision: current.nextRevision,
+        documentTemplate: current.documentTemplate,
+        documentAdjustment: current.documentAdjustment,
+        number: current.id,
+        customerNumber: current.customerNumber,
+        customerName: current.customer,
+        customerAddress: current.address === "-" ? undefined : current.address,
+        customerContact: current.contact && current.contact !== current.customer ? `z. Hd. ${current.contact}` : undefined,
+        projectName: current.project,
+        issueDate: current.date,
+        validUntil: current.validUntil,
+        status: current.status,
+        lines: current.positions,
+        baseAmount: current.amount,
+        totalAmount: current.amount,
+        paymentTermsDays: configuration.billing.defaultPaymentTermsDays,
+        taxTreatment: "standard",
+        taxRate: configuration.billing.defaultTaxRate,
+      }, configuration.layout, configuration.billing), assertCurrentScope);
+      toast({ title: "PDF erstellt", description: `Angebot ${quote.id} wurde heruntergeladen.` });
+    } catch {
+      if (pdfScope.current !== scope || !scope.active) return;
+      toast({ title: "PDF konnte nicht erstellt werden", description: "Bitte Angebots- und Firmendaten prüfen.", variant: "destructive" });
     }
   };
 
-  const evaluateGroup = (quote: QuoteItem, group: FilterGroup): boolean => {
-    const condResults = (group.conditions || []).map((c) =>
-      evaluateCondition(quote, c)
-    );
-    const own =
-      group.operator === "AND"
-        ? condResults.every(Boolean)
-        : condResults.some(Boolean);
-    const childResults = (group.groups || []).map((g) =>
-      evaluateGroup(quote, g)
-    );
-    const child =
-      group.operator === "AND"
-        ? childResults.length
-          ? childResults.every(Boolean)
-          : true
-        : childResults.length
-        ? childResults.some(Boolean)
-        : false;
-    return group.operator === "AND" ? own && child : own || child;
+  const openQuoteDispatch = (quote: QuoteItem) => {
+    setQuoteToSend(quote);
+    setQuoteRecipient(quote.customerEmail || "");
+    setQuoteEmailNote("");
+    setQuoteTaxTreatment("STANDARD");
+    setQuoteOrientation(readDefaultDocumentOrientation());
   };
 
-  const matchesAdvancedFilter = (quote: QuoteItem): boolean => {
-    if (!advancedFilter || !advancedFilter.isActive) return true;
-    return evaluateGroup(quote, advancedFilter.group);
-  };
-
-  const filteredQuotes = quotes.filter((quote) => {
-    const matchesSearch =
-      quote.customer.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      quote.project.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      quote.id.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus =
-      statusFilter === "all" || quote.status === statusFilter;
-    return matchesSearch && matchesAdvancedFilter(quote) && matchesStatus;
-  });
-
-  // Interactive Analytics Calculations
-  const analytics = useMemo(() => {
-    const totalValue = quotes.reduce((sum, q) => sum + q.amount, 0);
-    const acceptedQuotes = quotes.filter((q) => q.status === "accepted");
-    const acceptedValue = acceptedQuotes.reduce((sum, q) => sum + q.amount, 0);
-    const pendingQuotes = quotes.filter((q) => q.status === "pending");
-    const pendingValue = pendingQuotes.reduce((sum, q) => sum + q.amount, 0);
-    const sentQuotes = quotes.filter((q) => q.status === "sent");
-    const sentValue = sentQuotes.reduce((sum, q) => sum + q.amount, 0);
-    const rejectedQuotes = quotes.filter((q) => q.status === "rejected");
-
-    const successRate =
-      quotes.length > 0 ? (acceptedQuotes.length / quotes.length) * 100 : 0;
-    const avgQuoteValue = quotes.length > 0 ? totalValue / quotes.length : 0;
-    const conversionRate = acceptedQuotes.length;
-
-    // Calculate trends (mock data for demonstration)
-    const lastMonthAccepted = Math.round(acceptedQuotes.length * 0.8);
-    const acceptedTrend =
-      ((acceptedQuotes.length - lastMonthAccepted) / lastMonthAccepted) * 100;
-    const lastMonthValue = totalValue * 0.85;
-    const valueTrend = ((totalValue - lastMonthValue) / lastMonthValue) * 100;
-
-    return {
-      totalQuotes: quotes.length,
-      totalValue,
-      acceptedQuotes: acceptedQuotes.length,
-      acceptedValue,
-      pendingQuotes: pendingQuotes.length,
-      pendingValue,
-      sentQuotes: sentQuotes.length,
-      sentValue,
-      rejectedQuotes: rejectedQuotes.length,
-      successRate,
-      avgQuoteValue,
-      conversionRate,
-      acceptedTrend,
-      valueTrend,
-    };
-  }, [quotes]);
-
-  // Enhanced sorting
-  const sortedQuotes = useMemo(() => {
-    const sorted = [...filteredQuotes].sort((a, b) => {
-      let compareValue = 0;
-      switch (sortBy) {
-        case "date":
-          compareValue =
-            new Date(a.date).getTime() - new Date(b.date).getTime();
-          break;
-        case "amount":
-          compareValue = a.amount - b.amount;
-          break;
-        case "customer":
-          compareValue = a.customer.localeCompare(b.customer);
-          break;
-        case "status":
-          compareValue = a.status.localeCompare(b.status);
-          break;
-        default:
-          compareValue = 0;
-      }
-      return sortOrder === "asc" ? compareValue : -compareValue;
-    });
-    return sorted;
-  }, [filteredQuotes, sortBy, sortOrder]);
-
-  // Refresh function
-  const handleRefresh = async () => {
-    setIsRefreshing(true);
-    // Simulate API call
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    setIsRefreshing(false);
-    toast({
-      title: "Daten aktualisiert",
-      description: "Angebotsdaten wurden erfolgreich aktualisiert",
-    });
-  };
-
-  // Batch selection handlers
-  const handleSelectAll = (checked: boolean) => {
-    setSelectAll(checked);
-    if (checked) {
-      setSelectedQuoteIds(sortedQuotes.map((q) => q.id));
-    } else {
-      setSelectedQuoteIds([]);
+  const queueQuoteDispatch = async () => {
+    if (!quoteToSend || !/^\S+@\S+\.\S+$/.test(quoteRecipient.trim())) {
+      toast({ title: "Empfänger prüfen", description: "Bitte eine gültige E-Mail-Adresse eintragen.", variant: "destructive" });
+      return;
+    }
+    const configuration = readQuotePrintConfiguration();
+    if (!configuration) {
+      toast({ title: "Firmendaten fehlen", description: "Für den Versand müssen Firmen- und Steuerdaten vollständig gepflegt sein.", variant: "destructive" });
+      return;
+    }
+    setIsQueueingQuote(true);
+    try {
+      const dispatch = await quotesApi.queueEmailDispatch(quoteToSend.serverId, {
+        recipient: quoteRecipient.trim(),
+        expectedUpdatedAt: quoteToSend.updatedAt,
+        idempotencyKey: crypto.randomUUID(),
+        taxTreatment: quoteTaxTreatment,
+        taxRate: quoteTaxTreatment === "REVERSE_CHARGE_13B" ? 0 : configuration.billing.defaultTaxRate,
+        orientation: quoteOrientation,
+        note: quoteEmailNote.trim() || undefined,
+      });
+      toast({ title: "Versand eingeplant", description: `Das Angebot wird an ${dispatch.recipient} gesendet. Der Status wechselt erst nach bestätigter SMTP-Annahme.` });
+      setQuoteToSend(null);
+    } catch {
+      toast({ title: "Versand nicht gestartet", description: "Angebot, Empfänger, Serverrevision oder SMTP-Konfiguration prüfen.", variant: "destructive" });
+    } finally {
+      setIsQueueingQuote(false);
     }
   };
 
-  const handleSelectQuote = (quoteId: string, checked: boolean) => {
-    if (checked) {
-      setSelectedQuoteIds((prev) => [...prev, quoteId]);
-    } else {
-      setSelectedQuoteIds((prev) => prev.filter((id) => id !== quoteId));
-      setSelectAll(false);
+  const loadQuoteDispatches = async (quote: QuoteItem) => {
+    setQuoteForDispatchHistory(quote);
+    setQuoteDispatches([]);
+    setIsLoadingDispatches(true);
+    try {
+      setQuoteDispatches(await quotesApi.listEmailDispatches(quote.serverId));
+    } catch {
+      toast({ title: "Versandhistorie nicht verfügbar", description: "Die protokollierten Versandvorgänge konnten nicht geladen werden.", variant: "destructive" });
+    } finally {
+      setIsLoadingDispatches(false);
     }
   };
 
-  const handleBatchOperationComplete = () => {
-    setSelectedQuoteIds([]);
-    setSelectAll(false);
-    setShowBatchOperations(false);
+  const retryQuoteDispatch = async (dispatch: QuoteEmailDispatch) => {
+    if (!quoteForDispatchHistory) return;
+    setRetryingDispatchId(dispatch.id);
+    try {
+      await quotesApi.retryEmailDispatch(quoteForDispatchHistory.serverId, dispatch.id, crypto.randomUUID());
+      setQuoteDispatches(await quotesApi.listEmailDispatches(quoteForDispatchHistory.serverId));
+      toast({ title: "Erneuter Versand eingeplant", description: "Ein neuer, separat protokollierter Versandvorgang wurde angelegt." });
+    } catch {
+      toast({ title: "Wiederholung nicht möglich", description: "Der Vorgang wurde inzwischen geändert oder der Mailserver ist nicht konfiguriert.", variant: "destructive" });
+    } finally {
+      setRetryingDispatchId(null);
+    }
   };
 
-  const getStatusColor = (status: string) => {
+  const dispatchStatus = (status: QuoteEmailDispatch["status"]) => {
     switch (status) {
-      case "accepted":
-        return "default";
-      case "sent":
-        return "secondary";
-      case "pending":
-        return "outline";
-      case "rejected":
-        return "destructive";
-      default:
-        return "outline";
+      case "QUEUED": return { label: "Warteschlange", variant: "outline" as const };
+      case "SENDING": return { label: "Wird gesendet", variant: "secondary" as const };
+      case "SENT": return { label: "Versendet", variant: "default" as const };
+      case "FAILED": return { label: "Fehlgeschlagen", variant: "destructive" as const };
     }
   };
 
-  const getStatusText = (status: string) => {
-    switch (status) {
-      case "accepted":
-        return "Angenommen";
-      case "sent":
-        return "Versendet";
-      case "pending":
-        return "Wartend";
-      case "rejected":
-        return "Abgelehnt";
-      default:
-        return "Unbekannt";
-    }
-  };
+  const formatDispatchDate = (value?: string | null) => value
+    ? new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value))
+    : "–";
 
   const pageWrapperClass = isFullscreen
     ? "fixed inset-0 z-50 bg-background overflow-auto p-6"
-    : "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8";
+    : "flex-1 w-full max-w-[1600px] mx-auto p-4 md:p-6 lg:p-8 pt-6 min-h-screen";
 
   const contentWrapperClass = isFullscreen
     ? "space-y-6 max-h-[calc(100vh-220px)] overflow-auto pr-1"
@@ -607,15 +319,9 @@ Budget: ${quote.amount.toLocaleString()}`);
       <div className={pageWrapperClass}>
         <input {...uploadInputProps} />
         {/* Page Header */}
-        <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <p className="text-gray-600 dark:text-gray-300">
-              Positionen, Summen, PDF & Mail-Versand (Phase 1)
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+        <PageHeaderCard className="mb-8" title="Angebote" eyebrow="Vertrieb" description="Angebote kalkulieren, prüfen und nachvollziehbar weiterverarbeiten." actions={<>
             <Button
-              variant="outline"
+              variant="ghost"
               size="icon"
               onClick={() => setIsFullscreen((prev) => !prev)}
               aria-label={
@@ -628,364 +334,58 @@ Budget: ${quote.amount.toLocaleString()}`);
                 <Maximize2 className="h-4 w-4" />
               )}
             </Button>
-            <Button variant="outline" onClick={openQuoteCreation}>
-              <Plus className="h-4 w-4 mr-2" />
-              Neues Angebot
+            <Button variant={activeTab === 'create' ? 'outline' : 'default'} onClick={() => activeTab === 'create' ? setActiveTab('overview') : openQuoteCreation()}>
+              {activeTab !== 'create' && <Plus className="h-4 w-4" />}
+              {activeTab === 'create' ? 'Zur Übersicht' : 'Neues Angebot'}
             </Button>
-            <Button variant="outline" onClick={() => setShowFilterDialog(true)}>
-              <Filter className="h-4 w-4 mr-2" />
-              Filter
-            </Button>
-          </div>
-        </div>
+          </>} />
 
         <div className={contentWrapperClass}>
-          {/* Enhanced Interactive Stats Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-6 mb-8">
-            <Card
-              className="hover:shadow-lg transition-shadow cursor-pointer"
-              onClick={() => setStatusFilter("all")}
-            >
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">
-                  Gesamt Angebote
-                </CardTitle>
-                <div className="flex items-center space-x-1">
-                  <FileText className="h-4 w-4 text-muted-foreground" />
-                  {analytics.acceptedTrend > 0 ? (
-                    <TrendingUp className="h-3 w-3 text-green-500" />
-                  ) : (
-                    <TrendingDown className="h-3 w-3 text-red-500" />
-                  )}
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">
-                  {analytics.totalQuotes}
-                </div>
-                <div className="flex items-center space-x-2">
-                  <p className="text-xs text-muted-foreground">Dieses Jahr</p>
-                  <Badge variant="outline" className="text-xs">
-                    {analytics.acceptedTrend > 0 ? "+" : ""}
-                    {analytics.acceptedTrend.toFixed(1)}%
-                  </Badge>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card
-              className="hover:shadow-lg transition-shadow cursor-pointer"
-              onClick={() => setStatusFilter("all")}
-            >
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">
-                  Angebotssumme
-                </CardTitle>
-                <div className="flex items-center space-x-1">
-                  <Euro className="h-4 w-4 text-muted-foreground" />
-                  {analytics.valueTrend > 0 ? (
-                    <TrendingUp className="h-3 w-3 text-green-500" />
-                  ) : (
-                    <TrendingDown className="h-3 w-3 text-red-500" />
-                  )}
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">
-                  {analytics.totalValue.toLocaleString()}
-                </div>
-                <div className="flex items-center space-x-2">
-                  <p className="text-xs text-muted-foreground">Gesamtwert</p>
-                  <Badge variant="outline" className="text-xs">
-                    {analytics.valueTrend > 0 ? "+" : ""}
-                    {analytics.valueTrend.toFixed(1)}%
-                  </Badge>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card
-              className="hover:shadow-lg transition-shadow cursor-pointer"
-              onClick={() => setStatusFilter("accepted")}
-            >
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">
-                  Angenommen
-                </CardTitle>
-                <div className="flex items-center space-x-1">
-                  <CheckCircle className="h-4 w-4 text-green-600" />
-                  <Target className="h-3 w-3 text-green-500" />
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">
-                  {analytics.acceptedQuotes}
-                </div>
-                <div className="flex items-center justify-between">
-                  <p className="text-xs text-green-600">
-                    {analytics.acceptedValue.toLocaleString()}
+          {error ? (
+            <Card className="mb-6 border-destructive/40 bg-destructive/5">
+              <CardContent className="flex items-start gap-3 p-4">
+                <AlertCircle className="mt-0.5 h-5 w-5 text-destructive" />
+                <div className="space-y-1">
+                  <p className="font-medium text-destructive">
+                    Angebotsdaten konnten nicht geladen werden
                   </p>
-                  <Progress
-                    value={analytics.successRate}
-                    className="w-16 h-2"
-                  />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="hover:shadow-lg transition-shadow cursor-pointer">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">
-                  Erfolgsrate
-                </CardTitle>
-                <div className="flex items-center space-x-1">
-                  <Calculator className="h-4 w-4 text-muted-foreground" />
-                  <BarChart3 className="h-3 w-3 text-blue-500" />
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">
-                  {analytics.successRate.toFixed(1)}%
-                </div>
-                <div className="flex items-center justify-between">
-                  <p className="text-xs text-muted-foreground">Annahmequote</p>
-                  <Badge
-                    variant={
-                      analytics.successRate > 50 ? "default" : "secondary"
-                    }
-                  >
-                    {analytics.successRate > 50 ? "Gut" : "Verbesserbar"}
-                  </Badge>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card
-              className="hover:shadow-lg transition-shadow cursor-pointer"
-              onClick={() => setStatusFilter("accepted")}
-            >
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">
-                  Zu Projekte
-                </CardTitle>
-                <div className="flex items-center space-x-1">
-                  <ArrowRight className="h-4 w-4 text-blue-600" />
-                  <Activity className="h-3 w-3 text-blue-500" />
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">
-                  {analytics.conversionRate}
-                </div>
-                <div className="flex items-center justify-between">
-                  <p className="text-xs text-blue-600">
-                    Bereit fr Konvertierung
+                  <p className="text-sm text-muted-foreground">
+                    {error.message}
                   </p>
-                  <Badge variant="outline" className="bg-blue-50">
-                    {analytics.conversionRate > 0 ? "Verfgbar" : "Keine"}
-                  </Badge>
                 </div>
               </CardContent>
             </Card>
-          </div>
+          ) : null}
 
-          {/* Interactive Dashboard Controls */}
-          <Card className="mb-6">
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="flex items-center space-x-2">
-                    <BarChart3 className="h-5 w-5" />
-                    <span>Interaktives Dashboard</span>
-                  </CardTitle>
-                  <CardDescription>
-                    Erweiterte Analyse und Filteroptionen
-                  </CardDescription>
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleRefresh}
-                  disabled={isRefreshing}
-                >
-                  <RefreshCw
-                    className={`h-4 w-4 mr-2 ${
-                      isRefreshing ? "animate-spin" : ""
-                    }`}
-                  />
-                  Aktualisieren
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                {/* Status Filter */}
-                <div className="space-y-2">
-                  <Label>Status Filter</Label>
-                  <Select value={statusFilter} onValueChange={setStatusFilter}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Alle Status</SelectItem>
-                      <SelectItem value="draft">Entwurf</SelectItem>
-                      <SelectItem value="sent">Versendet</SelectItem>
-                      <SelectItem value="pending">Wartend</SelectItem>
-                      <SelectItem value="accepted">Angenommen</SelectItem>
-                      <SelectItem value="rejected">Abgelehnt</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+          {isLoading ? (
+            <Card className="mb-6">
+              <CardContent className="flex items-center gap-3 p-6 text-muted-foreground">
+                <RefreshCw className="h-4 w-4 animate-spin" />
+                <span>Angebote werden geladen...</span>
+              </CardContent>
+            </Card>
+          ) : null}
 
-                {/* Sort Options */}
-                <div className="space-y-2">
-                  <Label>Sortierung</Label>
-                  <Select
-                    value={sortBy}
-                    onValueChange={(
-                      value: "date" | "amount" | "customer" | "status"
-                    ) => setSortBy(value)}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="date">Datum</SelectItem>
-                      <SelectItem value="amount">Betrag</SelectItem>
-                      <SelectItem value="customer">Kunde</SelectItem>
-                      <SelectItem value="status">Status</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {/* Sort Order */}
-                <div className="space-y-2">
-                  <Label>Reihenfolge</Label>
-                  <Button
-                    variant="outline"
-                    onClick={() =>
-                      setSortOrder(sortOrder === "asc" ? "desc" : "asc")
-                    }
-                    className="w-full justify-start"
-                  >
-                    {sortOrder === "asc" ? (
-                      <>
-                        <SortAsc className="h-4 w-4 mr-2" />
-                        Aufsteigend
-                      </>
-                    ) : (
-                      <>
-                        <SortDesc className="h-4 w-4 mr-2" />
-                        Absteigend
-                      </>
-                    )}
-                  </Button>
-                </div>
-
-                {/* Quick Stats */}
-                <div className="space-y-2">
-                  <Label>Schnellansicht</Label>
-                  <div className="space-y-1 text-sm">
-                    <div className="flex justify-between">
-                      <span>Gefiltert:</span>
-                      <span className="font-medium">{sortedQuotes.length}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span> Wert:</span>
-                      <span className="font-medium">
-                        {analytics.avgQuoteValue.toLocaleString()}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Wartend:</span>
-                      <span className="font-medium text-yellow-600">
-                        {analytics.pendingQuotes}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Status Distribution Chart */}
-              <div className="mt-6">
-                <h4 className="font-medium mb-3 flex items-center space-x-2">
-                  <PieChart className="h-4 w-4" />
-                  <span>Status Verteilung</span>
-                </h4>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  <div className="flex items-center space-x-2 p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
-                    <div className="w-3 h-3 bg-green-500 rounded-full"></div>
-                    <div>
-                      <p className="text-sm font-medium">Angenommen</p>
-                      <p className="text-xs text-muted-foreground">
-                        {analytics.acceptedQuotes} (
-                        {(
-                          (analytics.acceptedQuotes / analytics.totalQuotes) *
-                          100
-                        ).toFixed(1)}
-                        %)
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center space-x-2 p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
-                    <div className="w-3 h-3 bg-blue-500 rounded-full"></div>
-                    <div>
-                      <p className="text-sm font-medium">Versendet</p>
-                      <p className="text-xs text-muted-foreground">
-                        {analytics.sentQuotes} (
-                        {(
-                          (analytics.sentQuotes / analytics.totalQuotes) *
-                          100
-                        ).toFixed(1)}
-                        %)
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center space-x-2 p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
-                    <div className="w-3 h-3 bg-yellow-500 rounded-full"></div>
-                    <div>
-                      <p className="text-sm font-medium">Wartend</p>
-                      <p className="text-xs text-muted-foreground">
-                        {analytics.pendingQuotes} (
-                        {(
-                          (analytics.pendingQuotes / analytics.totalQuotes) *
-                          100
-                        ).toFixed(1)}
-                        %)
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center space-x-2 p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
-                    <div className="w-3 h-3 bg-red-500 rounded-full"></div>
-                    <div>
-                      <p className="text-sm font-medium">Abgelehnt</p>
-                      <p className="text-xs text-muted-foreground">
-                        {analytics.rejectedQuotes} (
-                        {(
-                          (analytics.rejectedQuotes / analytics.totalQuotes) *
-                          100
-                        ).toFixed(1)}
-                        %)
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          {activeTab === 'overview' && !error && !isLoading && <section aria-label="Aktuelle Angebotsstände" className="mb-6 grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-4">
+            <Card><CardContent className="space-y-1 p-4"><p className="text-sm text-muted-foreground">Aktuelle Angebote</p><p className="text-2xl font-semibold">{analytics.totalQuotes}</p><p className="text-xs text-muted-foreground">Ohne ersetzte Revisionen</p></CardContent></Card>
+            <Card><CardContent className="space-y-1 p-4"><p className="text-sm text-muted-foreground">Angebotswerte gesamt</p><p className="break-words text-2xl font-semibold">{formatQuoteMoney(analytics.totalValue)}</p><p className="text-xs text-muted-foreground">Angebotsstände, kein Umsatz</p></CardContent></Card>
+            <Card><CardContent className="space-y-1 p-4"><p className="text-sm text-muted-foreground">Angenommen</p><p className="text-2xl font-semibold">{analytics.acceptedQuotes}</p><p className="text-xs text-muted-foreground">{formatQuoteMoney(analytics.acceptedValue)} Angebotswert</p></CardContent></Card>
+            <Card><CardContent className="space-y-1 p-4"><p className="text-sm text-muted-foreground">Versendet</p><p className="text-2xl font-semibold">{analytics.sentQuotes}</p><p className="text-xs text-muted-foreground">Noch nicht angenommen</p></CardContent></Card>
+          </section>}
 
           {/* Main Content */}
           <Tabs
-            value={activeTab}
+            hidden={activeTab === 'create'}
+            value={activeTab === 'create' ? 'overview' : activeTab}
             onValueChange={setActiveTab}
             className="space-y-6"
           >
-            <TabsList className="grid w-full grid-cols-4 h-14 p-2 bg-muted/50 rounded-lg">
+            <TabsList aria-label="Angebotsansichten" className="grid h-auto w-full grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-1 rounded-lg bg-muted/50 p-1 [&>button]:whitespace-normal [&>button]:px-2">
               <TabsTrigger
                 value="overview"
                 className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
               >
-                bersicht
+                Übersicht
               </TabsTrigger>
               <TabsTrigger
                 value="conversion"
@@ -994,16 +394,16 @@ Budget: ${quote.amount.toLocaleString()}`);
                 Projekt-Konvertierung
               </TabsTrigger>
               <TabsTrigger
-                value="create"
-                className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
-              >
-                Neues Angebot
-              </TabsTrigger>
-              <TabsTrigger
                 value="templates"
                 className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
               >
                 Vorlagen
+              </TabsTrigger>
+              <TabsTrigger
+                value="excel"
+                className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+              >
+                Kalkulation
               </TabsTrigger>
             </TabsList>
 
@@ -1016,14 +416,15 @@ Budget: ${quote.amount.toLocaleString()}`);
                     : undefined
                 }
               >
-                <CardHeader>
-                  <CardDescription>Alle Angebote im berblick</CardDescription>
+                <CardHeader className="p-3 sm:p-6">
+                  <CardDescription>Angebote finden und bearbeiten</CardDescription>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="min-w-0 p-3 pt-0 sm:p-6 sm:pt-0">
                   <div className={filterRowClass}>
-                    <div className="relative flex-1">
+                    <div className="relative min-w-0 flex-1 basis-64">
                       <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
                       <Input
+                        aria-label="Angebote durchsuchen"
                         placeholder="Angebote durchsuchen..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
@@ -1039,29 +440,37 @@ Budget: ${quote.amount.toLocaleString()}`);
                     {selectedQuoteIds.length > 0 && (
                       <Button
                         onClick={() => setShowBatchOperations(true)}
-                        className="bg-blue-600 hover:bg-blue-700"
                       >
                         <Settings className="h-4 w-4 mr-2" />
-                        Batch-Operationen ({selectedQuoteIds.length})
+                        Auswahl bearbeiten ({selectedQuoteIds.length})
                       </Button>
                     )}
                   </div>
 
+                  <div className="my-4 flex flex-wrap items-end gap-3">
+                    <div className="w-44 max-w-full space-y-1"><Label htmlFor="quote-status-filter">Status</Label><Select value={statusFilter} onValueChange={setStatusFilter}><SelectTrigger id="quote-status-filter"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Alle Status</SelectItem><SelectItem value="draft">Entwurf</SelectItem><SelectItem value="sent">Versendet</SelectItem><SelectItem value="pending">Wartend</SelectItem><SelectItem value="accepted">Angenommen</SelectItem><SelectItem value="rejected">Abgelehnt</SelectItem><SelectItem value="expired">Abgelaufen</SelectItem></SelectContent></Select></div>
+                    <div className="w-44 max-w-full space-y-1"><Label htmlFor="quote-sort">Sortieren nach</Label><Select value={sortBy} onValueChange={(value: 'date' | 'amount' | 'customer' | 'status') => setSortBy(value)}><SelectTrigger id="quote-sort"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="date">Datum</SelectItem><SelectItem value="amount">Betrag</SelectItem><SelectItem value="customer">Kunde</SelectItem><SelectItem value="status">Status</SelectItem></SelectContent></Select></div>
+                    <Button variant="outline" aria-label="Sortierreihenfolge ändern" onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}>{sortOrder === 'asc' ? 'Aufsteigend' : 'Absteigend'}</Button>
+                    <Button variant="ghost" onClick={handleRefresh} disabled={isRefreshing}><RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />Aktualisieren</Button>
+                    <p className="pb-2 text-sm text-muted-foreground">{sortedQuotes.length} Treffer</p>
+                  </div>
+
                   {/* Batch Selection Controls */}
                   {sortedQuotes.length > 0 && (
-                    <div className="flex items-center space-x-4 mb-4 p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
+                    <div className="mb-4 flex min-w-0 flex-wrap items-center gap-3 rounded-lg bg-muted/40 p-3">
                       <div className="flex items-center space-x-2">
                         <Checkbox
                           id="select-all"
+                          className="!min-h-5 !min-w-5 !p-0"
                           checked={selectAll}
                           onCheckedChange={handleSelectAll}
                         />
 
                         <Label
                           htmlFor="select-all"
-                          className="text-sm font-medium"
+                          className="flex min-h-11 cursor-pointer items-center text-sm font-medium"
                         >
-                          Alle auswhlen ({sortedQuotes.length})
+                          Alle auswählen ({sortedQuotes.length})
                         </Label>
                       </div>
 
@@ -1070,505 +479,95 @@ Budget: ${quote.amount.toLocaleString()}`);
                           <Users className="h-4 w-4" />
                           <span>
                             {selectedQuoteIds.length} von {sortedQuotes.length}{" "}
-                            ausgewhlt
+                            ausgewählt
                           </span>
                         </div>
                       )}
                     </div>
                   )}
 
-                  {/* Quotes List */}
-                  <div className="space-y-4">
-                    {sortedQuotes.map((quote) => (
-                      <div
-                        key={quote.id}
-                        className="border rounded-lg p-6 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-                      >
-                        <div className="flex items-center justify-between mb-4">
-                          <div className="flex items-center space-x-4">
-                            <Checkbox
-                              checked={selectedQuoteIds.includes(quote.id)}
-                              onCheckedChange={(checked) =>
-                                handleSelectQuote(quote.id, checked as boolean)
-                              }
-                            />
-
-                            <div className="w-12 h-12 bg-gradient-to-br from-yellow-500 to-orange-600 rounded-lg flex items-center justify-center">
-                              <FileText className="h-6 w-6 text-white" />
-                            </div>
-                            <div>
-                              <h3 className="text-lg font-semibold">
-                                {quote.id}
-                              </h3>
-                              <p className="text-sm text-muted-foreground">
-                                {quote.customer} {quote.project}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex items-center space-x-4">
-                            <div className="text-right">
-                              <p className="text-2xl font-bold">
-                                {quote.amount.toLocaleString()}
-                              </p>
-                              <p className="text-sm text-muted-foreground">
-                                Gltig bis: {quote.validUntil}
-                              </p>
-                            </div>
-                            <Badge variant={getStatusColor(quote.status)}>
-                              {getStatusText(quote.status)}
-                            </Badge>
-                          </div>
-                          {uploadedDocuments[quote.id] && (
-                            <span className="text-xs text-muted-foreground">
-                              Zuletzt hochgeladen: {uploadedDocuments[quote.id]}
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4 text-sm">
-                          <div className="flex items-center space-x-2">
-                            <User className="h-4 w-4 text-gray-400" />
-                            <span>{quote.contact}</span>
-                          </div>
-                          <div className="flex items-center space-x-2">
-                            <Phone className="h-4 w-4 text-gray-400" />
-                            <span>{quote.phone}</span>
-                          </div>
-                          <div className="flex items-center space-x-2">
-                            <MapPin className="h-4 w-4 text-gray-400" />
-                            <span>{quote.address}</span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between">
-                          <div className="text-sm text-muted-foreground">
-                            Erstellt: {quote.date} {quote.positions.length}{" "}
-                            Positionen
-                          </div>
-                          <div className="flex space-x-2">
-                            {quote.status === "accepted" && (
-                              <>
-                                <Button
-                                  variant="default"
-                                  size="sm"
-                                  onClick={() => {
-                                    setSelectedQuoteForConversion({
-                                      id: quote.id,
-                                      number: quote.id,
-                                      customer: quote.customer,
-                                      customerId: `CUST-${
-                                        quote.id.split("-")[2]
-                                      }`,
-                                      project: quote.project,
-                                      amount: quote.amount,
-                                      status: quote.status as "accepted",
-                                      date: quote.date,
-                                      validUntil: quote.validUntil,
-                                      positions: quote.positions,
-                                      estimatedDuration: 90, // Default duration in days
-                                    });
-                                    setShowQuoteToProjectDialog(true);
-                                  }}
-                                  className="bg-green-600 hover:bg-green-700"
-                                >
-                                  <ArrowRight className="h-4 w-4 mr-2" />
-                                  In Projekt umwandeln
-                                </Button>
-                                <Button
-                                  variant="default"
-                                  size="sm"
-                                  onClick={() => {
-                                    setSelectedQuoteForOrderConfirmation({
-                                      id: quote.id,
-                                      number: quote.id,
-                                      customer: quote.customer,
-                                      customerId: `CUST-${
-                                        quote.id.split("-")[2]
-                                      }`,
-                                      customerEmail: `${quote.customer
-                                        .toLowerCase()
-                                        .replace(/\s+/g, ".")}@example.com`,
-                                      customerAddress: quote.address,
-                                      projectName: quote.project,
-                                      positions: quote.positions,
-                                      amount: quote.amount,
-                                    });
-                                    setShowOrderConfirmationDialog(true);
-                                  }}
-                                  className="bg-blue-600 hover:bg-blue-700"
-                                >
-                                  <CheckCircle className="h-4 w-4 mr-2" />
-                                  Auftragsbesttigung
-                                </Button>
-                              </>
-                            )}
-                            <Button variant="outline" size="sm">
-                              <Edit className="h-4 w-4 mr-2" />
-                              Bearbeiten
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleQuoteUpload(quote)}
-                              disabled={isUploadingForKey(quote.id)}
-                            >
-                              <Upload className="h-4 w-4 mr-2" />
-                              {isUploadingForKey(quote.id)
-                                ? "Laedt..."
-                                : "Dokument"}
-                            </Button>
-                            <Button variant="outline" size="sm">
-                              <Download className="h-4 w-4 mr-2" />
-                              PDF
-                            </Button>
-                            <Button variant="outline" size="sm">
-                              <Mail className="h-4 w-4 mr-2" />
-                              Versenden
-                            </Button>
-                            <Button variant="outline" size="sm">
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                  <section aria-label="Angebotsliste" className="min-w-0 space-y-4">
+                    {!error && !isLoading && sortedQuotes.length === 0 ? <div role="status" className="space-y-2 rounded-lg border border-dashed p-5">
+                      <h3 className="text-base font-semibold">{quotes.length ? 'Keine passenden Angebote' : 'Noch keine Angebote vorhanden'}</h3>
+                      <p className="text-sm text-muted-foreground">{quotes.length ? 'Bitte Suche, Status oder weitere Filter anpassen.' : 'Neue Angebote werden nach dem Speichern hier angezeigt.'}</p>
+                    </div> : null}
+                    <QuoteOverviewPresence quoteIds={presenceQuoteIds} active={activeTab === 'overview' && canEditQuotes && !quoteToEdit && !error && !isLoading}>
+                      {quoteEditors => sortedQuotes.map(quote => <QuoteOverviewCard
+                      key={quote.serverId}
+                      quote={quote}
+                      selected={selectedQuoteIds.includes(quote.id)}
+                      onSelect={selected => handleSelectQuote(quote.id, selected)}
+                      permissions={{ edit: canEditQuotes, send: canSendQuotes, readDispatches: canReadQuoteDispatches }}
+                      editors={quoteEditors.get(quote.serverId)}
+                      uploading={isUploadingForKey(quote.id)}
+                      lastUploaded={uploadedDocuments[quote.id]}
+                      actions={{
+                        edit: () => setQuoteToEdit(quote.serverId),
+                        pdf: () => { void downloadQuotePdf(quote); },
+                        send: () => openQuoteDispatch(quote),
+                        upload: () => handleQuoteUpload(quote),
+                        dispatchHistory: () => { void loadQuoteDispatches(quote); },
+                        purchaseCosts: canSendQuotes && user?.organizationId ? () => setPurchaseCostQuote({
+                          id: quote.serverId, number: quote.id, account: pdfAccountKey,
+                        }) : undefined,
+                        tenderOriginals: canEditQuotes && quote.hasTenderOriginals ? () => setTenderOriginalsQuote({ id: quote.serverId, number: quote.id, account: pdfAccountKey }) : undefined,
+                        revise: () => setQuoteToRevise(quote.serverId),
+                        openRevision: () => { if (quote.nextRevision) setQuoteToEdit(quote.nextRevision.targetQuoteId); },
+                        compare: () => setQuoteToCompare(quote.previousRevision ? quote.serverId : quote.nextRevision!.targetQuoteId),
+                        convert: () => openProjectConversion(quote),
+                        confirm: canSendQuotes ? () => openOrderConfirmation(quote) : undefined,
+                      }}
+                      />)}
+                    </QuoteOverviewPresence>
+                  </section>
                 </CardContent>
               </Card>
             </TabsContent>
 
-            <TabsContent value="conversion" className="space-y-6">
+            <TabsContent value="conversion" className="space-y-4">
               <Card>
                 <CardHeader>
-                  <CardTitle className="flex items-center space-x-2">
-                    <ArrowRight className="h-5 w-5 text-green-600" />
-                    <span>Angebot zu Projekt Konvertierung</span>
-                    <Badge variant="outline" className="ml-auto">
-                      {quotes.filter((q) => q.status === "accepted").length}{" "}
-                      bereit
-                    </Badge>
-                  </CardTitle>
-                  <CardDescription>
-                    Wandeln Sie angenommene Angebote automatisch in Projekte um
-                  </CardDescription>
+                  <CardTitle>Angenommene Angebote und Bauvorhaben</CardTitle>
+                  <CardDescription>Aus der Annahme wird ein zentrales Bauvorhaben. Eine Auftragsbestätigung kann anschließend aus demselben Angebot erstellt werden.</CardDescription>
                 </CardHeader>
-                <CardContent>
-                  {/* Real-time Conversion Metrics */}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                    <Card className="border-green-200 bg-green-50 dark:bg-green-900/20">
-                      <CardContent className="p-4">
-                        <div className="flex items-center space-x-2">
-                          <Target className="h-8 w-8 text-green-600" />
-                          <div>
-                            <p className="text-2xl font-bold">
-                              {
-                                quotes.filter((q) => q.status === "accepted")
-                                  .length
-                              }
-                            </p>
-                            <p className="text-sm text-green-700">
-                              Bereit fr Konvertierung
-                            </p>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-
-                    <Card className="border-blue-200 bg-blue-50 dark:bg-blue-900/20">
-                      <CardContent className="p-4">
-                        <div className="flex items-center space-x-2">
-                          <Euro className="h-8 w-8 text-blue-600" />
-                          <div>
-                            <p className="text-2xl font-bold">
-                              {quotes
-                                .filter((q) => q.status === "accepted")
-                                .reduce((sum, q) => sum + q.amount, 0)
-                                .toLocaleString()}
-                            </p>
-                            <p className="text-sm text-blue-700">
-                              Gesamtvolumen
-                            </p>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-
-                    <Card className="border-purple-200 bg-purple-50 dark:bg-purple-900/20">
-                      <CardContent className="p-4">
-                        <div className="flex items-center space-x-2">
-                          <Clock className="h-8 w-8 text-purple-600" />
-                          <div>
-                            <p className="text-2xl font-bold">
-                              {Math.round(
-                                (quotes
-                                  .filter((q) => q.status === "accepted")
-                                  .reduce((sum, q) => sum + q.amount, 0) /
-                                  1000) *
-                                  0.12
-                              )}{" "}
-                              Tage
-                            </p>
-                            <p className="text-sm text-purple-700">
-                              Geschtzte Dauer
-                            </p>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </div>
-
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    {/* Conversion Ready Quotes */}
-                    <div className="space-y-4">
-                      <h3 className="font-semibold text-lg flex items-center space-x-2">
-                        <CheckCircle className="h-5 w-5 text-green-600" />
-                        <span>Bereit fr Konvertierung</span>
-                      </h3>
-                      <p className="text-sm text-muted-foreground">
-                        Angenommene Angebote, die in Projekte umgewandelt werden
-                        knnen:
-                      </p>
-
-                      <div className="space-y-3">
-                        {quotes
-                          .filter((q) => q.status === "accepted")
-                          .map((quote) => (
-                            <div
-                              key={quote.id}
-                              className="border rounded-lg p-4 bg-green-50 dark:bg-green-900/20"
-                            >
-                              <div className="flex items-center justify-between mb-3">
-                                <div>
-                                  <h4 className="font-medium">
-                                    {quote.project}
-                                  </h4>
-                                  <p className="text-sm text-muted-foreground">
-                                    {quote.customer} {quote.id}
-                                  </p>
-                                </div>
-                                <div className="text-right">
-                                  <p className="font-semibold">
-                                    {quote.amount.toLocaleString()}
-                                  </p>
-                                  <Badge
-                                    variant="default"
-                                    className="bg-green-600"
-                                  >
-                                    {getStatusText(quote.status)}
-                                  </Badge>
-                                </div>
-                              </div>
-
-                              <div className="flex items-center justify-between">
-                                <div className="text-sm text-muted-foreground">
-                                  {quote.positions.length} Positionen
-                                  Angenommen: {quote.date}
-                                </div>
-                                <Button
-                                  size="sm"
-                                  onClick={() => {
-                                    setSelectedQuoteForConversion({
-                                      id: quote.id,
-                                      number: quote.id,
-                                      customer: quote.customer,
-                                      customerId: `CUST-${
-                                        quote.id.split("-")[2]
-                                      }`,
-                                      project: quote.project,
-                                      amount: quote.amount,
-                                      status: quote.status as "accepted",
-                                      date: quote.date,
-                                      validUntil: quote.validUntil,
-                                      positions: quote.positions,
-                                      estimatedDuration: 90,
-                                    });
-                                    setShowQuoteToProjectDialog(true);
-                                  }}
-                                  className="bg-green-600 hover:bg-green-700"
-                                >
-                                  <ArrowRight className="h-4 w-4 mr-2" />
-                                  Projekt erstellen
-                                </Button>
-                              </div>
-                            </div>
-                          ))}
-
-                        {quotes.filter((q) => q.status === "accepted")
-                          .length === 0 && (
-                          <div className="text-center py-8 text-muted-foreground">
-                            <Building className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                            <p>Keine angenommenen Angebote verfgbar</p>
-                            <p className="text-sm">
-                              Angenommene Angebote erscheinen hier zur
-                              Projektkonvertierung
-                            </p>
-                          </div>
-                        )}
+                <CardContent className="space-y-3">
+                  {quotes.filter(quote => quote.status === 'accepted' && !quote.superseded).map(quote => (
+                    <article key={quote.serverId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 [overflow-wrap:anywhere]">
+                      <div className="min-w-0">
+                        <h3 className="font-medium">{quote.project}</h3>
+                        <p className="text-sm text-muted-foreground">{quote.id} · {quote.customer}</p>
                       </div>
-                    </div>
-
-                    {/* Conversion Process Info */}
-                    <div className="space-y-4">
-                      <h3 className="font-semibold text-lg flex items-center space-x-2">
-                        <Zap className="h-5 w-5 text-blue-600" />
-                        <span>Automatischer Konvertierungsprozess</span>
-                      </h3>
-
-                      <div className="space-y-4">
-                        <div className="border rounded-lg p-4">
-                          <h4 className="font-medium mb-2">
-                            Was wird automatisch erstellt:
-                          </h4>
-                          <ul className="space-y-2 text-sm text-muted-foreground">
-                            <li className="flex items-center space-x-2">
-                              <CheckCircle className="h-4 w-4 text-green-600" />
-                              <span>Neues Projekt mit allen Angebotsdaten</span>
-                            </li>
-                            <li className="flex items-center space-x-2">
-                              <CheckCircle className="h-4 w-4 text-green-600" />
-                              <span>Automatische Ordnerstruktur</span>
-                            </li>
-                            <li className="flex items-center space-x-2">
-                              <CheckCircle className="h-4 w-4 text-green-600" />
-                              <span>
-                                Standardmeilensteine basierend auf Projekttyp
-                              </span>
-                            </li>
-                            <li className="flex items-center space-x-2">
-                              <CheckCircle className="h-4 w-4 text-green-600" />
-                              <span>Budgetplanung aus Angebotspositionen</span>
-                            </li>
-                            <li className="flex items-center space-x-2">
-                              <CheckCircle className="h-4 w-4 text-green-600" />
-                              <span>Kundendaten und Kontaktinformationen</span>
-                            </li>
-                            <li className="flex items-center space-x-2">
-                              <CheckCircle className="h-4 w-4 text-green-600" />
-                              <span>Initiale Aufgabenplanung</span>
-                            </li>
-                          </ul>
-                        </div>
-
-                        <div className="border rounded-lg p-4 bg-blue-50 dark:bg-blue-900/20">
-                          <h4 className="font-medium mb-2">
-                            Projektvorlagen nach Angebotsgre:
-                          </h4>
-                          <div className="space-y-2 text-sm">
-                            <div className="flex justify-between">
-                              <span>&lt; 100.000:</span>
-                              <span className="text-muted-foreground">
-                                Klein-Projekt (4 Meilensteine)
-                              </span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span>100.000 - 500.000:</span>
-                              <span className="text-muted-foreground">
-                                Standard-Projekt (6 Meilensteine)
-                              </span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span>&gt; 500.000:</span>
-                              <span className="text-muted-foreground">
-                                Gro-Projekt (8 Meilensteine)
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="border rounded-lg p-4 bg-yellow-50 dark:bg-yellow-900/20">
-                          <h4 className="font-medium mb-2 flex items-center space-x-2">
-                            <Calendar className="h-4 w-4 text-yellow-600" />
-                            <span>Automatische Zeitplanung:</span>
-                          </h4>
-                          <p className="text-sm text-muted-foreground">
-                            Basierend auf der Angebotssumme und dem Projekttyp
-                            wird automatisch eine realistische Zeitplanung
-                            erstellt. Meilensteine werden intelligent verteilt
-                            und knnen spter angepasst werden.
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Conversion History */}
-                  <div className="mt-8">
-                    <h3 className="font-semibold text-lg mb-4">
-                      Konvertierungshistorie
-                    </h3>
-                    <div className="border rounded-lg overflow-hidden">
-                      <table className="w-full">
-                        <thead className="bg-gray-50 dark:bg-gray-800">
-                          <tr>
-                            <th className="px-4 py-3 text-left">Angebot</th>
-                            <th className="px-4 py-3 text-left">Projekt</th>
-                            <th className="px-4 py-3 text-left">Kunde</th>
-                            <th className="px-4 py-3 text-left">Budget</th>
-                            <th className="px-4 py-3 text-left">
-                              Konvertiert am
-                            </th>
-                            <th className="px-4 py-3 text-left">Status</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <tr className="border-t">
-                            <td className="px-4 py-3">ANG-2024-002</td>
-                            <td className="px-4 py-3">Brogebude TechCorp</td>
-                            <td className="px-4 py-3">TechCorp GmbH</td>
-                            <td className="px-4 py-3">1.200.000</td>
-                            <td className="px-4 py-3">15.02.2024</td>
-                            <td className="px-4 py-3">
-                              <Badge variant="default">Aktives Projekt</Badge>
-                            </td>
-                          </tr>
-                          <tr className="border-t">
-                            <td className="px-4 py-3">ANG-2024-001</td>
-                            <td className="px-4 py-3">
-                              Wohnhaus Familie Mller
-                            </td>
-                            <td className="px-4 py-3">Familie Mller</td>
-                            <td className="px-4 py-3">450.000</td>
-                            <td className="px-4 py-3">10.02.2024</td>
-                            <td className="px-4 py-3">
-                              <Badge variant="default">Aktives Projekt</Badge>
-                            </td>
-                          </tr>
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
+                      <Button type="button" className="h-auto min-h-11 whitespace-normal" disabled={!canEditQuotes} onClick={() => openProjectConversion(quote)}>
+                        {quote.linkedProjectId ? 'Verknüpftes Bauvorhaben' : 'Bauvorhaben anlegen'}
+                      </Button>
+                    </article>
+                  ))}
+                  {!quotes.some(quote => quote.status === 'accepted' && !quote.superseded) && <p className="text-sm text-muted-foreground">Keine angenommenen Angebote vorhanden.</p>}
                 </CardContent>
               </Card>
             </TabsContent>
 
-            <TabsContent value="create" className="space-y-6">
-              <EnhancedQuoteCreation
-                onQuoteCreated={(quote) => {
-                  toast({
-                    title: "Angebot erstellt",
-                    description: `Angebot ${quote.number} wurde erfolgreich erstellt`,
-                  });
-                  setActiveTab("overview");
-                }}
-              />
-            </TabsContent>
 
             <TabsContent value="templates" className="space-y-6">
               <QuoteTemplatesManager mode="browse" />
             </TabsContent>
+
+            <TabsContent value="excel" className="space-y-6">
+              <CentralCalculationAssistant onCreated={() => void handleRefresh()} />
+              <details className="rounded-lg border p-4">
+                <summary className="cursor-pointer text-sm font-medium">Mit Excel-Vorlage kalkulieren</summary>
+                <div className="mt-4"><ExcelCalculationWorkbench /></div>
+              </details>
+            </TabsContent>
           </Tabs>
+          {(creationOpened || activeTab === 'create') && <section aria-label="Angebot anlegen" hidden={activeTab !== 'create'}>
+            <EnhancedQuoteCreation key={creationRevision} onQuoteCreated={async quote => { await handleQuoteCreated(quote); setCreationRevision(value => value + 1); }} />
+          </section>}
         </div>
 
-        {/* Quote to Project Converter Dialog */}
-        <QuoteToProjectConverter
-          open={showQuoteToProjectDialog}
-          onOpenChange={setShowQuoteToProjectDialog}
-          quoteData={selectedQuoteForConversion}
-          onProjectCreated={(project) => {
-            console.log("Project created:", project);
-            // Here you could navigate to the project or show a success message
-          }}
-        />
+        {canEditQuotes && quoteToConvert?.account === pdfAccountKey && <CentralQuoteProjectDialog key={quoteToConvert.quote.serverId}
+          quoteId={quoteToConvert.quote.serverId} onClose={() => setQuoteToConvert(null)} onChanged={() => void handleRefresh()}
+          onOrder={canSendQuotes ? () => { openOrderConfirmation(quoteToConvert.quote); setQuoteToConvert(null); } : undefined} />}
 
         {/* Order Confirmation Dialog */}
         <OrderConfirmationDialog
@@ -1605,7 +604,109 @@ Budget: ${quote.amount.toLocaleString()}`);
           }}
           title="Erweiterten Filter konfigurieren"
         />
+
+        <Dialog open={Boolean(quoteToSend)} onOpenChange={(open) => { if (!open && !isQueueingQuote) setQuoteToSend(null); }}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Angebot per E-Mail versenden</DialogTitle>
+              <DialogDescription>
+                Das Angebots-PDF wird serverseitig erzeugt und als unveränderbarer Snapshot protokolliert. Als versendet gilt es erst nach bestätigter Annahme durch den Mailserver.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-2">
+              <div className="space-y-2">
+                <Label htmlFor="quote-email-recipient">Empfänger</Label>
+                <Input id="quote-email-recipient" type="email" value={quoteRecipient} onChange={(event) => setQuoteRecipient(event.target.value)} placeholder="kunde@firma.de" />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="quote-email-note">Begleittext (optional)</Label>
+                <Input id="quote-email-note" value={quoteEmailNote} onChange={(event) => setQuoteEmailNote(event.target.value)} placeholder="Persönlicher Hinweis zum Angebot" />
+              </div>
+              <div className="space-y-2">
+                <Label>Steuerbehandlung des Angebots</Label>
+                <Select value={quoteTaxTreatment} onValueChange={(value) => setQuoteTaxTreatment(value as "STANDARD" | "REVERSE_CHARGE_13B")}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="STANDARD">Standard-Umsatzsteuer</SelectItem>
+                    <SelectItem value="REVERSE_CHARGE_13B">§13b - Steuerschuldnerschaft des Leistungsempfängers</SelectItem>
+                  </SelectContent>
+                </Select>
+                {quoteTaxTreatment === "REVERSE_CHARGE_13B" ? <p className="text-xs text-amber-700">Nur wählen, wenn die Voraussetzungen geprüft und dokumentiert wurden. Es wird keine Umsatzsteuer ausgewiesen.</p> : null}
+              </div>
+              <div className="space-y-2">
+                <Label>Seitenformat</Label>
+                <Select value={quoteOrientation} onValueChange={(value) => setQuoteOrientation(value as "portrait" | "landscape")}>
+                  <SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="portrait">Hochformat</SelectItem><SelectItem value="landscape">Querformat</SelectItem></SelectContent>
+                </Select>
+              </div>
+              <div className="rounded-md border bg-muted/40 p-3 text-sm">
+                <p><strong>Angebot:</strong> {quoteToSend?.id}</p>
+                <p><strong>Kunde:</strong> {quoteToSend?.customer}</p>
+                <p><strong>Gültig bis:</strong> {quoteToSend?.validUntil}</p>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" disabled={isQueueingQuote} onClick={() => setQuoteToSend(null)}>Abbrechen</Button>
+              <Button disabled={isQueueingQuote || !quoteRecipient.trim()} onClick={() => void queueQuoteDispatch()}>{isQueueingQuote ? "Wird eingeplant..." : "Verbindlich versenden"}</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={Boolean(quoteForDispatchHistory)} onOpenChange={(open) => { if (!open && !retryingDispatchId) setQuoteForDispatchHistory(null); }}>
+          <DialogContent className="max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>Versandstatus · {quoteForDispatchHistory?.id}</DialogTitle>
+              <DialogDescription>
+                Nachvollziehbare Versandhistorie mit Zustellstatus und Anzahl der Versuche. Ein Angebot gilt nur nach bestätigter Annahme durch den Mailserver als versendet.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="max-h-[60vh] space-y-3 overflow-y-auto py-2">
+              {isLoadingDispatches ? (
+                <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground"><RefreshCw className="h-4 w-4 animate-spin" /> Versandhistorie wird geladen …</div>
+              ) : quoteDispatches.length === 0 ? (
+                <div className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">Für dieses Angebot wurde noch kein E-Mail-Versand protokolliert.</div>
+              ) : quoteDispatches.map((dispatch) => {
+                const status = dispatchStatus(dispatch.status);
+                return (
+                  <div key={dispatch.id} className="rounded-lg border p-4">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant={status.variant}>{status.label}</Badge>
+                          <span className="text-xs text-muted-foreground">{dispatch.attempts} von {dispatch.maxAttempts} Versuchen</span>
+                        </div>
+                        <p className="truncate text-sm font-medium">{dispatch.recipient}</p>
+                        <p className="text-xs text-muted-foreground">Eingeplant: {formatDispatchDate(dispatch.createdAt)}</p>
+                        {dispatch.sentAt ? <p className="text-xs text-muted-foreground">Mailserver bestätigt: {formatDispatchDate(dispatch.sentAt)}</p> : null}
+                        {dispatch.lastError ? <p className="mt-2 rounded bg-destructive/10 px-2 py-1 text-xs text-destructive">{dispatch.lastError}</p> : null}
+                      </div>
+                      {dispatch.status === "FAILED" && dispatch.attempts >= dispatch.maxAttempts ? (
+                        <Button size="sm" variant="outline" disabled={Boolean(retryingDispatchId)} onClick={() => void retryQuoteDispatch(dispatch)}>
+                          <RefreshCw className={`mr-2 h-4 w-4 ${retryingDispatchId === dispatch.id ? "animate-spin" : ""}`} />
+                          Neuen Versuch anlegen
+                        </Button>
+                      ) : dispatch.status === "FAILED" ? <p className="text-xs text-muted-foreground">Nächster Versuch wird automatisch eingeplant.</p> : null}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" disabled={Boolean(retryingDispatchId)} onClick={() => setQuoteForDispatchHistory(null)}>Schließen</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
+      {canSendQuotes && user?.organizationId && purchaseCostQuote?.account === pdfAccountKey ? <QuotePurchaseCostSourcesDialog
+        key={purchaseCostQuote.id} organizationId={user.organizationId} quoteId={purchaseCostQuote.id}
+        quoteNumber={purchaseCostQuote.number} onClose={() => setPurchaseCostQuote(null)}
+      /> : null}
+      {canEditQuotes && tenderOriginalsQuote?.account === pdfAccountKey ? <QuoteTenderOriginalsDialog
+        key={tenderOriginalsQuote.id} quoteId={tenderOriginalsQuote.id} quoteNumber={tenderOriginalsQuote.number} onClose={() => setTenderOriginalsQuote(null)}
+      /> : null}
+      {quoteToEdit ? <QuoteDraftEditDialog quoteId={quoteToEdit} open onOpenChange={open => { if (!open) setQuoteToEdit(null); }} onSaved={result => { toast({ title: "Angebot gespeichert", description: `${result.number} wurde aktualisiert. Es wurde nichts versendet.` }); void handleRefresh(); }} /> : null}
+      {quoteToRevise ? <QuoteRevisionDialog quoteId={quoteToRevise} open onOpenChange={open => { if (!open) setQuoteToRevise(null); }} onCreated={id => { setQuoteToEdit(id); void handleRefresh(); }} /> : null}
+      {quoteToCompare ? <QuoteRevisionComparisonDialog quoteId={quoteToCompare} open onOpenChange={open => { if (!open) setQuoteToCompare(null); }} /> : null}
     </LayoutWithSidebar>
   );
 };

@@ -1,5 +1,6 @@
 import type { Config } from "tailwindcss";
 import tailwindcssAnimate from "tailwindcss-animate";
+import plugin from "tailwindcss/plugin";
 
 export default {
 	darkMode: ["class"],
@@ -230,5 +231,11 @@ export default {
     		},
     	}
     },
-	plugins: [tailwindcssAnimate],
+	plugins: [tailwindcssAnimate, plugin(({ addVariant }) => {
+    // Dialogs can be much narrower than the browser/Electron viewport.
+    // Named inline-size containers also work for the same forms on a page.
+    for (const [name, width] of Object.entries({ sm: 640, md: 768, lg: 1024, xl: 1280, '2xl': 1536 })) {
+      addVariant(`dialog-${name}`, `@container dialog (min-width: ${width}px)`);
+    }
+  })],
 } satisfies Config;

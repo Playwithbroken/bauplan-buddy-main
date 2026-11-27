@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
-const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+const { inspectInstallerMetadata, assertArtifactObservationMatches, prepareArtifactDocUpdates } = require("./release-artifact-docs.cjs");
 
 const rootDir = process.cwd();
 const releaseDir = path.join(rootDir, "release");
@@ -18,6 +18,16 @@ const desktopReleaseWorkflowPath = path.join(
 );
 const ciWorkflowPath = path.join(rootDir, ".github", "workflows", "ci-cd.yml");
 const securityAuditScriptPath = path.join(rootDir, "scripts", "check-security-audit.cjs");
+const desktopReleasePreflightPath = path.join(
+  rootDir,
+  "scripts",
+  "desktop-release-preflight.cjs",
+);
+const verifyDesktopReleasePath = path.join(
+  rootDir,
+  "scripts",
+  "verify-desktop-release.cjs",
+);
 
 const docsToCheck = [
   "docs/DESKTOP_BETA_STATUS.md",
@@ -25,13 +35,6 @@ const docsToCheck = [
   "docs/DESKTOP_BETA_MANUAL_QA.md",
   "docs/RELEASE_v0.0.1_CHECKLIST.md",
 ];
-const securityExceptionDocsToCheck = [
-  "README.md",
-  "docs/DESKTOP_BETA_STATUS.md",
-  "docs/RELEASE_0.0.2-beta.17.md",
-];
-const securityExceptionAdvisory = "GHSA-h67p-54hq-rp68";
-const securityExceptionExpiry = "2026-07-31";
 const shouldWrite = process.argv.includes("--write");
 
 function fail(message) {
@@ -45,60 +48,6 @@ function readText(filePath) {
 
 function writeText(filePath, source) {
   fs.writeFileSync(path.join(rootDir, filePath), source, "utf8");
-}
-
-function sha256File(filePath) {
-  return crypto
-    .createHash("sha256")
-    .update(fs.readFileSync(filePath))
-    .digest("hex")
-    .toUpperCase();
-}
-
-function readReleaseDate(metadata) {
-  const match = metadata.match(/releaseDate:\s*['"]?([^'"\r\n]+)['"]?/);
-  return match?.[1] || null;
-}
-
-function formatGermanDate(isoDate) {
-  const date = new Date(isoDate);
-
-  if (Number.isNaN(date.getTime())) {
-    fail(`beta.yml releaseDate is invalid: ${isoDate}`);
-    return null;
-  }
-
-  const day = String(date.getUTCDate()).padStart(2, "0");
-  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
-  const year = date.getUTCFullYear();
-
-  return `${day}.${month}.${year}`;
-}
-
-function updateReleaseDoc(source, values) {
-  const artifactDate = values.artifactDate;
-
-  return source
-    .replace(/(Installer-Groesse:\r?\n\s*)`\d+` Bytes/g, `$1\`${values.installerSize}\` Bytes`)
-    .replace(/Groesse: `\d+` Bytes/g, `Groesse: \`${values.installerSize}\` Bytes`)
-    .replace(/Groesse `\d+` Bytes/g, `Groesse \`${values.installerSize}\` Bytes`)
-    .replace(/Groesse `\d+` und Release-Date/g, `Groesse \`${values.installerSize}\` und Release-Date`)
-    .replace(/(Installer-SHA256:\r?\n\s*)`[A-F0-9]{64}`/g, `$1\`${values.installerHash}\``)
-    .replace(/SHA256: `[A-F0-9]{64}`/g, `SHA256: \`${values.installerHash}\``)
-    .replace(/SHA256 `[A-F0-9]{64}`/g, `SHA256 \`${values.installerHash}\``)
-    .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g, values.releaseDate)
-    .replace(
-      /Installer-Gate-Lauf fuer das oben genannte Artefakt: \d{2}\.\d{2}\.\d{4}/g,
-      `Installer-Gate-Lauf fuer das oben genannte Artefakt: ${artifactDate}`,
-    )
-    .replace(
-      /komplette lokale Installer-Gate ist fuer dieses Artefakt am \d{2}\.\d{2}\.\d{4}/g,
-      `komplette lokale Installer-Gate ist fuer dieses Artefakt am ${artifactDate}`,
-    )
-    .replace(
-      /Artefakt-Nachkontrolle vom \d{2}\.\d{2}\.\d{4}/g,
-      `Artefakt-Nachkontrolle vom ${artifactDate}`,
-    );
 }
 
 if (!fs.existsSync(installerPath)) {
@@ -129,44 +78,53 @@ if (process.exitCode) {
   process.exit(process.exitCode);
 }
 
-const installerSize = String(fs.statSync(installerPath).size);
-const installerHash = sha256File(installerPath);
 const betaMetadata = fs.readFileSync(betaMetadataPath, "utf8");
 const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, "utf8"));
+let observation;
+try {
+  const before = fs.statSync(installerPath);
+  observation = inspectInstallerMetadata(fs.readFileSync(installerPath), betaMetadata, packageJson.version, installerName);
+  const after = fs.statSync(installerPath);
+  if (before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ino !== after.ino) throw new Error("Installer changed during observation");
+} catch (error) {
+  fail(error.message);
+  process.exit(process.exitCode);
+}
+const { installerSize, installerHash, releaseDate } = observation;
 const desktopReleaseWorkflow = fs.readFileSync(desktopReleaseWorkflowPath, "utf8");
 const ciWorkflow = fs.readFileSync(ciWorkflowPath, "utf8");
 const securityAuditScript = fs.readFileSync(securityAuditScriptPath, "utf8");
-const releaseDate = readReleaseDate(betaMetadata);
+const desktopReleasePreflight = fs.readFileSync(
+  desktopReleasePreflightPath,
+  "utf8",
+);
 const installerGate = packageJson.scripts?.["quality:desktop-beta:installer"] || "";
 const securityAudit = packageJson.scripts?.["audit:security"] || "";
+const productionAudit = packageJson.scripts?.["audit:prod"] || "";
 const artifactHygiene = packageJson.scripts?.["artifact:hygiene"] || "";
 const qualityBeta = packageJson.scripts?.["quality:beta"] || "";
 const testInventory = packageJson.scripts?.["test:inventory"] || "";
 const unsignedBuild = packageJson.scripts?.["build:desktop:win:unsigned"] || "";
 const unpackedBuild = packageJson.scripts?.["build:desktop:win:unpacked"] || "";
+const publishedWindowsBuild = packageJson.scripts?.["build:desktop:publish:win:internal"] || "";
+const publishedMacBuild = packageJson.scripts?.["build:desktop:publish:mac:internal"] || "";
 const unsignedVerify = packageJson.scripts?.["verify:desktop-release:win:unsigned"] || "";
+const signedVerify = packageJson.scripts?.["verify:desktop-release:win:signed"] || "";
 const unpackedVerify = packageJson.scripts?.["verify:desktop-release:win:unpacked"] || "";
+const desktopPublishConfig = Array.isArray(packageJson.build?.publish)
+  ? packageJson.build.publish
+  : [];
+const expectedUpdateProvider = desktopPublishConfig.find(
+  (entry) => entry?.provider === "generic",
+);
 
-if (!betaMetadata.includes(`url: ${installerName}`)) {
-  fail(`beta.yml does not reference installer url ${installerName}`);
-}
-
-if (!betaMetadata.includes(`path: ${installerName}`)) {
-  fail(`beta.yml does not reference installer path ${installerName}`);
-}
-
-if (!betaMetadata.includes(`size: ${installerSize}`)) {
-  fail(`beta.yml does not contain installer size ${installerSize}`);
-}
-
-if (!releaseDate) {
-  fail("beta.yml releaseDate is missing");
-}
-
-const artifactDate = releaseDate ? formatGermanDate(releaseDate) : null;
-
-if (process.exitCode) {
-  process.exit(process.exitCode);
+if (
+  desktopPublishConfig.length !== 1 ||
+  expectedUpdateProvider?.url !== "https://updates.bauplanbuddy.com/desktop"
+) {
+  fail(
+    "desktop updater must use only the pinned generic HTTPS origin https://updates.bauplanbuddy.com/desktop",
+  );
 }
 
 if (!installerGate.includes("npm run release:beta:docs")) {
@@ -175,6 +133,13 @@ if (!installerGate.includes("npm run release:beta:docs")) {
 
 if (!securityAudit.includes("scripts/check-security-audit.cjs")) {
   fail("audit:security must use the documented beta security audit guard");
+}
+
+if (
+  !productionAudit.includes("scripts/check-security-audit.cjs") ||
+  !productionAudit.includes("--omit=dev")
+) {
+  fail("audit:prod must use the security audit guard for production dependencies");
 }
 
 if (!qualityBeta.includes("npm run test:inventory")) {
@@ -193,12 +158,14 @@ if (!testInventory.includes("scripts/check-test-inventory.cjs")) {
   fail("test:inventory must use the documented beta test inventory guard");
 }
 
-if (!securityAuditScript.includes(securityExceptionAdvisory)) {
-  fail(`security audit guard must include ${securityExceptionAdvisory}`);
+for (const severity of ["moderate", "high", "critical"]) {
+  if (!securityAuditScript.includes(`severity === "${severity}"`)) {
+    fail(`security audit guard must block ${severity} findings`);
+  }
 }
 
-if (!securityAuditScript.includes(securityExceptionExpiry)) {
-  fail(`security audit guard must include exception expiry ${securityExceptionExpiry}`);
+if (securityAuditScript.includes("allowedModerateException")) {
+  fail("security audit guard must not contain a moderate-finding exception");
 }
 
 for (const [scriptName, scriptValue] of [
@@ -217,6 +184,17 @@ if (!unsignedVerify.includes("--expectUnsigned=true")) {
   fail("verify:desktop-release:win:unsigned must check the unsigned Authenticode status");
 }
 
+if (!signedVerify.includes("--expectSigned=true")) {
+  fail("verify:desktop-release:win:signed must require a valid Authenticode signature");
+}
+
+if (
+  !desktopReleasePreflight.includes("WINDOWS_SIGNING_CERT_SHA256") ||
+  desktopReleasePreflight.includes("continuing with unsigned artifacts")
+) {
+  fail("desktop publish preflight must fail closed on missing Windows signing trust data");
+}
+
 if (!unpackedVerify.includes("--allowUnpacked=true")) {
   fail("verify:desktop-release:win:unpacked must check the unpacked app artifact");
 }
@@ -229,8 +207,66 @@ if (!desktopReleaseWorkflow.includes("npm run verify:desktop-release:win:unsigne
   fail("desktop release workflow no-publish Windows verify must check unsigned artifacts");
 }
 
+if (
+  !desktopReleaseWorkflow.includes("WINDOWS_SIGNING_CERT_SHA256") ||
+  !desktopReleaseWorkflow.includes(
+    "--expectSigned=${{ github.event_name == 'push' || github.event.inputs.publish == 'true' }}",
+  )
+) {
+  fail("desktop release workflow must verify published Windows artifacts as signed");
+}
+
 if (!desktopReleaseWorkflow.includes("npm run quality:beta")) {
   fail("desktop release workflow must run quality:beta before desktop artifacts are built");
+}
+
+if (
+  !desktopReleaseWorkflow.includes("npm run prepare:einvoice-validator") ||
+  !desktopReleaseWorkflow.includes("--config.forceCodeSigning=true") ||
+  !publishedWindowsBuild.includes("--config.forceCodeSigning=true")
+) {
+  fail("published Windows builds must prepare the pinned validator runtime and force code signing");
+}
+
+if (
+  !desktopReleaseWorkflow.includes("default: false") ||
+  !desktopReleaseWorkflow.includes("release_tag:") ||
+  !desktopReleaseWorkflow.includes("--tag=${{ env.RELEASE_TAG }}") ||
+  desktopReleaseWorkflow.includes("manual-{0}") ||
+  !desktopReleasePreflight.includes(
+    "Publishing requires an explicit version tag matching package.json.",
+  )
+) {
+  fail("desktop publishing must require an explicit version-matching release tag");
+}
+
+if (
+  !desktopReleaseWorkflow.includes("--publish never") ||
+  !publishedWindowsBuild.includes("--publish never") ||
+  !publishedMacBuild.includes("--publish never")
+) {
+  fail("desktop artifact builds must leave publication to the explicit GitHub release step");
+}
+
+for (const macTrustBoundary of [
+  "APPLE_TEAM_ID",
+  '"codesign"',
+  '"spctl"',
+  '"stapler"',
+  "TeamIdentifier=",
+]) {
+  if (!fs.readFileSync(verifyDesktopReleasePath, "utf8").includes(macTrustBoundary)) {
+    fail(`desktop release verifier must enforce macOS trust boundary ${macTrustBoundary}`);
+  }
+}
+if (
+  !publishedMacBuild.includes("--config.forceCodeSigning=true") ||
+  !desktopReleaseWorkflow.includes("APPLE_APP_SPECIFIC_PASSWORD") ||
+  !desktopReleaseWorkflow.includes(
+    "--expectSigned=${{ github.event_name == 'push' || github.event.inputs.publish == 'true' }}",
+  )
+) {
+  fail("published macOS builds must be signed, notarized and verified on macOS");
 }
 
 for (const requiredCiGate of [
@@ -243,47 +279,6 @@ for (const requiredCiGate of [
 ]) {
   if (!ciWorkflow.includes(requiredCiGate)) {
     fail(`CI workflow must run ${requiredCiGate}`);
-  }
-}
-
-if (shouldWrite) {
-  const values = { installerSize, installerHash, releaseDate, artifactDate };
-
-  for (const docPath of docsToCheck) {
-    const source = readText(docPath);
-    const updated = updateReleaseDoc(source, values);
-
-    if (updated !== source) {
-      writeText(docPath, updated);
-    }
-  }
-}
-
-for (const docPath of docsToCheck) {
-  const source = readText(docPath);
-
-  if (!source.includes(installerSize)) {
-    fail(`${docPath} does not contain installer size ${installerSize}`);
-  }
-
-  if (!source.includes(installerHash)) {
-    fail(`${docPath} does not contain installer SHA256 ${installerHash}`);
-  }
-
-  if (releaseDate && !source.includes(releaseDate)) {
-    fail(`${docPath} does not contain beta.yml releaseDate ${releaseDate}`);
-  }
-}
-
-for (const docPath of securityExceptionDocsToCheck) {
-  const source = readText(docPath);
-
-  if (!source.includes(securityExceptionAdvisory)) {
-    fail(`${docPath} does not document security exception ${securityExceptionAdvisory}`);
-  }
-
-  if (!source.includes(securityExceptionExpiry)) {
-    fail(`${docPath} does not document security exception expiry ${securityExceptionExpiry}`);
   }
 }
 
@@ -334,6 +329,19 @@ if (process.exitCode) {
   process.exit(process.exitCode);
 }
 
+// No document update may run after a failed metadata, workflow or safety gate.
+try {
+  const documents = docsToCheck.map(docPath => ({ path: docPath, source: readText(docPath) }));
+  if (shouldWrite) {
+    const updates = prepareArtifactDocUpdates(documents, observation);
+    for (const doc of updates) if (doc.updated !== doc.source) writeText(doc.path, doc.updated);
+  }
+  for (const docPath of docsToCheck) assertArtifactObservationMatches(readText(docPath), observation);
+} catch (error) {
+  fail(error.message);
+  process.exit(process.exitCode);
+}
+
 process.stdout.write(
-  `[beta-release-docs] OK: docs ${shouldWrite ? "updated and " : ""}match ${installerName} (${installerSize} bytes, ${installerHash}, ${releaseDate})\n`,
+  `[beta-release-docs] OK: bounded artifact observations ${shouldWrite ? "updated and " : ""}match ${installerName} (${installerSize} bytes, ${installerHash}, ${releaseDate}); no QA approval recorded\n`,
 );

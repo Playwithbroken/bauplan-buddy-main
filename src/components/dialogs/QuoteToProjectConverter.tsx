@@ -91,10 +91,8 @@ export function QuoteToProjectConverter({
   );
 
   useEffect(() => {
-    const unsubscribe = featureFlags.subscribe((key, value) => {
-      if (key === 'ENABLE_API_QUOTE_CONVERSION') {
-        setUseBackendConversion(value);
-      }
+    const unsubscribe = featureFlags.subscribe(() => {
+      setUseBackendConversion(featureFlags.isEnabled('ENABLE_API_QUOTE_CONVERSION'));
     });
 
     return unsubscribe;

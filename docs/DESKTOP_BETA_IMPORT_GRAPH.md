@@ -1,6 +1,74 @@
 # Desktop Beta Import Graph
 
-Stand: `0.0.2-beta.17`, 07.07.2026
+> **Importgraph-Momentaufnahme mit Verlauf.** Heutiger Umfang und Importpruefung
+> stehen im [Produktumfang](BETA_PRODUCT_SCOPE.md) und dessen Quellzuordnung.
+> Einstieg: [Dokumentation](README.md).
+
+## Betriebsmodus-Grenze vom 12.10.2026
+
+Nachfolgende Projekt-Haertung: Der Projektservice laedt die alte lokale
+Speicher-/Queue-Implementierung nur noch bei explizit lokalen Aufrufen.
+Zentraler Zugriff hat keinen Dexie-Fallback und schreibt dort keinen Cache.
+Der konservative Graph folgt weiter beiden Pfaden einschliesslich Typimporten;
+ein kleinerer Bundleumfang wurde nicht behauptet oder gebaut. Der bestehende
+Projekt-Query-Hook ist nun explizit zugeordnet (114 statt 113 Produktquellen).
+Vier direkte Projekt-Suiten ergaenzen die Beta auf 152 Suiten; ein bestehender
+Hook-Test wurde dafuer aus den nun 80 Legacy-Suiten uebernommen. Siehe
+[Projekt-/Kontowechsel-Grenzen und offene Backend-Vertraege](BETA_PRODUCT_SCOPE.md).
+
+Die gemeinsame Web-/Desktop-Oberflaeche verwendet jetzt aktive Kontoseiten
+unter `src/components/auth/`: `CompanyRegistrationPage`, `PasswordRecoveryPage`
+und `PasswordResetPage`. Die bisherigen drei Seitendateien sind nur noch
+Kompatibilitaets-Exporte, nicht der normale Einstieg. Ihre drei State-Hooks
+sind bewusst aktive Kontoverwaltung, keine pauschal entsperrte Quarantaene.
+Lokale Registrierung und zentrale Firmenregistrierung bleiben erhalten.
+Formular-Submit prueft dieselbe zentrale Freigabe wie der sichtbare Knopf;
+Enter oder ein synthetisch aktivierter Knopf umgehen sie nicht.
+
+Zentrale Angebote und Projekte laufen ueber
+`src/components/modules/CentralWorkspacePage.tsx`. Nur bei
+`VITE_USE_API=true` und nach der Sitzungspruefung werden die jeweils
+benoetigten Arbeitsbereiche dynamisch geladen. Die Grenze gilt fuer Web und
+Desktop gleich; die bisherigen lokalen Projekt-/Angebotsbereiche bleiben
+unveraendert. Es werden keine Fachfunktionen kopiert oder entfernt.
+
+Die bestehenden zentralen Projekt-/Angebotsseiten sind noch
+Kompatibilitaets-Implementierungen, keine vollstaendig migrierten neuen Module.
+Das Scope-Gate erlaubt deshalb genau zwei Importkanten aus genau dieser
+Bruecke. Ein AST-Abgleich sperrt zusaetzliche, direkte, variable oder
+duplizierte Seitenimporte sowie neue nicht gepruefte Bruecken-Abhaengigkeiten.
+Direkte alte Seitenimporte aus `WebApp.tsx` bleiben gesperrt. Der einzige
+neue Dokument-Ausnahmepfad ist der explizite Changeset-Gruppierungsplan:
+Datei-Inventar ist kein Laufzeitimport. Andere Quarantaene-Sperren bleiben
+erhalten. Diese Build-Grenze ersetzt keine serverseitigen Berechtigungen.
+
+Pruefwege: `npm.cmd run scope:desktop-beta` fuehrt den gezielten Lint-Lauf,
+fuenf AST-Schutztests und die Scope-Pruefung aus. Die zwei neuen Beta-Suiten
+pruefen zusaetzlich neun Laufzeitfaelle der Bruecke und acht Kontoseitenfaelle,
+einschliesslich lokaler Registrierung, E-Mail-Bestaetigung, gesperrter
+Registrierung und Passwort-/Einladungs-Setup. Es wurden nur synthetische
+Provider-/Sitzungsdaten verwendet, keine echten Konten oder E-Mails.
+
+Nachfolgende Zuordnung am 12.10.2026: Der getrennte
+Import-Closure-Releasecheck besteht jetzt fuer 380 Quelldateien im Graphen.
+Die zuvor 113 nicht zugeordneten erreichbaren Aenderungen sind einzeln in
+elf [Produktbereiche](BETA_PRODUCT_SCOPE.md) mit 66 bestehenden Testsuiten
+und ausdruecklichen Pruefluecken aufgeteilt. 57 dieser Suiten waren ebenfalls
+noch nicht im historischen Changeset-Plan enthalten und sind nun zugeordnet.
+14 neue Schutztests pruefen unter anderem unbekannte Importe im echten CLI,
+Basis-/Backend-Changeset-Ueberschneidungen und Windows-Pfad-Aliasse.
+Keine automatische Ableitung der Allowlist aus dem Importgraphen.
+Alle 148 verbindlichen Beta-Suiten muessen nun zugleich Teil der exakten
+Kandidatenliste sein; ein vergessener Testpfad laesst den Abgleich scheitern.
+
+Das Inventar nennt auch bereits eingebundene Kompatibilitaets-Abhaengigkeiten.
+Ein Eintrag aktiviert keine neue Route und hebt keine Quarantaene auf.
+Der explizite Tooling-Inventarpfad ist als reine Metadatenreferenz im Scope-
+Check zugelassen, genauso wie der dokumentierte Changeset-Plan. Die aktiven
+Zentralmodul-Grenzen bleiben unveraendert. Reale DB-/JWT-, Windows- und
+Versand-Abnahme sowie direkte Tests der benannten Altpfade bleiben offen.
+
+Stand: `0.0.2-beta.17`, 10.07.2026
 
 ## Normaler Einstieg
 
@@ -134,15 +202,113 @@ Sie werden erst nach separater Import-Graph-Pruefung geloescht oder migriert.
 Bis dahin bleiben sie ohne normale Navigation, ohne Desktop-Router-Eintrag und
 ohne Preload-Mapping.
 
-Nachkontrolle vom 07.07.2026: `npm run changeset:beta:foreign` meldet
-weiterhin 163 fremde Dirty-Dateien ausserhalb des dokumentierten
-Desktop-Beta-Changesets, aufgeteilt in 105 geaenderte, 54 ungetrackte und
-4 bereits geloeschte Dateien. Die Gruppen bleiben `bootstrap-fallback`,
+Nachkontrolle vom 16.07.2026: Die Quarantaene bleibt technisch vom normalen
+Desktop-Pfad getrennt. Ihre vorbereiteten deutschen Texte wurden dennoch
+encoding-seitig bereinigt, damit eine spaetere kontrollierte Moduluebernahme
+keine Mojibake-Schaeden mitbringt. Ein automatischer Smoke-Test kontrolliert
+alle Textdateien unter `src`, `docs` und `e2e` auf typische kaputte
+UTF-8-Zeichenfolgen und ungueltige Ersatzzeichen.
+
+Nachkontrolle vom 10.07.2026: `npm run changeset:beta:foreign` meldet
+weiterhin 143 fremde Dirty-Dateien ausserhalb des dokumentierten
+Desktop-Beta-Changesets, aufgeteilt in 89 geaenderte und 54 ungetrackte
+Dateien. Die vier alten Temp-/Backup-Dateien und die getrackten
+Coverage-Artefakte wurden inzwischen als getrennte Cleanup-Changesets entfernt.
+Die verbleibenden Gruppen bleiben `bootstrap-fallback`,
+`backend-security`, `bootstrap-fallback`, `cloud-service-quarantine`,
 `component-alt`, `feature-component`, `legacy-component`, `legacy-page`,
-`legacy-sidebar`, `module-state`, `old-core-page`, `service-backend`,
-`shared-type`, `temp-backup` und `ui-shared`. Diese Dateien bleiben
+`legacy-sidebar`, `module-state`, `old-core-page`,
+`shared-type` und `ui-shared`. Diese Dateien bleiben
 Quarantaene-/Cleanup-Arbeit und werden nicht mit dem aktuellen
 Desktop-Beta-Release-Changeset vermischt.
+
+### Inventur vom 24.07.2026
+
+Die verbleibenden Quarantaene-Dateien wurden anhand von Diff, Import-Graph und
+sichtbarem Desktop-Router neu eingeordnet. Der normale Produktpfad importiert
+weiter keine dieser Gruppen. Die folgende Entscheidung verhindert, dass die
+alte Web-App versehentlich als zweite Desktop-Oberflaeche zurueckkehrt.
+
+| Gruppe                                  | Dateien | Einordnung                                                                                                     | Naechste Entscheidung                                                               |
+| --------------------------------------- | ------: | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `bootstrap-fallback`                    |       1 | Recovery-Helfer                                                                                                | Kein Produktimport; erst nach Recovery-Test separat pruefen.                        |
+| `legacy-sidebar`                        |       1 | Alter Shell-Wrapper                                                                                            | Erst loeschen, wenn die alten Seiten entfernt oder migriert sind.                   |
+| `legacy-page` und `old-core-page`       |      44 | Alte Web-Seiten, teils mit ausgelagerten State-Hooks                                                           | Nur als UX-/Formularvorlage verwenden; keine direkte Reaktivierung als Route.       |
+| `legacy-component`                      |      21 | Admin, AI, Team, Chat, Cloud und Sonderfunktionen                                                              | In Quarantaene halten; nicht Teil des lokalen Beta-Produkts.                        |
+| `feature-component` und `component-alt` |      34 | Alte Zusatzmodule wie OCR, Beschaffung, Lieferscheine, Ressourcen, E-Mail-Systemeinstellungen und alte Dialoge | Pro Funktionsbereich spaeter neu bewerten; keine Parallel-UI uebernehmen.           |
+| `module-state`                          |      25 | Neue Hooks und Hilfsdaten aus dem alten Seitenumbau                                                            | Erst nach gemeinsamen Domain- und Repository-Interfaces pruefen.                    |
+| `cloud-service-quarantine`              |      11 | Alte API-, Supabase-, WebSocket-, Reporting- und Cloud-Services                                                | Nicht mit local-first Speicherung oder dem gehaerteten Backend vermischen.          |
+| `backend-security`                      |      18 | Gepruefter pnpm-/Prisma-/Quote-Service-Sicherheitsblock inklusive eigenem CI-Workflow                          | Als eigenen Backend-Commit behandeln; nicht mit alter Cloud-Frontend-Logik mischen. |
+| `shared-type` und `ui-shared`           |       2 | Gemeinsamer Typ bzw. neues UI-Muster                                                                           | Einzeln auf Wiederverwendung, Lokalisierung und Tests pruefen.                      |
+
+Die Gruppen ergeben exakt 157 fremde Dirty-Dateien. Die zunaechst separat
+gemeldeten LV-Kalkulationsdateien, der sichtbare Excel-Workflow und
+`DesktopSettingsContent` gehoeren nach TypeScript-Import-Closure zum
+dokumentierten Beta-Changeset. `src/lib/supabase.ts` und
+`src/services/apiClient.ts` bleiben die zwei notwendigen Abhaengigkeiten der
+bewusst erlaubten `AuthContext`-Bruecke. Lokale Audit-JSONs und
+gerenderte PDF-Pruefausgaben unter `tmp/` sind seit dieser Inventur ignoriert
+und erscheinen nicht mehr als Staging-Kandidaten.
+
+Folgerung: Die offenen Seitenumbauten sind kein sicherer Kandidat fuer einen
+Sammelcommit. Mehrere davon enthalten simulierte Daten, Cloud-/Team-Annahmen,
+englische Kopie oder neue Abhaengigkeiten auf nicht sichtbare Funktionen. Die
+gemeinsame Web-/Desktop-Produktbasis wird deshalb von den stabilen
+Domaenenmodellen aus aufgebaut und uebernimmt anschliessend nur gezielt
+brauchbare Formulare und UI-Muster aus dieser Quarantaene.
+
+#### Reihenfolge ab dieser Inventur
+
+1. Zentrale Domain-Modelle und Repository-Interfaces fuer Projekte, Kunden,
+   Angebote, Rechnungen, Termine und Dokumente definieren, ohne Seiten zu
+   migrieren.
+2. Das bestehende lokale `WebApp.tsx`-Store-Modell hinter diesen Interfaces
+   kapseln und mit Migrations- sowie Persistenztests absichern.
+3. Je Kernmodul eine produktive Seite auf die gemeinsame Schnittstelle
+   migrieren. Reihenfolge: Projekte, Kunden, Angebote, Rechnungen, Kalender,
+   Dokumente, Dashboard, Einstellungen.
+4. Erst nach der jeweiligen Modulabnahme entscheiden, ob die gleichnamige alte
+   Seite und ihr State-Hook geloescht werden koennen.
+5. Cloud, Backend, AI, Team, Admin, Realtime und Integrationen bleiben bis zu
+   einer eigenen Web-/Cloud-Phase ausserhalb des sichtbaren Produkts.
+
+Abnahmekriterium fuer jede spaetere Uebernahme: kein zweiter Router, keine
+direkten `localStorage`-Zugriffe in Seiten, keine simulierten KPIs oder
+Teamdaten, vollstaendige deutsche Kopie, Unit-Test fuer den Adapter und
+Desktop-Smoke fuer Anlegen, Bearbeiten, Loeschen, Suche und Reload.
+
+### Erster gemeinsamer Repository-Adapter
+
+Am 19.08.2026 wurde `EntityRepository` erstmals produktiv hinterlegt. Der neue
+`workspaceEntityRepository` arbeitet auf dem bereits gemeinsamen
+`WorkspaceRepository`, erzwingt eindeutige IDs, weist Updates und Loeschungen
+unbekannter Datensaetze explizit ab und verwendet beim Loeschen dieselben
+beziehungsbewussten Regeln wie der bisherige lokale Produktpfad.
+
+Die sichtbaren Basisoperationen der Module Projekte, Kunden und Angebote laufen
+nun ueber diesen Vertrag: Anlegen, Bearbeiten, Statuswechsel, Zuordnung und
+Loeschen. Auch der einfache Excel-Angebotsentwurf verwendet den Adapter und
+meldet nur nach erfolgreicher Persistenz einen Erfolg. Teilupdates schreiben
+nur geaenderte Felder und erhalten dadurch neuere Pipeline-Daten.
+
+Spezielle Projektplanung, Angebots-Pipeline und LV-Lernwerte behalten ihre
+bestehenden Workspace-Transaktionen, damit keine fachliche Atomaritaet durch
+einen zu grossen Sammelumbau verloren geht. Rechnungen verwenden eine eigene
+`auditedWorkspaceTransaction`: Audit-Journal zuerst, Workspace danach und
+Journal-Rollback bei fehlgeschlagener Workspace-Persistenz. Draft-Zuordnungen
+und -Loeschungen laufen ebenfalls ueber diesen Pfad; finalisierte Rechnungen
+sind auf Handler-Ebene unveraenderlich. Der LV-Import meldet nach einem
+Speicherfehler ebenfalls keinen Phantom-Erfolg mehr.
+Unit-Tests pruefen CRUD, Konflikte, Teilupdates und Referenzbereinigung; die
+vorhandenen E2E-Flows pruefen Reload, vollen lokalen Speicher sowie Kunden-,
+Projekt- und Angebotsbeziehungen. Der Adapter wird im
+Produktionsbuild gemeinsam mit Repository- und Beziehungslogik als
+`workspace-domain`-Chunk ausgegeben, damit die Hauptdatei unter dem
+Beta-Bundlelimit bleibt. Synchron benoetigte, stabile Geschaeftslogik fuer
+Kalkulation, LV, Konditionen und Projekt-Istwerte wird getrennt als
+`workspace-business`-Chunk ausgegeben. Nach dem atomaren Gesamt-Restore liegt
+der Hauptchunk bei 476015 Bytes und besitzt weiter Reserve fuer die naechsten kontrollierten
+Modulmigrationen.
 
 Nachkontrolle vom 07.07.2026 nach dem aktuellen Release-Gate:
 `npm run quality:beta` ist gruen, `npm run release:beta:docs` ist gruen,
@@ -167,7 +333,7 @@ und keine spaeter benoetigte Web-Migration verloren geht:
 4. `feature-component`, `component-alt` und `module-state`: modulweise
    entscheiden, ob die Funktion in die gemeinsame Web/Desktop-Domain-Schicht
    gehoert oder vollstaendig entfernt bleibt.
-5. `service-backend`: Cloud-/API-/Realtime-Abhaengigkeiten erst wieder
+5. `cloud-service-quarantine`: Cloud-/API-/Realtime-Abhaengigkeiten erst wieder
    sichtbar machen, wenn es gemeinsame Repository-Interfaces und eine klare
    Desktop/Web-Capability-Abfrage gibt.
 6. `shared-type` und `ui-shared`: nur in die Produktbasis aufnehmen, wenn sie
@@ -721,6 +887,7 @@ werden aber nicht direkt in den normalen Desktop-Beta-Einstieg gezogen:
 - `src/services/api.ts`
 - `src/services/api/projects.api.ts`
 - `src/services/api/quotes.api.ts`
+- `src/services/api/procurement.api.ts`
 - `src/services/apiClient.ts`
 - `src/services/enhancedReportingService.ts`
 - `src/services/invoiceExportService.ts`
@@ -745,6 +912,18 @@ Beta-Changeset verschoben, weil es die sichtbaren Navigations-Shortcuts von
 alten Chat-/Analytics-Zielen auf Angebote/Rechnungen umstellt. `npm run
 scope:desktop-beta` lief danach gruen.
 
+Am 30.08.2026 wurde `src/services/api/procurement.api.ts` als gemeinsamer
+Web-/Desktop-Vertrag fuer Bestellungen, Teilwareneingaenge und
+Lieferantenrechnungen ergaenzt. `OperationsBoard` bindet zwar die sichtbare
+Pilotkomponente ein, diese liefert ohne
+`VITE_PROCUREMENT_MIGRATION_PILOT=true` sofort `null`. Der API-Client wird
+nicht statisch in den normalen Desktop-Pfad gezogen, sondern erst nach einer
+bewusst gestarteten Admin-Vorschau dynamisch geladen. Der Pilot fuehrt nur
+Vorschau und einmaligen Erstimport aus; er schaltet keine laufende
+Serverdatenquelle frei. Bis zu einem tenantisolierten PostgreSQL-Piloten mit
+Rueckfallabnahme bleibt der lokale Workspace die einzige freigegebene Quelle
+der sichtbaren Beta.
+
 Nachkontrolle vom 08.07.2026: Eine erneute Suche nach direkten API-,
 Supabase-, WebSocket-, Reporting-, Dokument- und Exportservice-Imports zeigt
 weiterhin keine Anbindung aus `src/main.tsx`, `src/App.tsx`, `src/WebApp.tsx`
@@ -759,7 +938,7 @@ Lieferschein-, Rechnungs- und Angebots-State-Pfaden referenziert. Der sichtbare
 Desktop-Dokumentfluss in `WebApp.tsx` nutzt stattdessen die lokale Desktop-
 Datei-API und Backup-/Restore-Logik.
 
-Sicherheitsentscheidung fuer den `service-backend`-Block:
+Sicherheitsentscheidung fuer den frueheren `service-backend`-Block:
 
 - Cloud/API/Supabase/WebSocket/Realtime bleiben ausserhalb der Desktop-Beta-
   Shell.
@@ -856,3 +1035,75 @@ Sidebar entfernt: `src/components/AppSidebar.tsx` importiert
 `@/components/realtime` nicht mehr. Das Scope-Gate blockiert direkte
 Realtime-Imports im Desktop-Einstieg jetzt ebenfalls, damit Team-Presence,
 Live-Chat und Realtime-Demo nicht wieder in die lokale Desktop-Beta rutschen.
+
+Am 21.08.2026 wurden Kalender und Dokumentmetadaten an denselben lokalen
+`WorkspaceRepository -> EntityRepository`-Pfad wie Projekte, Kunden und
+Angebote angeschlossen. Dokumentdateien bleiben eine klar getrennte
+Desktop-Capability: Renderer -> typisierte Preload-API -> validierte IPC ->
+app-eigener Dokumentordner. Die Loesch-IPC ist nicht allgemein nutzbar und
+kann deshalb keine verlinkten Originaldateien oder beliebige Benutzerpfade
+entfernen.
+
+Am 21.08.2026 wurde der Settings-Restore als eigene Infrastrukturgrenze
+konsolidiert. `src/domain/localStorageTransaction.ts` koordiniert die atomare
+Umschaltung aller zum Backup gehoerenden LocalStorage-Schluessel; die
+modulspezifischen Normalisierer bleiben unveraendert ihre einzige fachliche
+Quelle. Dokument- und E-Rechnungsdateien werden vor der Umschaltung geschrieben
+und danach anhand der tatsaechlich referenzierten Pfade bereinigt.
+
+Die neue E-Rechnungs-Loeschfaehigkeit verlaeuft ausschliesslich ueber
+`WebApp.tsx -> preload.deleteEInvoiceArtifact -> main IPC -> security policy`.
+Die Security Policy akzeptiert nur regulaere Dateien als strikte Nachfahren des
+app-eigenen Dokumentordners oder des KoSIT-Pruefordners. Sie ist von der
+Dokument-Loesch-IPC getrennt, damit keine allgemein verwendbare Renderer-
+Dateiloeschfunktion entsteht. `localStorageTransaction`, E-Rechnungs-Backup,
+Capability-, Security-, Static-Smoke- und Playwright-Tests sichern diese Grenze.
+
+Alle Preload-Aufrufe laufen zusaetzlich durch
+`main.registerTrustedIpcHandler -> security.isTrustedIpcSender`. Damit ist die
+Pfad- oder Payload-Pruefung nicht die erste Vertrauensgrenze: Bereits vor dem
+jeweiligen Handler muessen App-Origin, Hauptframe und bekanntes
+Bauplan-Buddy-Fenster zusammenpassen. Direkte `ipcMain.handle`-Registrierungen
+sind nur innerhalb dieses zentralen Wrappers erlaubt und werden vom
+`beta-smoke`-Gate gezaehlt.
+
+Der Produktions-Renderer bindet weiterhin ausschliesslich an `127.0.0.1`,
+verwendet nun aber standardmaessig einen vom Betriebssystem vergebenen freien
+Port. Vor `resolveRendererFile` prueft der Server Methode und exakten
+Loopback-Host. Dadurch bilden Renderer-Origin, Navigationsguard und
+IPC-Senderguard pro App-Start dieselbe konkrete lokale Vertrauensgrenze, ohne
+einen dauerhaft belegbaren festen Port vorauszusetzen.
+
+Die Fenstergrenze wird durch explizite Sandbox-, Context-Isolation-,
+WebSecurity- und WebView-Einstellungen ergaenzt. Renderer-Permissions laufen
+ueber eine einzige Session-Policy; ausser sicherem Clipboard-Schreiben aus
+bekannten App-Fenstern ist keine Browser-Berechtigung freigegeben. Datei-,
+Benachrichtigungs- und Validatorfunktionen bleiben stattdessen auf den
+typisierten, sendergeprueften Preload-/IPC-Pfaden.
+
+Der Renderer-Server transformiert ausschliesslich ausgelieferte HTML-Dateien,
+indem er pro Antwort einen zufaelligen Nonce in vorhandene Script-Tags setzt.
+`security.createRendererContentSecurityPolicy` erzeugt dazu die einzige
+Produktions-CSP. Damit gibt es keine zweite statische Policy und keine globale
+Freigabe fuer Inline-Script-Elemente. Start-, Recovery- und Druckaktionen sind
+ueber Event-Listener gebunden; Inline-Eventattribute werden von Tests blockiert
+und `script-src-attr` steht auf `none`.
+
+Auch die Typografie bleibt innerhalb dieser lokalen Grenze. `styles/fonts.css`
+verwendet den Windows-/Systemschrift-Stack ohne Remote-Import; `index.html`
+enthaelt keinen Font-Preconnect und die Produktions-CSP erlaubt fuer Styles und
+Fonts nur App-Ressourcen, Inline-Styles beziehungsweise lokale `data:`-Fonts.
+
+Die lokale Datei-Capability besitzt keine pauschale Benutzerordnerfreigabe.
+App-Dokumente und E-Rechnungspruefungen liegen in zwei verwalteten Wurzeln;
+externe Verknuepfungen werden ausschliesslich als exakte, vom nativen
+Dateidialog bestaetigte Pfade versioniert im Hauptprozess hinterlegt. Der
+Renderer kann weder Elternordner noch Nachbardateien selbst freischalten. Beim
+Neu-Zuordnen oder Loeschen widerruft eine eigene, sendergepruefte IPC nur die
+angegebene exakte Freigabe; sie erteilt keine neuen Zugriffsrechte.
+
+Pfad- und Dateityppruefung bleiben getrennte Bedingungen. Die gemeinsame
+Extension-Policy wird sowohl bei Dialogfiltern und Dialogergebnissen als auch
+bei Read-, Write-, Exists-, Validator- und Open-IPC angewendet. Dadurch kann
+keine erlaubte Pfadfreigabe in eine Freigabe ausfuehrbarer Inhalte umgedeutet
+werden.

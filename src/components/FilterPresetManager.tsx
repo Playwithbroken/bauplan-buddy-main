@@ -86,12 +86,6 @@ const FilterPresetManager: React.FC<FilterPresetManagerProps> = ({
     isDefault: false
   });
 
-  // Load presets from localStorage
-  useEffect(() => {
-    loadPresets();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const loadPresets = useCallback(() => {
     try {
       const saved = localStorage.getItem('bauplan-filter-presets');
@@ -112,6 +106,11 @@ const FilterPresetManager: React.FC<FilterPresetManagerProps> = ({
       console.warn('Failed to save filter presets:', error);
     }
   }, []);
+
+  // Load presets from localStorage
+  useEffect(() => {
+    loadPresets();
+  }, [loadPresets]);
 
   // Generate unique ID
   const generateId = useCallback(() => {

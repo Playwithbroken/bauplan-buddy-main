@@ -1,10 +1,6 @@
 import React, { useState, useEffect } from "react";
-import {
-  Dialog,
-  DraggableDialogContent as DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/DraggableDialog";
+import { Dialog } from "@/components/ui/DraggableDialog";
+import { DialogFrame } from "@/components/ui/dialog-frame";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -186,13 +182,19 @@ export function ItemTemplateLibrary({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-6xl max-h-[90vh] overflow-hidden flex flex-col">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+      <DialogFrame
+        title={
+          <span className="flex items-center gap-2">
             <Package className="h-5 w-5 text-blue-600" />
             Positions-Vorlagen Bibliothek
-          </DialogTitle>
-        </DialogHeader>
+          </span>
+        }
+        width="max-w-6xl"
+        minWidth={960}
+        minHeight={760}
+        bodyClassName="flex flex-1 flex-col overflow-hidden"
+        onClose={() => onOpenChange(false)}
+      >
 
         <Tabs
           value={activeTab}
@@ -235,7 +237,7 @@ export function ItemTemplateLibrary({
               </div>
               <Select
                 value={selectedCategory}
-                onValueChange={(v) => setSelectedCategory(v as any)}
+                onValueChange={(v) => setSelectedCategory(v as ItemTemplateCategory | "all")}
               >
                 <SelectTrigger className="w-[200px]">
                   <SelectValue placeholder="Kategorie" />
@@ -521,7 +523,7 @@ export function ItemTemplateLibrary({
             </div>
           </TabsContent>
         </Tabs>
-      </DialogContent>
+      </DialogFrame>
     </Dialog>
   );
 }

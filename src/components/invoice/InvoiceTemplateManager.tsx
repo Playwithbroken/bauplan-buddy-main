@@ -8,11 +8,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import {
   Dialog,
   MultiWindowDialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
 } from '../ui/dialog';
 import { DialogFrame } from '../ui/dialog-frame';
 import {
@@ -536,12 +531,22 @@ export const InvoiceTemplateManager: React.FC = () => {
 
       {/* Simple Template Creation Dialog */}
       <Dialog open={showTemplateDialog} onOpenChange={setShowTemplateDialog}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Neue Vorlage erstellen</DialogTitle>
-            <DialogDescription>Erstellen Sie eine Vorlage für wiederkehrende Rechnungen</DialogDescription>
-          </DialogHeader>
-          
+        <DialogFrame
+          title="Neue Vorlage erstellen"
+          description="Erstellen Sie eine Vorlage fuer wiederkehrende Rechnungen"
+          width="max-w-3xl"
+          minWidth={680}
+          onClose={() => setShowTemplateDialog(false)}
+          footer={
+            <div className="flex w-full justify-end gap-2">
+              <Button variant="outline" onClick={() => setShowTemplateDialog(false)}>Abbrechen</Button>
+              <Button onClick={() => {
+                setShowTemplateDialog(false);
+                toast({ title: "Vorlage erstellt", description: "Die Vorlage wurde erfolgreich erstellt." });
+              }}>Erstellen</Button>
+            </div>
+          }
+        >
           <div className="space-y-4">
             <div className="space-y-2">
               <Label>Name der Vorlage</Label>
@@ -562,15 +567,7 @@ export const InvoiceTemplateManager: React.FC = () => {
               </Select>
             </div>
           </div>
-          
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowTemplateDialog(false)}>Abbrechen</Button>
-            <Button onClick={() => {
-              setShowTemplateDialog(false);
-              toast({ title: "Vorlage erstellt", description: "Die Vorlage wurde erfolgreich erstellt." });
-            }}>Erstellen</Button>
-          </DialogFooter>
-        </DialogContent>
+        </DialogFrame>
       </Dialog>
 
       {/* Simple Recurring Invoice Dialog */}

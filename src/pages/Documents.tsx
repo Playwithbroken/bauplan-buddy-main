@@ -3,38 +3,21 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
+  Calendar,
+  FileSearch,
   FileText,
   TrendingUp,
   Users,
-  Calendar,
-  FileSearch,
 } from "lucide-react";
 import { AdvancedDocumentManager } from "@/components/dialogs/AdvancedDocumentManager";
-import AdvancedDocumentService from "@/services/advancedDocumentService";
+import { useDocumentsPageState } from "@/components/documents/useDocumentsPageState";
 import { OCRProcessor } from "@/components/documents/OCRProcessor";
 import DocumentWorkflowManager from "@/components/documents/DocumentWorkflowManager";
 import { LayoutWithSidebar } from "@/components/LayoutWithSidebar";
+import { PageHeaderCard, PageKpiGrid } from "@/components/ui/page-patterns";
 
 const Documents = () => {
-  const documentService = AdvancedDocumentService;
-  const [analytics, setAnalytics] = React.useState(
-    documentService.getDocumentAnalytics()
-  );
-
-  React.useEffect(() => {
-    const interval = setInterval(() => {
-      setAnalytics(documentService.getDocumentAnalytics());
-    }, 30000);
-    return () => clearInterval(interval);
-  }, [documentService]);
-
-  const formatFileSize = (bytes: number) => {
-    if (bytes === 0) return "0 B";
-    const k = 1024;
-    const sizes = ["B", "KB", "MB", "GB"];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
-  };
+  const { analytics, formatFileSize } = useDocumentsPageState();
 
   return (
     <LayoutWithSidebar
@@ -43,15 +26,14 @@ const Documents = () => {
         { label: "Dokumente" },
       ]}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        <div className="mb-8">
-          <p className="text-sm text-muted-foreground">
-            Verwalten Sie alle Projektdokumente mit intelligenter
-            Kategorisierung und OCR-Erkennung.
-          </p>
-        </div>
+      <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
+        <PageHeaderCard
+          eyebrow="Dokumentenmanagement"
+          title="Dokumente"
+          description="Verwalten Sie Projektdokumente mit intelligenter Kategorisierung, OCR-Erkennung und Freigabeprozessen."
+        />
 
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <PageKpiGrid>
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">
@@ -82,7 +64,7 @@ const Documents = () => {
                 {Object.entries(analytics.categoryCounts).sort(
                   ([, a], [, b]) => (b as number) - (a as number)
                 )[0]?.[0] || "Keine"}{" "}
-                häufigste
+                h??ufigste
               </div>
             </CardContent>
           </Card>
@@ -120,31 +102,31 @@ const Documents = () => {
               </div>
             </CardContent>
           </Card>
-        </div>
+        </PageKpiGrid>
 
         <Tabs defaultValue="documents" className="space-y-4">
-          <TabsList className="h-14 p-2 bg-muted/50 rounded-lg">
+          <TabsList className="grid h-auto grid-cols-1 gap-2 rounded-lg bg-muted/50 p-2 md:grid-cols-2 xl:grid-cols-4">
             <TabsTrigger
               value="documents"
-              className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+              className="rounded-md px-6 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
               Dokumente verwalten
             </TabsTrigger>
             <TabsTrigger
               value="workflows"
-              className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+              className="rounded-md px-6 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
               Versionierung & Genehmigung
             </TabsTrigger>
             <TabsTrigger
               value="ocr"
-              className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+              className="rounded-md px-6 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
               OCR Verarbeitung
             </TabsTrigger>
             <TabsTrigger
               value="analytics"
-              className="px-6 py-3 text-sm font-medium rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
+              className="rounded-md px-6 py-3 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
               Detailanalyse
             </TabsTrigger>
@@ -199,7 +181,7 @@ const Documents = () => {
                     {analytics.uploadTrends.slice(-6).map((trend) => (
                       <div
                         key={trend.month}
-                        className="flex justify-between items-center"
+                        className="flex items-center justify-between gap-3"
                       >
                         <span className="text-sm">{trend.month}</span>
                         <Badge variant="outline">{trend.count} Dokumente</Badge>
@@ -218,7 +200,7 @@ const Documents = () => {
                     {analytics.topUsers.slice(0, 5).map((user) => (
                       <div
                         key={user.userId}
-                        className="flex justify-between items-center"
+                        className="flex items-center justify-between gap-3"
                       >
                         <span className="text-sm">{user.userName}</span>
                         <Badge variant="outline">{user.count} Uploads</Badge>

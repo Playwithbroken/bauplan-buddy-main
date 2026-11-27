@@ -2,6 +2,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { BRIDGE, isCentralWorkspaceReference, validateCentralWorkspaceBridge } = require("./central-workspace-boundary.cjs");
 
 const rootDir = process.cwd();
 
@@ -12,7 +13,9 @@ const betaRoutes = [
   "/quotes",
   "/invoices",
   "/calendar",
+  "/operations",
   "/documents",
+  "/access-control",
   "/settings",
 ];
 
@@ -334,9 +337,6 @@ const quarantinedComponentAltPaths = [
 ];
 
 const quarantinedModuleStateComponents = [
-  "src/components/auth/useForgotPasswordState.ts",
-  "src/components/auth/useRegisterPageState.ts",
-  "src/components/auth/useResetPasswordState.ts",
   "src/components/auth/useUnauthorizedPageState.ts",
   "src/components/calendar/CalendarIntegration.tsx",
   "src/components/calendar/useCalendarPageState.ts",
@@ -352,9 +352,6 @@ const quarantinedModuleStateComponents = [
   "src/components/project/ProjectCreationForm.tsx",
   "src/components/project/projectOverview.ts",
   "src/components/project/useProjectsPageState.ts",
-  "src/components/quote/excelCalculationTemplates.ts",
-  "src/components/quote/ExcelCalculationWorkbench.tsx",
-  "src/components/quote/excelCalculationWorkflow.ts",
   "src/components/quote/useQuotesPageState.ts",
   "src/components/settings/settingsBranding.ts",
   "src/components/settings/settingsCards.tsx",
@@ -367,10 +364,15 @@ const quarantinedModuleStateComponents = [
 const referenceAllowlist = [
   "scripts/check-beta-changeset.cjs",
   "scripts/check-desktop-beta-scope.cjs",
+  "scripts/central-workspace-boundary.cjs",
+  "scripts/central-workspace-boundary.test.cjs",
+  // Tooling-only inventory strings, never runtime imports or route permission.
+  "scripts/beta-product-scope.cjs",
   "scripts/fix-dialog-layouts.js",
   "src/beta-smoke.test.ts",
   "docs/DESKTOP_BETA_IMPORT_GRAPH.md",
   "docs/DESKTOP_BETA_STATUS.md",
+  "docs/COMMIT_GROUPING_v0.0.1.md",
 ];
 
 function isAllowedReference(relativePath) {
@@ -486,6 +488,11 @@ function toPosixRelative(filePath) {
 }
 
 const webAppSource = readSource("src/WebApp.tsx");
+try {
+  validateCentralWorkspaceBridge(readSource(BRIDGE));
+} catch (error) {
+  fail(error.message);
+}
 const preloaderSource = readSource("src/utils/routePreloader.ts");
 const performanceOptimizationSource = readSource(
   "src/services/performanceOptimizationService.ts"
@@ -648,7 +655,7 @@ for (const pageName of quarantinedOldCorePages) {
     }
 
     const source = fs.readFileSync(filePath, "utf8");
-    if (containsPageReference(source, normalizedImportStem)) {
+    if (containsPageReference(source, normalizedImportStem) && !isCentralWorkspaceReference(relativePath, normalizedImportStem)) {
       fail(`quarantined old core page ${pageName} is referenced by ${relativePath}`);
     }
   }
@@ -743,6 +750,8 @@ for (const componentPath of quarantinedUiSharedComponents) {
     const relativePath = toPosixRelative(filePath);
     if (
       relativePath === componentPath ||
+      // Reviewed API-only customer/document routes reuse just the shared header.
+      (componentPath === "src/components/ui/page-patterns.tsx" && relativePath === "src/components/business-partner/CentralCompanyData.tsx") ||
       isAllowedReference(relativePath) ||
       isQuarantinedSource(relativePath)
     ) {
@@ -968,4 +977,4 @@ if (process.exitCode) {
   process.exit(process.exitCode);
 }
 
-process.stdout.write("[desktop-beta-scope] OK: visible routes and preloads stay inside Desktop beta scope\n");
+process.stdout.write("[desktop-beta-scope] OK: local routes, shared account screens and the reviewed central workspace boundary match; legacy routes remain blocked\n");

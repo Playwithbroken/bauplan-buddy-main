@@ -413,7 +413,7 @@ function PowerUserPanel() {
           <div className="grid grid-cols-2 gap-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Ctrl className="h-4 w-4" />
+                <Keyboard className="h-4 w-4" />
                 <span className="text-sm">Ctrl</span>
               </div>
               <Badge variant={pressedKeys.includes('control') ? 'default' : 'outline'}>
@@ -422,7 +422,7 @@ function PowerUserPanel() {
             </div>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Alt className="h-4 w-4" />
+                <Keyboard className="h-4 w-4" />
                 <span className="text-sm">Alt</span>
               </div>
               <Badge variant={pressedKeys.includes('alt') ? 'default' : 'outline'}>
@@ -431,7 +431,7 @@ function PowerUserPanel() {
             </div>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Shift className="h-4 w-4" />
+                <Keyboard className="h-4 w-4" />
                 <span className="text-sm">Shift</span>
               </div>
               <Badge variant={pressedKeys.includes('shift') ? 'default' : 'outline'}>

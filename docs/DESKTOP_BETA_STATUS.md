@@ -1,6 +1,167 @@
 # Desktop Beta Status
 
+> **Paketbeobachtung und historische Berichte.** Die folgenden Artefakt-Bloecke
+> beschreiben vorhandene Dateien. Aktueller Quellcode-Pruefstand:
+> [Beta-Testlauf](BETA_TEST_GATE.md); Einordnung: [Dokumentation](README.md).
+
+<!-- bauplan:artifact-observation:v1:start -->
+## Vorhandenes Installer-Artefakt: Beobachtung, keine Abnahme
+
+- Paketversion: `0.0.2-beta.17`
+- Installer: `release/Bauplan Buddy Setup 0.0.2-beta.17.exe`
+- Groesse: `246865569` Bytes
+- SHA256: `C8E363671BD0D450B8C8712B280B2716BA9BFC3235B5F080819254AA990267A0`
+- SHA512 (Datei und beta.yml): `pza/OA6fj6ryp5BYW5vZBwwW7iaS5rViVHBq7dA7SXVvfaxcJh89nTOhlWy9A5z8/iD2nbO/tZ9p4Uw0QAHxSA==`
+- Metadaten-Zeitstempel: `2026-09-30T14:30:40.083Z`
+- Freigabestatus: NICHT FREIGEGEBEN.
+
+Dieser Block belegt nur den lokalen Abgleich von Datei und Metadaten.
+Der Metadaten-Zeitstempel ist kein QA-Datum. Er beweist weder eine bestandene
+Installation noch die Uebereinstimmung mit dem heutigen Quellcode.
+Historische Abnahmen und Checklisten unterhalb werden nicht aktualisiert.
+Neue Funktionen brauchen ein eigenes isoliertes Paket und eine neue Abnahme.
+<!-- bauplan:artifact-observation:v1:end -->
+
+Einordnung vom 12.10.2026: Die folgenden Funktions- und Abnahmeberichte
+beschreiben fruehere Staende, nicht eine Freigabe des oben beobachteten Pakets.
+Aktuelle Quellcode-Fortschritte und offene Abnahmen: [Masterplan](MARKTREIFE_MASTERPLAN.md).
+
 Stand: `0.0.2-beta.17`
+
+Nachkontrolle vom 29.07.2026:
+
+- Am 30.08.2026 wurde der erste gemeinsame Server-Vertikalschnitt fuer den
+  Einkaufsprozess angelegt. Der neue `procurement-service` stellt
+  mandantengefilterte Bestellungen, Teilwareneingaenge und
+  Lieferantenrechnungen ueber einen gemeinsamen API-Vertrag fuer Web und
+  Desktop bereit. Schreibzugriffe verlangen authentifizierten Mandanten-,
+  Benutzer- und Rollenkontext; unbekannte Rollen bleiben gesperrt.
+- Bestellungen und Lieferantenrechnungen tragen eine ganzzahlige Revision.
+  Wareneingang, Rechnungsanlage, Freigabe und Zahlungskennzeichnung reservieren
+  diese Revision atomar; ein veralteter Client erhaelt HTTP 409, statt einen
+  neueren Stand zu ueberschreiben. Der Drei-Wege-Abgleich beruecksichtigt auch
+  bereits erfasste Rechnungen und blockiert kumulative Uebermengen.
+- Eine neue Prisma-Migration fuehrt dezimale Materialmengen,
+  mandantenbezogene Wareneingangsnummern, Lieferantenrechnungen sowie ein nur
+  anhaengbares Einkaufs-Auditmodell ein. Zusammengesetzte Fremdschluessel
+  verhindern, dass eine Lieferantenrechnung Bestellung oder Lieferant eines
+  anderen Mandanten referenziert.
+- Dieser Serverpfad ist vorbereitet und gebaut, aber nicht als regulaere
+  Datenquelle der Desktop-Beta aktiviert. Der lokale Workspace bleibt die
+  freigegebene Quelle, bis Login, Abnahme mit einer anonymisierten Kopie echter
+  Pilotdaten und Rueckfallstrategie bestanden sind.
+- Das API-Gateway validiert Bearer-Tokens jetzt serverseitig bei Supabase und
+  uebernimmt Mandant und Plattformrolle ausschliesslich aus den
+  authentifizierten `app_metadata`. Fehlende Konfiguration oder Claims sperren
+  den Zugriff. Die vorhandenen Stripe-Routen bleiben mit HTTP 503 bewusst
+  deaktiviert, bis Preislisten- und Webhook-Persistenz fachlich abgenommen
+  sind.
+- Fuer den lokalen Einkaufsbestand gibt es jetzt ein geschlossenes
+  `schemaVersion: 1`-Transferformat. Die Server-Vorschau validiert Bestell-,
+  Wareneingangs- und Rechnungsbeziehungen, leitet Istmengen ausschliesslich aus
+  den Wareneingaengen ab, meldet fehlende zentrale Projekte und liefert einen
+  SHA-256-Hash. Der Admin-Commit akzeptiert nur exakt diesen Hash und die
+  Bestaetigung `IMPORT_LOCAL_PROCUREMENT`, laeuft serialisierbar in einer
+  Transaktion und hinterlegt je Mandant genau eine Importquittung.
+- Fuer die kontrollierte Abnahme existiert im Einkaufsbereich eine
+  Admin-Pilotoberflaeche. Sie wird nur mit
+  `VITE_PROCUREMENT_MIGRATION_PILOT=true` eingeblendet und laedt den API-Client
+  erst beim Start der Vorschau. Standardmaessig bleibt sie unsichtbar und
+  erzeugt keine Serveranfrage. Vor dem einmaligen Import zeigt sie Zielbestand,
+  fehlende Projekte und den SHA-256-Hash, verlangt die exakte zweite
+  Bestaetigung und sichert das gepruefte Quellpaket lokal. Aendert sich der
+  lokale Einkaufsstand nach der Vorschau, wird der Commit verworfen. Auch nach
+  erfolgreichem Import bleiben die lokalen Daten unveraendert; eine
+  automatische Umschaltung oder laufende Synchronisierung findet nicht statt.
+- Nach dem Commit fuehrt der Pilot eine getrennte, rein lesende Serverabnahme
+  aus. Sie berechnet den Quellhash erneut und vergleicht Importquittung,
+  erwartete Zaehler sowie die exakten lokalen Ursprungs-IDs aller Bestellungen,
+  Wareneingaenge und Lieferantenrechnungen. Erst wenn alle Kontrollen passen,
+  erscheint der Import als vollstaendig nachgeprueft. Eine fehlgeschlagene
+  Nachpruefung veraendert keine Daten und kann manuell wiederholt werden.
+- Ein eigener PostgreSQL-End-to-End-Lauf setzt eine leere Testdatenbank auf,
+  wendet alle gesperrten Migrationen an und startet den gebauten
+  Procurement-Service. Mit ausschliesslich synthetischen Daten prueft er
+  Admin-Gate, Hashbindung, zwei konkurrierende Erstimporte, eindeutige
+  Importquittung, Nachpruefung, Wiederholschutz und Mandantentrennung. Die
+  Backend-Sicherheits-Pipeline fuehrt Angebots- und Einkaufstest in getrennten
+  Datenbanken aus.
+- Die Admin-Pilotoberflaeche exportiert dafuer eine gesonderte anonymisierte
+  Einkaufskopie. Sie ersetzt Lieferanten, Personen, Adressen, Freitexte,
+  Kostenstellen, Belegnummern und alle internen IDs durch konsistente
+  synthetische Werte. Projekt- und Positionsbeziehungen sowie Mengen, Preise,
+  Einheiten, Steuern und Status bleiben pruefbar; Zeitwerte werden mit ihren
+  Abstaenden in einen synthetischen Zeitraum ab 2035 verschoben. Der
+  Backend-Lauf akzeptiert diese Datei nur ausserhalb des Repositories und
+  blockiert unbekannte Felder, Rohidentitaeten oder unverschobene Datumswerte.
+- Import, technische Nachpruefung und produktive Pilotfreigabe sind jetzt drei
+  getrennte Entscheidungen. Erst die exakte Admin-Bestaetigung
+  `AUTHORIZE_PROCUREMENT_SERVER_ROLLOUT` erzeugt eine revisionsgesicherte,
+  auditierte Go-Freigabe. Mit `REVOKE_PROCUREMENT_SERVER_ROLLOUT` kann sie
+  jederzeit ebenfalls revisionsgesichert widerrufen werden. Der Widerruf
+  loescht keine Belege und die aktuelle Desktop-Version schaltet durch diese
+  Entscheidung allein weder automatisch auf den Server noch vom lokalen
+  Workspace weg.
+- Am 30.07.2026 wurde die gemeinsame Backend-Basis fuer Angebotspipeline und
+  Kapazitaetsbedarf gehaertet. Alle `/quotes`-Routen erhalten den validierten
+  Mandantenkontext genau einmal vor der Router-Ausfuehrung. Pipeline-Aenderungen
+  sind fuer Admin, Manager und Benutzer erlaubt; Pipeline-Einstellungen nur
+  fuer Admin und Manager. Gast oder fehlende/ungueltige Rolle bleibt
+  schreibgeschuetzt.
+- Forecasts und Pipeline-Einstellungen liefern eine `updatedAt`-Revision.
+  PATCH-Anfragen muessen den zuletzt gelesenen Stand als `expectedUpdatedAt`
+  mitsenden. Veraltete Revisionen sowie parallele Erstanlagen werden mit HTTP
+  409 abgewiesen, statt neuere Daten zu ueberschreiben. Die bedingte
+  Aktualisierung und Historieneintraege laufen in einer Transaktion.
+- Die Zuordnung lokaler Pipeline-Angebote wird mit `schemaVersion: 1` ueber
+  einen mandantengefilterten, rein lesenden Server-Preview berechnet. Nur eine
+  eindeutige ID- oder Angebotsnummern-Zuordnung ohne vorhandenen Forecast gilt
+  als sicher uebertragbar. Kunden-, Betrag- und Gueltigkeits-Treffer bleiben
+  manuelle Hinweise; Mehrfachzuordnungen werden blockiert. Der Browser
+  entscheidet diese Zuordnung nicht mehr anhand eines vollstaendigen
+  Serverbestands.
+- Am 31.07.2026 wurde der Fresh-Deploy aller vier Backend-Migrationen in einem
+  eigenen PostgreSQL-18-Wegwerfcluster erfolgreich abgenommen. Der Test startet
+  den gebauten Quote-Service und bestaetigt parallele Erstanlagen und
+  Folgeaenderungen mit jeweils genau einem Erfolg und einem HTTP 409.
+  Angebotsnummern sind jetzt je Organisation eindeutig; zusammengesetzte
+  Fremdschluessel blockieren mandantenfremde Forecast-, Kapazitaets- und
+  Historienverknuepfungen. Zwei erfolgreiche Aenderungen wurden im gemeinsamen
+  Prisma-Outbox-Schema persistiert.
+- Die Desktop-Pipeline bleibt weiterhin local-first. Eine Umschaltung auf
+  gemeinsame Serverdaten erfolgt erst nach einer gesicherten Abnahme der
+  Vorschau mit einer realen Kopie lokaler Angebote. Es
+  existiert damit noch keine behauptete Web-/Desktop-Synchronisierung.
+- Automatisierte Playwright-Smokes verwenden den dedizierten Port `4173` und
+  starten immer einen eigenen Vite-Prozess. Eine parallel geoeffnete manuelle
+  Vorschau auf `5173` wird nicht mehr als Testserver wiederverwendet und kann
+  das Qualitaetsgate daher nicht unbemerkt unterbrechen.
+- Der lokale Windows-Unpacked-Build ist gegen einen kurzzeitigen
+  `EPERM`-/`EBUSY`-Lock beim Umbenennen des frisch entpackten Electron-Ordners
+  gehaertet. `app-builder-lib` `26.15.7` enthaelt Rename-Retries und danach
+  einen Copy/Delete-Fallback fuer den vollstaendig extrahierten Buildordner.
+  `scripts/patch-electron-builder-windows.cjs` prueft diese Schutzmechanismen
+  anhand konkreter Codemarker und bricht bei unbekannten Versionen bewusst ab.
+  Der Fallback wurde im lokalen Installer-Gate bei einem realen `EPERM`-Lock
+  erfolgreich durchlaufen.
+- Die LV-Pruefansicht erlaubt die kontrollierte Korrektur von Kurztext, Menge,
+  Einheit und Positionsart. Geaenderte Positionen muessen erneut geprueft
+  werden, bevor ein Angebotsentwurf angelegt werden kann. Die Kalkulationstabelle
+  bleibt auf kleinen Breiten in einem eigenen horizontalen Scrollbereich.
+- GAEB DA XML kann lokal aus `.x83`, `.x84` und `.xml` eingelesen werden. Der
+  Adapter uebernimmt Ordnungszahlen, Kurztexte, Mengen, Einheiten und vorhandene
+  Preise in denselben LV-Pruefflow. Binaere GAEB-Altformate werden mit einer
+  klaren Meldung abgewiesen und nicht als Text geraten.
+- Strukturierte LV-Tabellen aus CSV, XLS und XLSX werden lokal ueber die
+  vorhandene Tabellenbibliothek gelesen. Das kontrollierte Mapping erkennt OZ,
+  Kurztext, Langtext, Menge, ME, EP, GB und Positionsart; unpassende Tabellen
+  werden ohne geratenen Import abgewiesen. Die Excel-Bibliothek wird erst bei
+  der Dateiauswahl als separater Lazy-Chunk geladen.
+- Der lokale Bankimport verarbeitet neben CSV jetzt ISO-20022-Kontoauszuege im
+  Format CAMT.053. XML mit DTD/Entities, falsche CAMT-Dokumente, Dateien ueber
+  5 MB und Fremdwaehrungsumsaetze werden nicht als EUR-Umsaetze uebernommen.
+  CSV und CAMT nutzen dieselben Fingerabdruecke, Matching-Regeln und lokalen
+  Zuordnungen.
 
 ## Beta-Ziel
 
@@ -17,7 +178,14 @@ Supabase, Backend-API oder Cloud-Synchronisierung.
 - Kalender
 - Kunden
 - Dokumente
+- Einkauf und Lieferungen
+- Teilwareneingänge und Lieferantenrechnungen mit Drei-Wege-Abgleich
+- Rollen und Berechtigungen
 - Einstellungen
+
+Im lokalen Beschaffungsfluss werden Wareneingänge positionsbezogen erfasst,
+als Projekt-Istkosten übernommen und gegen Lieferantenrechnungen abgeglichen.
+Unbelegte Mengen bleiben für Freigabe und Zahlung gesperrt.
 
 Experimentelle Demo-, Admin- und Integrationsbereiche sind nicht Teil der
 sichtbaren Beta-Oberflaeche.
@@ -29,6 +197,449 @@ verbindliche Umsetzungsrahmen steht in
 deshalb nur als lokale Beta fuer Datenerfassung, Drucklayout, Exportpruefung
 und manuelle QA beschrieben werden, nicht als rechts- oder steuerlich
 abgenommene Buchhaltungsloesung.
+
+Ein eigener Produktstrang fuer professionelle LV- und Angebotskalkulation ist
+in `docs/OFFER_LV_CALCULATION_ROADMAP.md` dokumentiert. Ziel ist ein starkes
+Angebotswerkzeug fuer grosse Leistungsverzeichnisse, z. B. Stahlbau-,
+Schlosser-, Ausbau- oder TGA-LVs von grossen GU-/Industrieprojekten. PDF-,
+GAEB- und Tabellenimport, Kalkulationsrezepte, lokale Erfahrungswerte und
+Planmengenpruefung sind inzwischen kontrolliert in den sichtbaren Angebotsflow
+eingebunden. Vollautomatische KI-Preisfreigabe und unbeaufsichtigte
+Planmengenermittlung bleiben bewusst ausserhalb der Beta.
+
+Am 30.07.2026 wurde der reale Firmenbestand `Kalkulationen 2026` rein lesend
+inventarisiert. Von 127 erkannten Projektpaketen enthalten 24 bereits LV,
+primaere Kalkulation und Plan-PDF. `src/domain/companyArchive.ts` bildet die
+erste sichere Klassifikationsschicht: Sicherungskopien, `.xlk`, Kopien, leere
+Dateien und Ordnervorlagen werden ausgeschlossen; jedes potentielle
+Lernprojekt bleibt `requiresReview`. Eine sichtbare Ordnerauswahl oder
+automatische Uebernahme von Archivpreisen ist damit noch nicht aktiviert.
+
+Am 12.07.2026 wurde als erster technischer Baustein der LV-Domain-Parser
+`src/domain/tenderLv.ts` ergaenzt. Er strukturiert extrahierten LV-Text in
+Projekt-/LV-Metadaten, Titel, Ordnungszahlen, Positionen, Mengen, Einheiten
+und Bedarfspositionen. Der Baustein ist inzwischen ueber den lokalen
+PDF-/LV-Import, die Prueftabelle und die Kalkulationsmaske mit dem sichtbaren
+Angebotsflow verbunden.
+
+Ebenfalls am 12.07.2026 wurde `src/domain/tenderCalculation.ts` als
+Kalkulationskern ergaenzt. Er berechnet aus Material, Lohnstunden, Lohnsatz,
+Geraet, Nachunternehmer, Gemeinkosten, Risiko und Marge reproduzierbare
+Einheitspreise, Positionssummen, Hauptsumme und getrennte Bedarfspositionssumme.
+Damit ist die spaetere LV-Kalkulationsmaske fachlich vorbereitet, ohne schon
+eine sichtbare automatische Preisfreigabe anzubieten.
+
+Am 12.07.2026 wurde mit `src/domain/tenderLearning.ts` der erste lokale
+Erfahrungswerte-Baustein ergaenzt. Angenommene Kalkulationsansaetze koennen als
+Quelle fuer spaetere LV-Positionen normalisiert werden; Vorschlaege entstehen
+deterministisch aus Textaehnlichkeit, Einheit und Positionsart und werden immer
+mit Quelle, Score und Konfidenz ausgegeben. Damit ist der "selber lernende"
+Angebotsflow vorbereitet, ohne externe KI, Cloud-Upload oder automatische
+Preisfreigabe einzufuehren.
+Die Vorschlagsbewertung ist inzwischen konservativ gehaertet: Abweichende
+Einheiten oder Positionsarten sowie Notizpositionen werden vollstaendig
+ausgeschlossen. Mindestens ein gemeinsamer technischer Begriff ist Pflicht;
+allgemeine Ausfuehrungswoerter reichen nicht fuer einen Erfahrungswert.
+Erfahrungswerte zeigen ausserdem ihren Preisstand als `aktuell`, `pruefen` oder
+`veraltet`. Ab 181 Tagen ist hoechstens mittlere, nach 365 Tagen nur niedrige
+Konfidenz moeglich. Ungueltige Quelldaten werden verworfen; alte Werte bleiben
+mit Quelle und Alter sichtbar und werden nicht automatisch fortgeschrieben.
+Bei mindestens drei fachlich vergleichbaren Erfahrungswerten zeigt die App den
+Median der berechneten Einheitspreise. Ein Vorschlag mit mehr als 35 Prozent
+Abweichung wird als `Preisausreisser` markiert und auf niedrige Konfidenz
+begrenzt. Mit weniger Quellen wird ausdruecklich keine belastbare Preisbandbreite
+behauptet.
+Deutsche Umlaute und ae/oe/ue/ss-Schreibweisen werden im lokalen
+Textaehnlichkeitsvergleich normalisiert. Damit finden echte LV-Texte wie
+`Geländer` dieselben kontrollierten Erfahrungswerte wie ASCII-Schreibweisen
+aus GAEB-, Excel- oder PDF-Importen.
+Die Erfahrungswerte sind seitdem als `tenderExperiences` Teil des gemeinsamen
+lokalen Workspace-Datenvertrags und werden dadurch mit der normalen
+Datensicherung transportiert. Sichtbare Modul-Collections bleiben getrennt,
+damit der Lernspeicher nicht als normale CRUD-Seite, Route oder Navigation
+auftaucht.
+Zusaetzlich fuehrt `src/domain/tenderQuoteDraft.ts` berechnete LV-Positionen in
+das bestehende Angebotspositionsformat `CommercialLineItem` ueber. Damit kann
+ein spaeterer Importflow aus einem LV einen lokalen Angebotsentwurf mit
+Positionszeilen, Projekt-/LV-Kontext und Warnungen erzeugen, ohne ein zweites
+Angebotsmodell aufzubauen.
+Mit `src/domain/tenderImportSession.ts` gibt es seitdem auch einen kontrollierten
+Zwischenstand fuer den spaeteren sichtbaren Importflow: LV-Text wird geparst,
+explizite Kalkulationsansaetze werden angewendet, Erfahrungswerte werden mit
+Quelle gesammelt und erst nach ausdruecklicher Freigabe uebernommen.
+Die Angebotsseite enthaelt nun eine erste sichtbare Importflaeche
+`Angebot aus LV vorbereiten`: Eingefuegter LV-Text wird zuerst lokal geprueft.
+Die Vorschau zeigt LV-/Projektkontext, erkannte Positionen, Bedarfspositionen,
+Entwurfssumme und Pruefhinweise. Erst danach kann ein lokaler, editierbarer
+Angebotsentwurf angelegt werden. Ohne freigegebene Kalkulationsansaetze bleiben
+Einheitspreise bei 0 und die App meldet, dass Positionen und Kalkulation zu
+pruefen sind.
+Seit dem naechsten Schritt koennen in dieser Pruefansicht pro erkannter
+LV-Position Material, Lohnstunden, Lohnsatz, Geraet, Nachunternehmer,
+Gemeinkosten, Risiko und Marge erfasst werden. `LV pruefen` berechnet daraus
+die Entwurfssumme neu; `Angebotsentwurf anlegen` uebernimmt diese Werte als
+lokale Angebotspositionen.
+Kalkulierte LV-Positionen werden beim Anlegen des Entwurfs zusaetzlich als
+lokale `tenderExperiences` gespeichert, sofern ein echter Kostenansatz
+vorhanden ist. Leere Nullpreis-Positionen werden nicht als Erfahrungswert
+uebernommen. Dadurch koennen spaetere aehnliche LV-Positionen Vorschlaege aus
+dem eigenen lokalen Verlauf erhalten.
+Diese Vorschlaege werden in der LV-Pruefansicht jetzt sichtbar mit Quelle,
+Konfidenz und Score angezeigt und koennen per `Vorschlag uebernehmen` in die
+Kalkulationsfelder geschrieben werden. Danach berechnet `LV pruefen` die
+Entwurfssumme aus dem uebernommenen Ansatz neu.
+Seit 13.07.2026 koennen gepruefte Kostenansaetze direkt als lokale
+Kalkulationsvorlage gespeichert werden. Vorlagen liegen im bestehenden
+`tenderExperiences`-Vertrag, werden bei erneutem Speichern stabil aktualisiert
+und erscheinen in spaeteren aehnlichen LV-Positionen als bewusst zu
+uebernehmender Vorschlag. Eine zweite Preisbibliothek wurde nicht eingefuehrt.
+Die Angebotsseite enthaelt dafuer nun auch eine kompakte Verwaltung mit Suche,
+Gewerk, Bearbeitung aller Kalkulationswerte, Tastatursteuerung und
+bestaetigtem Loeschen. Aenderungen bleiben nach Reload erhalten.
+Der lokale PDF-Export wird inzwischen per dynamischem Import erst beim Export
+eines Angebots oder einer Rechnung geladen. Seit 23.07.2026 wird auch die
+umfangreiche sichtbare Einstellungsoberflaeche als eigener Lazy-Chunk geladen,
+waehrend Speicher-, Backup-, Audit-, Bank- und Drucklogik weiterhin nur einmal
+in `SettingsPage` verdrahtet ist. Danach wurde das Dashboard nach demselben
+Muster als praesentationsnaher Lazy-Chunk ausgelagert; Kennzahlen und
+Store-Zugriffe bleiben im bestehenden `DashboardPage`-Pfad. Anschliessend
+wurden die sechs Modul-Zusammenfassungen fuer Projekte, Kunden, Angebote,
+Rechnungen, Kalender und Dokumente in eine gemeinsame Lazy-Komponente
+ausgelagert und der alte doppelte Summary-Code aus `WebApp.tsx` entfernt. Der
+Hauptchunk ist dadurch von 500.968 ueber 484.238, 482.390 und 471.360 auf
+469.490 Byte gesunken. Die Drucklayout-Vorschau nutzt jetzt denselben
+ausgelagerten Settings-Bereich und die gemeinsame Print-Layout-Funktion.
+Zusätzlich wurde die doppelte Positionsvorschau in Angebots- und
+Rechnungslisten in eine gemeinsame kleine Komponente verschoben; der Hauptchunk
+liegt danach bei 469.300 Byte. Kundenkontaktdaten und Dokument-Dateistatus
+werden ebenfalls durch kleine gemeinsame Darstellungskomponenten ausgegeben;
+Bearbeiten, Persistenz und Dateizugriffe bleiben unverändert im bestehenden
+Produktpfad. Durch die kleinen Komponenten-Grenzen liegt der Hauptchunk aktuell
+bei 469.440 Byte. Der Einstellungs-Chunk umfasst 20.450 Byte, der
+Dashboard-Chunk 2.850 Byte und der Modulsummary-Chunk 10.960 Byte.
+Die lesenden Angebots- und Rechnungskonditionen sind ebenfalls aus der grossen
+Entity-Liste herausgeloest. Warnungen und Pflichtfeldstatus stammen weiterhin
+aus den bestehenden zentralen Prueffunktionen; Speichern, Finalisieren,
+Zahlungsstatus und Mahnlogik wurden nicht dupliziert. Nach dieser
+Komponentengrenze liegt der Hauptchunk bei 469.720 Byte.
+Der gemeinsame Listenzeilenkopf mit Titel, Status, Metadaten und lokalem
+Kunden-/Projektkontext ist ebenfalls zentralisiert. Dashboard und Kernlisten
+verwenden damit dieselben Statusfarben; der Kontext wird pro Zeile nur einmal
+aufgeloest. Der Hauptchunk liegt danach bei 469.870 Byte.
+Die rechte Bedienleiste der Kernlisten ist als gemeinsame responsive
+UI-Komponente gekapselt. Sie rendert nur die vom Produktcontroller erlaubten
+Status-, Zuordnungs-, Export-, Druck-, Rechnungs-, Gutschrift-, Mahn-,
+Dokument- und Loeschaktionen; die fachlichen Freigaberegeln und Handler bleiben
+einmalig in `WebApp.tsx`. Der Hauptchunk liegt nach dieser UI-Grenze bei
+470.700 Byte.
+Auch die gemeinsame Modul-Werkzeugleiste fuer Anlegen, Suche, Statusfilter,
+Sortierung sowie Dokumentimport und -verlinkung ist praesentationsnah
+ausgelagert. Entwurf, Filterzustand, Sortierung und Aktionen bleiben einmalig
+in `EntityPage` verdrahtet. Der Hauptchunk liegt danach bei 471.190 Byte.
+Der gemeinsame Basisteil des Listeneintrags-Editors mit Titel, Beschreibung,
+Betrag, Tastatursteuerung, Positionszeilen und Fehlermeldung ist ebenfalls als
+kontrollierte UI-Komponente ausgelagert. Validierung, Speichern und
+Abbrechen bleiben in `EntityList`. Der Hauptchunk liegt danach bei 471.610
+Byte.
+Am 23.07.2026 wurde `react-router-dom` zusammen mit `react-router` von der
+betroffenen Version 6.30.4 auf 7.18.1 aktualisiert. Die in React Router 7
+ueberfluessigen Future-Flags wurden entfernt; der sichtbare Hash-Router und der
+reduzierte Desktop-Beta-Routenumfang bleiben unveraendert. `npm audit` meldet
+danach keine Schwachstellen. Der Hauptchunk liegt mit React Router 7 bei
+471.540 Byte; der gemeinsame React-/Router-Chunk liegt bei 263.420 Byte.
+Kundenkontaktfelder und Angebotskonditionen sind als kontrollierte
+Spezialeditoren aus `EntityList` herausgeloest. Die bestehenden State-Objekte,
+Datums- und Wertevalidierungen sowie Save-/Export-/Druckpfade bleiben
+unveraendert. Der Hauptchunk liegt danach bei 471.710 Byte.
+Der Editor fuer Rechnungspflichtangaben ist nun ebenfalls als kontrollierte
+UI-Komponente gekapselt. Alle Feldwerte laufen weiterhin durch denselben
+`editingInvoiceFields`-State und denselben Update-Handler; Pflichtfeld-,
+Nummern-, Datums-, Steuer- und Skontopruefungen bleiben einmalig in
+`EntityList`. Der Hauptchunk liegt danach bei 471.790 Byte.
+Der groesste JavaScript-Chunk ist aktuell das nur bei Bedarf geladene
+Excel-Modul mit 499.549 Byte und bleibt unter dem harten Limit von 512.000
+Byte. Weitere grosse Oberflaechen sollen nach demselben Muster getrennt werden.
+Seit 13.07.2026 kann derselbe gepruefte LV-Zwischenstand als versionierte
+JSON-Pruefdatei oder Excel-kompatible CSV-Datei exportiert werden. Beide
+Ausgaben enthalten korrigierte Positionen, LV-Quellenpreise,
+Kalkulationsansaetze, berechnete Einheitspreise und Summen sowie Warnungen.
+Nach einer Positionsaenderung bleibt der Export gesperrt, bis `Aenderungen
+pruefen` den Zwischenstand neu berechnet hat. CSV-Textzellen sind gegen
+Tabellen-Formelinjektion abgesichert.
+Ebenfalls seit 13.07.2026 bietet der Tabellenimport kontrollierte Profile fuer
+Standard-LVs sowie typische Goldbeck- und MBN-Spaltenbezeichnungen. Die Profile
+koennen automatisch erkannt oder bewusst ausgewaehlt werden. Nicht passende
+Kopfzeilen werden abgewiesen; dabei wird ein alter Import-Zwischenstand geleert,
+damit er nicht irrtuemlich als neue Datei weiterverarbeitet wird. Die
+Auftraggeberprofile muessen vor einer breiten Freigabe noch mit realen,
+versionierten Beispieldateien der jeweiligen Exportvarianten erweitert werden.
+Seit 13.07.2026 koennen unbekannte Tabellenkopfzeilen zusaetzlich ueber eigene
+lokale Profile zugeordnet werden. Der Editor verwaltet Name, Auftraggeber und
+Aliasse fuer alle acht LV-Spalten, validiert die Pflichtzuordnung und ist per
+Enter/Escape bedienbar. Eigene Profile werden im bestehenden Workspace
+normalisiert, mit Backup/Restore gesichert und koennen eingebaute Profile weder
+ueberschreiben noch loeschen. Wird ein aktives eigenes Profil geloescht, faellt
+der Import automatisch auf `Automatisch erkennen` zurueck.
+Grosse gepruefte LVs koennen nun nach OZ, Kurztext, Langtext und Einheit
+durchsucht werden. Zusaetzliche Arbeitsfilter zeigen gezielt Positionen ohne
+Kalkulation, mit Pruefhinweis, Bedarfspositionen oder bereits kalkulierte
+Positionen. Die Trefferzahl bleibt sichtbar und ein gemeinsamer Reset entfernt
+Suche und Statusfilter ohne Positionsdaten zu veraendern.
+Vorhandene lokale Kalkulationsvorlagen koennen nun auf mehrere ausgewaehlte
+LV-Positionen angewendet werden. Eine Sicherheitsabfrage weist auf das
+Ueberschreiben bestehender Werte hin. Nur Positionen mit passender Einheit und
+Positionsart werden uebernommen; inkompatible Positionen werden gezaehlt und
+uebersprungen. Danach sperrt der ungepruefte Kalkulationsstand Export und
+Angebotsanlage bis zur erneuten Berechnung.
+Excel-gestuetzte Schnellkalkulationsvorlagen erkennen deutsche
+Anfragebegriffe nun auch mit echten Umlauten, z. B. `Geländer`, `Länge`,
+`Höhe` oder `Außentreppe`. Der Abgleich normalisiert diese Schreibweisen auf
+die vorhandenen ASCII-Keywords und vermeidet damit eine zweite Vorlagenlogik.
+Bauuebliche Masse in Anfragen werden fuer diese Vorlagen ebenfalls
+normalisiert: `mm` und `cm` werden in Meter umgerechnet, `B x T` wird als
+Breite und Laenge/Ausladung uebernommen und Stueckzahlen wie `1 St` werden fuer
+Stueckvorlagen erkannt.
+Nullwerte, unlesbare Werte und unvollstaendige `B x T`-Paare bleiben gesperrte
+Pflichtfelder, statt halb erkannte Masse als Kalkulationsbasis zu verwenden.
+Unscharfe Angaben wie `ca.`, `circa`, `etwa` oder `~` werden sichtbar als
+Pruefhinweis gemeldet. Verweise auf `gem. Plan` oder `Planunterlagen` warnen
+ebenfalls und halten fehlende Masse als Pflichtfeld offen.
+Die Freigabe unterscheidet harte und pruefpflichtige Staende: Vollstaendige
+harte Werte koennen direkt vorbereitet werden, Circa-Werte markieren den
+Excel-Lauf als `mit Pruefung`, und die LV-Position bleibt bei Warnungen bis zur
+fachlichen Klaerung gesperrt.
+Die angezeigte Erkennungssicherheit wird konservativ gekappt: Offene
+Pflichtfelder koennen hoechstens 45 Prozent, pruefpflichtige Warnfaelle
+hoechstens 65 Prozent erreichen.
+Manuelle Korrekturen laufen durch dieselbe Validierung wie automatisch
+erkannte Werte. Leere, negative oder Nullwerte koennen Pflichtfelder nicht
+scheinbar erfuellen.
+Materialgueten und Oberflaechen wie `S235JR`, `S355JR`, `feuerverzinkt`,
+`FVZ`, `Pulverbeschichtung` oder `walzblank` werden auf die vorhandenen
+Vorlagenwerte normalisiert. Eindeutige Montageangaben werden als enthalten
+oder bauseits erkannt. Unklare Formulierungen wie `Montage nach Aufwand`
+bleiben ein offenes Pflichtfeld, erzeugen einen Pruefhinweis und koennen nicht
+ungeprueft an Excel uebergeben werden.
+Beschriftete Baustellenorte sowie Formulierungen wie `Montage in Augsburg`
+werden begrenzt erkannt. Deutsche Ortsnamen mit Umlauten und Bindestrichen
+bleiben erhalten; nachfolgende Kalkulationsangaben werden nicht als Teil des
+Ortes uebernommen.
+Automatisch erkannte, manuell geaenderte und fehlende Werte werden jetzt an
+den Eingabefeldern und in der Excel-Zellzuordnung mit ihrer Herkunft gezeigt.
+Die Kalkulationsstation ist als eigener Lazy-Chunk in die sichtbare lokale
+Angebotsroute eingebunden; es entsteht keine parallele Angebotsseite.
+Sichtbare Bezeichnungen, Hinweise und generierte LV-Texte der Station wurden
+auf korrektes Deutsch mit Umlauten umgestellt. Interne IDs, Parser-Keywords
+und vorhandene Workbook-Dateinamen bleiben kompatibel.
+Die beiden sichtbaren Aktionen erzeugen jetzt echte lokale Dateien. Die
+Excel-Uebergabe schreibt typisierte Eingaben in die definierten Zellen,
+bereitet Rueckgabe-Zellen vor und dokumentiert Herkunft, Pruefhinweise sowie
+LV-Text auf einem zweiten Blatt. Der LV-Text kann separat heruntergeladen
+werden. Die Arbeitsmappe enthaelt nun ein versioniertes, transparentes
+Kalkulationsmodell ohne vorbelegte Preise. Materialkosten, Lohnstunden,
+Lohnsatz, Geraet, Nachunternehmer, Gemeinkosten, Risiko und Marge werden je
+Einheit eingegeben. Die Formeln entsprechen dem lokalen Kalkulationskern und
+berechnen direkte Kosten, Zuschlagsbetraege, Einheitspreis und Gesamtpreis.
+Firmenspezifische Preislisten und abweichende Zuschlagsmodelle bleiben ein
+bewusst zu pruefender Vorlagenschritt.
+Unter `Einstellungen > Kalkulationsstammdaten` koennen jetzt Lohnsatz,
+Gemeinkosten, Risiko und Marge lokal gepflegt werden. Neue Excel-Uebergaben
+tragen diese Werte als sichtbare, weiterhin aenderbare Vorschlaege ein.
+Material, Geraet und Nachunternehmer bleiben positionsbezogen. Der Wert 0
+bedeutet bewusst `nicht vorbelegen`. Die Stammdaten sind Teil von Backup-Schema
+3; alte Sicherungen ohne dieses Feld werden mit leeren Kalkulationswerten
+wiederhergestellt.
+Berechnete `.xlsx`-Arbeitsmappen lassen sich nun lokal zuruecklesen. Die
+Station zeigt EK, VK, Einheitspreis und Gesamtpreis, meldet fehlende
+Rueckgabe-Zellen und warnt bei einer Abweichung zwischen Menge mal
+Einheitspreis und Gesamtpreis. Dateien ueber 10 MB, andere Formate und
+abweichende Vorlagenkennungen werden blockiert. Der komplette Rueckweg wurde
+mit einer lokal erzeugten und befuellten Arbeitsmappe im sichtbaren
+Angebotsarbeitsplatz geprueft.
+Eine vollstaendige und widerspruchsfreie Excel-Rueckgabe kann jetzt bewusst als
+normaler lokaler Angebotsentwurf uebernommen werden. Die Station baut genau eine
+`CommercialLineItem`-Position und uebergibt sie an denselben Workspace-Speicher
+wie manuell oder aus einem LV angelegte Angebote. Warnungen, fehlende Werte und
+Abweichungen zwischen Menge, Einheitspreis und Gesamtpreis sperren die
+Uebernahme. Derselbe eingelesene Stand kann nur einmal uebernommen werden; das
+neue Angebot bleibt nach Reload erhalten und nutzt die vorhandenen Bearbeiten-,
+Export-, Druck- und Rechnungsflows.
+Die komplette LV-Positionstabelle mit Suche, Arbeitsfiltern, Auswahl,
+Massenanwendung und Kalkulationsfeldern liegt nun in einem eigenen lazy
+geladenen UI-Chunk. Der normale App-Start laedt diese schwere Arbeitsflaeche
+erst, wenn eine LV-Pruefung sichtbar wird.
+
+Am 14.07.2026 wurden zwei weitere reale Goldbeck-Anfragen aus dem lokalen
+LV-Testbestand technisch und visuell geprueft. Die dreiseitige
+Qualitaetsbeschreibung `BI2291` enthaelt fuer Aufstiegsleitern nur den Verweis
+`Hoehe gem. Planunterlagen`; das neunseitige LV `BN0180` enthaelt dagegen
+konkrete Pruefmengen fuer Gelaender, Handlaeufe und Leitern der Haeuser A-H.
+Beide PDFs enthalten selbst keine Lage-, Grundriss- oder Detailplaene. Die App
+darf deshalb ohne separat importierte Planquelle keine Planmenge behaupten.
+
+Als erster sicherer Planabgleich ist `src/domain/tenderPlanQuantity.ts`
+umgesetzt und in die LV-Prueftabelle eingebunden. Pro Position lassen sich
+Planname, Plannummer, Revision, Seite und eine manuell ermittelte Planmenge
+erfassen. Erst eine ausdruecklich bestaetigte Messung mit Revision erzeugt den
+Status `stimmt ueberein` oder eine absolute/prozentuale Abweichung. Unbekannte
+oder veraltete Revisionen, unpassende Einheiten und ungepruefte Vorschlaege
+werden nicht als bestaetigte Planmenge verwendet. Die ausgeschriebene LV-Menge
+bleibt immer als eigene Quelle erhalten.
+
+Bestaetigte Abweichungen erzeugen nun einen sichtbaren Mengen-Vorschlag in der
+LV-Zelle. Die App schreibt die Planmenge weiterhin nicht automatisch in die
+LV-Menge; Nutzer koennen sie nur ueber `Planmenge ins LV uebernehmen` bewusst
+in das Mengenfeld uebertragen. Unbestaetigte oder automatische Vorschlaege
+bleiben fuer diese Aktion gesperrt.
+
+Plan-PDFs und bestaetigte Messbelege werden nun dauerhaft ueber den gemeinsamen
+Workspace gespeichert. Der Datensatz enthaelt einen stabilen LV-Schluessel,
+eine inhaltsbasierte Dokument-ID, Revision, Seite, Menge, Kalibrierung und
+Messpunkte. Beim erneuten Import desselben LV wird der letzte Beleg der Position
+wieder angezeigt. In Electron wird die PDF-Datei in den bestehenden lokalen
+Dokumentspeicher kopiert und dadurch vom vorhandenen Dokument-Backup erfasst;
+im Browser bleibt es bewusst bei Metadaten und Messbeleg ohne Dateikopie.
+Eine erste kontrollierte Vektorerkennung fuer gerade, gestrichene PDF-Pfade ist
+umgesetzt. Nach einer gueltigen Seitenkalibrierung erscheinen erkannte Pfade als
+auswaehlbare Laengenvorschlaege. Nahe Kalibrier- und Laengenmesspunkte rasten an
+Vektorendpunkten ein. Erst die bewusste Auswahl uebernimmt Punkte und Menge als
+`method: vector` mit mittlerer Konfidenz; die normale Pruefung und Bestaetigung
+bleiben Pflicht. Fuer `m2` werden zusaetzlich geschlossene, gerade und
+geometrisch gueltige Konturen als kalibrierte Flaechenvorschlaege angeboten.
+Kurven, selbstschneidende Flaechen, reine Fuellungen, uebergrosse
+Operatorlisten und nicht kalibrierte Werte werden konservativ ausgeschlossen.
+Geschlossene Konturen erscheinen nicht als Laengenvorschlag. Eine automatische
+Zuordnung zu LV-Positionen ist weiterhin nicht umgesetzt. Fuer `St` gruppiert
+die App ausserdem mindestens zwei geometrisch
+identische, geschlossene Vektorkonturen verschiebungsunabhaengig als
+Symbolvorschlag. Nur nach bewusster Auswahl werden die Mittelpunkte als
+Zaehlnachweis markiert und die Anzahl als `method: vector` uebernommen. Einzelne
+oder abweichende Konturen werden nicht mitgezaehlt. Einfache identische Konturen
+werden unabhaengig vom Drehwinkel gruppiert; Spiegelungen und Skalierungen
+bleiben bewusst ausgeschlossen. Doppelte Schlusspunkte aus verschiedenen
+PDF-Zeichenoperationen werden normalisiert. Jedes vorgeschlagene Vorkommen kann
+vor dem Speichern einzeln ab- und wieder angewaehlt werden. Menge, Messpunkte und
+Nachweis verwenden ausschliesslich die gepruefte Auswahl.
+
+Der sichere Datenvertrag fuer solche spaeteren Vektor-/OCR-Vorschlaege ist
+vorbereitet: automatische Messungen erhalten stabile IDs, Quelle, Konfidenz und
+Planstand, bleiben aber immer `proposed`. Der Vergleichskern behandelt sie
+dadurch als `Pruefung erforderlich`, bis ein Nutzer den Beleg manuell
+bestaetigt.
+
+Als automatische Analysebausteine existieren ein lokaler PDF-Textlayer-Analyzer
+und eine manuell gestartete Bild-OCR fuer explizite Planmengen. Die OCR rendert
+die aktuelle Planseite in einem eigenen, auf 3000 x 2200 Pixel begrenzten
+hochaufgeloesten Arbeitsbild und verwendet Tesseract mit lokal paketiertem
+deutschem Sprachmodell, Worker und WASM-Core; waehrend der Erkennung ist kein
+CDN-Zugriff erforderlich. Ein sichtbarer `OCR abbrechen`-Flow beendet den Worker
+und verwirft spaete Ergebnisse. Optional kann ein rechteckiger `OCR-Bereich`
+direkt im Plan markiert und die OCR-Ausrichtung auf 0, 90, 180 oder 270 Grad
+gesetzt werden. Nur der Ausschnitt wird erkannt; der Nachweis nennt Bereich und
+Ausrichtung. Beide Wege erkennen kontrollierte Hinweise wie
+`Anzahl: 8 St`, `Gesamtlaenge: 278,5 m` oder `Flaeche: 12,25 m2`, filtern nach
+passender LV-Einheit und erzeugen daraus nur OCR-/Textvorschlaege. Die Quellen
+erscheinen getrennt als `Textvorschlaege aus PDF` und
+`OCR-Vorschlaege aus Planbild`; jeder Treffer zeigt seine Sicherheit.
+Echte deutsche OCR-Zeichen wie `Länge`, `Fläche`, `Stück`, `m²` und `m³`
+werden vor dem Mengenabgleich auf die lokalen LV-Einheiten normalisiert.
+Treffer derselben Einheit werden zusaetzlich mit technischen Begriffen aus
+Titel und Langtext der LV-Position abgeglichen. Die UI zeigt `Positionsbezug:
+Stark`, `Teilweise` oder `Kein eindeutiger Positionsbezug` und sortiert den
+fachlich naechsten Treffer zuerst. Dieser lokale Begriffsabgleich ist nur eine
+Ranghilfe und keine automatische fachliche Freigabe.
+Ein kleiner kontrollierter Metallbau-Wortschatz beruecksichtigt dabei
+eindeutige Gleichbegriffe wie `Gelaender`, `Absturzsicherung` und `Umwehrung`.
+Umlaut- und ae/ue-Schreibweisen werden normalisiert; Aliase derselben
+Bauteilgruppe erhoehen die Trefferstaerke nur einmal.
+Mehrere starke Treffer werden als nicht eindeutige Zuordnung gemeldet. Ein
+einzelner starker Treffer, reine Teiltreffer und fehlender Positionsbezug haben
+jeweils eigene Hinweise. Bei Uebernahme wird die sichtbare Zuordnungsbegruendung
+im Nachweis gespeichert; sie ersetzt nicht die manuelle Planpruefung.
+Nutzer koennen einen Vorschlag als Messwert uebernehmen, muessen ihn aber
+weiterhin ueber die normale LV-Zeile mit Revision und Bestaetigung pruefen.
+Vorschlaege werden nicht automatisch in die bestaetigte Planmenge eingerechnet.
+Wenn ein Textvorschlag uebernommen wird, speichert die App ihn als lokalen
+Planbeleg mit `method: ocr`, Konfidenz und `review: proposed`. Damit bleibt die
+Herkunft nachvollziehbar; lokale Bild-OCR und Vektorvorschlaege nutzen denselben
+Pruefpfad. Scanqualitaet, Aufloesung und Planbeschriftung beeinflussen das
+OCR-Ergebnis, deshalb erfolgt keine automatische Mengenuebernahme.
+Die LV-Zelle kennzeichnet gespeicherte Belege sichtbar nach Herkunft und
+Pruefstatus, z. B. `Text-/OCR-Vorschlag` plus `Vorschlag, nicht geprueft` oder
+eine manuelle Messung plus `Geprueft`.
+Wenn fuer dieselbe LV-Position mehrere Planbelege vorliegen, zeigt die Zelle den
+bestaetigten aktuellen Beleg zuerst und listet weitere OCR-/Vektor- oder alte
+Belege unter `Weitere Planbelege`. Dadurch bleibt ein frueher Textvorschlag
+nach einer manuellen Bestaetigung nachvollziehbar, ohne die Hauptbewertung zu
+ueberschreiben.
+
+Ein einzelner aktiver Planbeleg kann nun nach einer Sicherheitsabfrage
+verworfen werden. Die App setzt ihn auf `review: rejected`, behaelt Quelle,
+Planstand und Messdaten als sichtbare Historie und schliesst ihn aus der
+Planmengensumme aus. Andere manuelle, OCR- oder Teilbereichsbelege derselben
+Position bleiben unveraendert.
+
+Am 16.07.2026 wurde der Mehrfachbeleg-Abgleich gegen Doppelzaehlungen gehaertet.
+Jeder Planbeleg kann jetzt als `Gesamtmenge der LV-Position` oder als
+`Teilmenge aus diesem Planbereich` gekennzeichnet werden. Nur ausdruecklich
+markierte Teilmengen werden addiert. Mehrere bestaetigte Gesamtmengen sowie
+eine Mischung aus Gesamtmenge und Teilmengen werden als Pruefkonflikt angezeigt
+und koennen nicht in die LV-Menge uebernommen werden. Bestehende Belege bleiben
+rueckwaertskompatibel und gelten als Gesamtmenge. Auswahl und Mengenart bleiben
+nach Reload und erneuter Bearbeitung erhalten.
+
+Ebenfalls am 16.07.2026 wurde die Planumfang-Pruefung ergaenzt. Teilmengen
+erhalten einen eindeutigen Bereichsnamen, z. B. `Haus A-D`, `Haus E-H` oder
+`Achse 1-4`. Optional wird pro LV-Position eine erwartete, kommagetrennte
+Bereichsliste gepflegt. Die LV-Zelle zeigt erwartete, bestaetigte und noch
+offene Bereiche. Fehlende, doppelte, unbenannte oder unerwartete Teilbereiche
+blockieren die Planmenge und deren Uebernahme ins LV. OCR-/Vektorvorschlaege
+gelten weiterhin nicht als abgedeckt, solange sie nicht bestaetigt wurden.
+
+Mehrere Teilmessungen koennen nun auch auf derselben PDF-Seite angelegt werden.
+`Weitere Teilmessung` uebernimmt Datei, Planstand und vorhandene
+Seitenkalibrierung, startet jedoch ohne Messpunkte des vorherigen Bereichs.
+Jeder bestaetigte Bereich erhaelt eine stabile bereichsbezogene Beleg-ID. Wenn
+ein bestehender Gesamtbeleg in eine Teilmenge umgewandelt wird, ersetzt die App
+den alten Entwurf gezielt; beim bewussten Hinzufuegen bleiben alle bereits
+bestaetigten Bereiche erhalten.
+
+Die erste grafische Kalibrierung und Messung ist seit 14.07.2026 sichtbar
+umgesetzt. Der Nutzer kann an einer LV-Position ein lokales Plan-PDF oeffnen,
+die Seite wechseln, eine bekannte Referenzstrecke markieren und anschliessend
+Laengen, Flaechen oder Stueckzahlen erfassen. Der Messwert wird zusammen mit
+Dateiname, Planname, Plannummer, Revision und Seite in den bestehenden
+Planvergleich uebernommen. PDF und Messdialog werden lazy geladen; der normale
+App- und LV-Start bleibt davon getrennt.
+
+Die Planansicht ist weiterhin ein manuell zu bestaetigendes Pruefwerkzeug.
+Gespeicherte Electron-PDFs lassen sich aus derselben LV-Position erneut
+oeffnen; Revision, Seite, Kalibrierung und Messpunkte werden wiederhergestellt
+und unter derselben Dokument-ID weiterbearbeitet. Bei manueller Dateiauswahl
+werden alte Punkte nur fuer dieselbe inhaltsbasierte PDF-ID uebernommen.
+Zoom, Fit und ein separates Verschieben-Werkzeug sind in der Planansicht
+umgesetzt. Der sichtbare Zoom reicht von 25 bis 300 Prozent; Messpunkte bleiben
+in stabilen PDF-Seitenkoordinaten gespeichert, sodass Zoom, Fit und Pan keine
+Messwerte veraendern. Automatische Planerkennung und eine produktionsreife
+Freigabe grosser Planstaende bleiben offen.
+
+Kalibrierungen derselben Planseite werden jetzt zusaetzlich als eigener
+lokaler Seitenbeleg gespeichert. Sobald eine weitere LV-Position dieselbe
+Plan-PDF, Seite und Revision nutzt, uebernimmt der Messdialog die vorhandene
+Referenzstrecke automatisch. Die neue Position behaelt eigene Messpunkte und
+einen eigenen Planpruefbeleg; alte Positionsmessungen werden dadurch nicht
+ueberschrieben.
+
+Neue Planrevisionen derselben LV-Position und Planidentitaet markieren aeltere
+Belege automatisch als `superseded`. Diese alten Belege bleiben im lokalen
+Workspace als Historie erhalten, werden aber nicht mehr in die aktuelle
+Planmenge eingerechnet. Die LV-Zelle zeigt einen Hinweis, wenn solche alten
+Planstaende vorhanden sind.
+
+Fuer grosse Planseiten speichert die Messgeometrie nun zusaetzlich einen
+Arbeitsbereich aus den gesetzten Messpunkten. Beim Wiederoeffnen wird dieser
+Bereich als Rechteck in der Planansicht markiert. Er dient der Orientierung und
+veraendert keine Laengen-, Flaechen- oder Stueckberechnung.
 
 Am 24.06.2026 wurde der erste Rechnungs-Compliance-Block umgesetzt:
 Rechnungen speichern jetzt lokale Pflichtangaben fuer leistendes Unternehmen,
@@ -103,6 +714,28 @@ Name, Verwendungszweck und Betrag; bereits vorhandene Umsaetze werden bei
 erneutem Import uebersprungen und in der Importmeldung ausgewiesen. Alte
 gespeicherte Umsaetze bleiben kompatibel, weil der Fingerabdruck beim Lesen
 nachberechnet wird.
+
+Am 29.07.2026 wurde derselbe sichtbare Bankimport um CAMT.053 erweitert und
+die bisherige CSV-Sonderlogik nach `src/domain/bankTransactions.ts`
+verschoben. Der lokale XML-Parser liest Buchungsdatum, Kredit/Debit,
+EUR-Betrag, Gegenpartei, Verwendungszweck und End-to-End-Referenz. DTD und
+Entities werden vor dem Parsen abgewiesen; ungueltige CAMT-Dokumente,
+Fremdwaehrungen und Dateien ueber 5 MB werden nicht als EUR-Umsaetze
+gespeichert. CSV und CAMT werden gemeinsam dedupliziert und ueber
+kontrollierte Matchingregeln abgeglichen.
+
+Der automatische Abgleich ist anschliessend in
+`src/domain/bankMatching.ts` isoliert und gehaertet worden. Nur positive
+Zahlungseingaenge duerfen Ausgangsrechnungen automatisch treffen. Eine exakte
+Rechnungsreferenz und der Bruttobetrag bilden die primaere Regel; ohne Referenz
+ist nur ein eindeutiger offener Kandidat mit identischem Kundennamen, Betrag und
+plausiblem Buchungsdatum zulaessig. Ausgaenge, Gutschriften, bereits bezahlte
+Rechnungen, Teilreferenzen und mehrdeutige Treffer bleiben zur manuellen
+Pruefung offen. Die verwendete Matchingregel wird am Umsatz gespeichert.
+Automatische und manuelle Zuordnungen sowie das Entfernen einer Zuordnung
+erzeugen nach erfolgreicher Umsatzspeicherung einen verketteten
+Rechnungs-Audit-Eintrag. Das Journal speichert dafuer nur Umsatzfingerabdruck,
+Zuordnungsart und Matchingregel, nicht Gegenpartei oder Verwendungszweck.
 
 Am 28.06.2026 wurde ein lokaler Rechnungs- und Audit-Export ergaenzt. Der
 Export enthaelt Rechnungen mit Pflichtfeldstatus, Nummernkreis, Audit-Journal,
@@ -279,6 +912,146 @@ lokal `reminderLevel`, setzt `reminderDate`, schreibt
 `invoice.reminder_recorded` ins Audit-Journal und nimmt die Mahndaten in
 Export, Druckansicht und Rechnungs-/Audit-Export auf.
 
+Nachkontrolle vom 29.07.2026: Der Uebergang vom Rechnungsentwurf zur
+finalisierten Rechnung wurde als harter Integritaets-Guard umgesetzt.
+Fehlende Pflichtangaben und ungueltige Rechnungswerte blockieren
+`Finalisiert`; `Bezahlt` ist erst nach erfolgreicher Finalisierung zulaessig.
+Workspace-Aenderungen werden vor der React-Zustandsaenderung persistiert.
+Steuerrelevante Rechnungsaktionen schreiben das Audit-Journal und den
+Workspace ueber einen gemeinsamen lokalen Commit-Helfer. Schlaegt das Journal
+fehl, wird der Workspace nicht geschrieben; schlaegt der Workspace fehl, wird
+das Journal auf den vorherigen Stand zurueckgesetzt. Ein gezielter
+Playwright-Fall prueft Pflichtfeldabweisung, Zahlung vor Finalisierung sowie
+beide Schreibfehlerrichtungen mit simuliertem `QuotaExceededError`.
+
+Die Nachkontrolle vom 29.07.2026 wurde auf den lokalen Bankabgleich erweitert.
+Automatischer Import, manuelle Zuordnung und Entfernen einer Zuordnung
+verwenden nicht mehr den alten nachgelagerten Audit-Einzelschreibpfad.
+Bankumsatz und zugehoerige Audit-Ereignisse werden gemeinsam vorbereitet.
+Ein Audit-Key-Fehler weist die Zuordnung ab; ein Bank-Key-Fehler setzt das
+vorbereitete Journal zurueck. Der bestehende vollstaendige Angebots-,
+Rechnungs- und Bankflow prueft beide Fehler mit unveraenderter Auswahl,
+persistiertem Umsatz und identischer Audit-Kette.
+
+Ein weiterer Integritaetsguard vom 29.07.2026 verhindert den stillen Neustart
+eines beschaedigten Audit-Journals. Der produktive Pfad prueft jetzt JSON-
+Struktur, jeden normalisierten Eintrag und die vollstaendige lokale Hash-Kette.
+Bei einem Fehler werden Rechnungs- und Bankabgleichsaenderungen sowie der
+lokale Backup-Export blockiert; der rohdatensparsame Supportbericht bleibt
+verfuegbar. Backup-Restore validiert das komplette Journal vor Bestaetigung
+und vor dem ersten Schreibvorgang. Playwright prueft eine hash-manipulierte
+Laufzeitkette und ein manipuliertes Backup. Der alte still-fehlertolerante
+`readAuditJournal()`-Zugang wurde entfernt.
+
+Der Fail-closed-Integritaetsguard vom 29.07.2026 umfasst jetzt auch
+`bauplan_beta_bank_transactions`. Der alte Leser, der Parse- und
+Strukturfehler still als leere Liste behandelte, wurde entfernt. Eine
+gemeinsame Domain-Pruefung erkennt ungueltige Struktur, Fremdwaehrung,
+ungueltige oder doppelte Umsaetze und das lokale 500-Umsatz-Limit.
+Beschaedigte lokale Bankdaten blockieren Import, Zahlungsbestaetigung und
+Backup-Export. Restore prueft die vollstaendige Liste vor Bestaetigung.
+Gezielte Unit- und Playwright-Tests sichern Neu-Berechnung der Fingerprints,
+Overwrite-Schutz und Restore-Abweisung.
+
+Die Rechnungs-PDF-Ausgabe wurde am 29.07.2026 an denselben finalisierten
+Datensatz gekoppelt. In Entwuerfen wird die PDF-Aktion nicht angeboten; die
+Druckansicht bleibt als Pruefweg verfuegbar. Auch ein durch Restore
+unvollstaendiger oder mit ungueltigen Konditionen belasteter finalisierter
+Datensatz kann keine Rechnungs-PDF erzeugen. Ein Laufzeit-Guard sichert
+zusaetzlich Aufrufe ausserhalb der sichtbaren Aktion ab.
+
+Der erste E-Rechnungs-Vorbereitungsblock vom 29.07.2026 fuehrt eine zentrale
+EN16931-Readiness-Pruefung ein. Sie bewertet Finalisierung, Kerndaten,
+strukturierte Parteienanschriften, codierte Positionseinheiten,
+Steuerkategorien, Zahlungsart, Profilwahl und Validator-Anbindung. Dieselbe
+Bewertung erscheint in der Rechnungsansicht sowie im Einzel- und
+Rechnungs-/Audit-Pruefexport. Wegen der 2026 geaenderten Norm und des noch
+abzustimmenden Migrationspfads wird kein XML erzeugt und keine
+E-Rechnungskonformitaet behauptet.
+
+Der Zahlungsartenblock vom 29.07.2026 speichert im lokalen Rechnungsprofil
+BT-81 als `58` fuer SEPA-Ueberweisung oder `30` fuer Ueberweisung. Alte
+Profile migrieren beim Lesen auf `58`. Rechnungs-PDF, Druckansicht,
+Einzelexport und Supportmetadaten weisen den Code nachvollziehbar aus. Die
+Readiness-Pruefung verlangt fuer `58` eine checksum-gueltige IBAN und fuer
+`30` mindestens eine Kontokennung.
+
+Der Parteienadressblock vom 29.07.2026 fuehrt fuer Rechnungsstammdaten,
+Kunden und Rechnungs-Snapshots ein gemeinsames `PostalAddress`-Modell ein.
+Die Eingaben bestehen aus Strasse, PLZ, Ort und ISO-Laendercode; der
+Druckfreitext wird daraus abgeleitet. Rechnungen aus Angeboten uebernehmen
+Verkaeufer- und Kaeuferanschrift zum Erstellzeitpunkt und die Pruefexporte
+geben beide strukturiert aus. Bestehender Adressfreitext bleibt kompatibel,
+wird jedoch nicht fehleranfaellig erraten und gilt bis zur manuellen
+Strukturierung als unvollstaendig.
+
+Der Profil- und Positionscodeblock vom 14.08.2026 macht das vorbereitete
+E-Rechnungs-Zielprofil im lokalen Rechnungsprofil auswaehlbar und haelt es
+ueber Reload sowie Backup/Restore stabil. Gebraeuchliche, eindeutig
+zuordenbare Mengeneinheiten werden zentral in UNECE-Codes ueberfuehrt; bei
+unbekannten Einheiten und Steuersatz `0` wird bewusst kein Code geraten. Die
+Readiness-Pruefung bleibt trotz vollstaendiger Daten rot, solange kein
+gepruefter externer EN16931-/Profil-Validator angebunden ist. Es wird
+weiterhin weder XML erzeugt noch E-Rechnungskonformitaet behauptet.
+
+Die Konditions- und Rechnungs-Readiness-Anzeige wird seit dem 14.08.2026 erst
+bei Bedarf als gemeinsamer UI-Chunk geladen. Angebot und Rechnung verwenden
+weiterhin dieselbe Komponenten- und Domainlogik; lediglich deren sichtbare
+Darstellung liegt nicht mehr im Startbundle. Das senkt den groessten
+JavaScript-Chunk von 511.958 auf 508.973 Byte und schafft wieder belastbare
+Reserve fuer die naechsten kontrollierten E-Rechnungsfelder.
+
+Der XRechnung-Kennungsblock vom 14.08.2026 speichert elektronische
+Verkaeufer- und Empfaengeradressen jeweils zusammen mit ihrer Scheme-ID sowie
+die Kaeuferreferenz beziehungsweise Leitweg-ID. Neue Rechnungen uebernehmen
+die Verkaeuferkennung als Snapshot aus dem lokalen Rechnungsprofil;
+Empfaengerkennung und Referenz werden rechnungsspezifisch gepflegt. Reload,
+Einzelexport, Pruefexport und Backup/Restore verwenden dieselben Werte. Auch
+bei vollstaendigen XRechnungsdaten bleibt die Readiness bis zur Anbindung eines
+geprueften Profil-Validators bewusst nicht freigegeben.
+Das erweiterte Rechnungspflichtformular wird ebenfalls erst beim Bearbeiten
+einer Rechnung geladen. Zusammen mit dem Konditionschunk liegt der groesste
+Produktionschunk nach diesem Block bei 507.567 statt zuvor 511.958 Byte.
+
+Der Validator-Policy-Block vom 14.08.2026 ersetzt die unsichere boolesche
+Validatorfreigabe durch einen vollstaendigen Versionsnachweis. Freigegebenes
+Ziel sind XRechnung 3.0.2, KoSIT Validator 1.6.3, Konfiguration 2026-08-31 und
+CEN-Regeln 1.3.16. Fehlt der Validator oder weicht nur eine Komponente ab,
+bleibt die strukturierte Ausgabe gesperrt. Einstellungen und Pruefexport nennen
+dasselbe Ziel; ein noch unveroeffentlichter Snapshot kann keine Freigabe
+ausloesen.
+Nach dem Policy-Block liegt der groesste Produktionschunk bei rund 508.140
+Byte und damit weiterhin unter dem Beta-Limit von 512.000 Byte.
+
+Der Validator-Lieferkettenblock vom 14.08.2026 fuehrt ein einziges Manifest
+fuer App, Tests und Release-Preflight ein. Darin stehen die offiziellen
+KoSIT-/XRechnung-Paketnamen, Downloadquellen, Groessen und SHA-256-Werte.
+`quality:beta` akzeptiert den bewusst nicht installierten Zustand, blockiert
+aber einen unvollstaendigen oder nicht hashgleichen Paketbestand. Der
+eingebaute Preflight-Selbsttest prueft diese drei Zustaende ohne temporaere
+Release-Dateien zu erzeugen. Eine Java-Runtime ist noch nicht gebuendelt;
+deshalb bleibt die E-Rechnungsausgabe unabhaengig vom Manifest gesperrt.
+Der Windows-Release-Verifier kontrolliert zusaetzlich direkt im erzeugten
+`app.asar`, dass dieses Manifest wirklich im Desktop-Paket enthalten ist.
+
+Der Runtime-Pin vom 14.08.2026 erweitert dasselbe Manifest um Eclipse Temurin
+JRE 21.0.12+8 fuer Windows x64 samt offizieller Groesse, SHA-256-Wert und
+Lizenzverweis. Readiness verlangt kuenftig auch diese exakte Runtime-Version.
+Der Preflight erwartet damit entweder keinen lokalen Bestand oder alle drei
+Artefakte: Runtime, KoSIT Validator und XRechnung-Konfiguration.
+Der zugehoerige Provisionierungsbefehl arbeitet atomar und hashgeprueft in
+einem ignorierten `.cache` ausserhalb des paketierten `electron`-Baums. Das
+verpflichtende Gate prueft nur den Downloadplan ohne Netzwerkzugriff; dadurch
+laden normale Builds keine Drittsoftware im Hintergrund.
+Die lokal vorbereitete Runtime entpackt alle drei Archive mit ZIP-Pfadschutz,
+startet Temurin und den KoSIT-Standalone-JAR und schreibt ihren Policy-Marker
+erst nach erfolgreicher Pruefung. Der normale Beta-Pfad darf weiterhin ohne
+Runtime laufen; ein kuenftiger Compliance-Release kann den Bestand mit dem
+strikten Runtime-Preflight verpflichtend machen.
+Windows-Desktop-Builds verlangen diesen strikten Stand inzwischen und liefern
+die Laufzeit ausserhalb von `app.asar` mit. Der Unpacked-Verifier gleicht die
+Policy ab und startet Temurin sowie KoSIT direkt aus dem Release-Verzeichnis.
+
 Der aktuelle Import-/Routenstand ist in
 `docs/DESKTOP_BETA_IMPORT_GRAPH.md` dokumentiert. Der normale Einstieg
 `main.tsx -> App.tsx -> WebApp.tsx` rendert nur den reduzierten Beta-Scope;
@@ -297,15 +1070,12 @@ Diese Konten sind nur fuer die lokale Desktop-Version gedacht.
 
 Lokaler Gate-Stand:
 
-- Das Security-Gate `npm run audit:security` blockiert High- und Critical-
-  Findings immer. Moderate-Findings blockieren ebenfalls, ausser der eng
-  dokumentierten dev-only Jest/Istanbul-`js-yaml`-Kette
-  `GHSA-h67p-54hq-rp68`, die nur bis `2026-07-31` erlaubt ist, weil upstream
-  `@istanbuljs/load-nyc-config@1.1.0` noch auf `js-yaml@^3.13.1` haengt und
-  `npm audit fix --force` einen brechenden `ts-jest`-Downgrade vorschlaegt.
-- `npm run audit:prod` kapselt zusaetzlich
-  `npm audit --omit=dev --audit-level=moderate` und blockiert produktive
-  Vulnerabilities ab Moderate. Das Script laeuft lokal, im CI-Beta-Gate und im
+- Das Security-Gate `npm run audit:security` blockiert alle nicht aufgeloesten
+  Moderate-, High- und Critical-Findings. Es akzeptiert nur nachgewiesene
+  Sicherheits-Backports und die unten dokumentierte, bis 31.10.2026 befristete
+  React-Router-RSC-Ausnahme.
+- `npm run audit:prod` verwendet denselben strengen Guard mit `--omit=dev` fuer
+  den Produktionsgraph. Das Script laeuft lokal, im CI-Beta-Gate und im
   woechentlichen Security-Workflow.
 - Der lokale und CI-Laufzeitrahmen ist in `package.json` dokumentiert:
   Node `>=22 <23`, npm `>=11 <12`. Die Beta-relevanten GitHub Actions nutzen
@@ -456,7 +1226,7 @@ Lokaler Gate-Stand:
   `FilterPresetManager`, `RecurrenceEditDialog`, Lieferschein-, Landing-,
   Realtime- und Onboarding-Altpfade haengen nur an Quarantaene-Dateien; der
   sichtbare `WebApp.tsx`-Desktoppfad zieht sie nicht. `npm run
-  scope:desktop-beta` lief danach gruen.
+scope:desktop-beta` lief danach gruen.
 - Der `legacy-sidebar`-Fremdblock wurde am 18.06.2026 erneut geprueft und am
   09.07.2026 teilweise bereinigt. Die 16 `src/pages/*WithSidebar.tsx`-
   Re-Exports, `src/components/PageWithSidebar.tsx` mit eigenem Legacy-Test und
@@ -481,7 +1251,7 @@ Lokaler Gate-Stand:
   Zeit-, Import-/Export-, Finanz- und Mobile-Komponenten haengen an
   Quarantaene-Seiten, alten Feature-Komponenten, Barrel-Dateien oder Tests.
   Der sichtbare `WebApp.tsx`-Desktoppfad importiert diesen Block nicht; `npm
-  run scope:desktop-beta` lief danach gruen.
+run scope:desktop-beta` lief danach gruen.
 - Am 19.06.2026 wurde der Mobile-Teil dieses Blocks erweitert: der alte
   `src/components/mobile/index.ts`-Barrel und nicht sichtbare Mobile-Widgets
   wie `MobileBottomNav`, `MobileFAB`, `MobileHeader`, `MobileLayout`,
@@ -662,6 +1432,14 @@ Lokaler Gate-Stand:
   und ist nicht von der 7.x-Advisory betroffen. Danach meldet
   `npm audit --omit=dev --audit-level=moderate` wieder 0 produktive
   Vulnerabilities.
+- Am 23.07.2026 wurden die inzwischen neu betroffenen Pins aktualisiert:
+  `dompurify@3.4.12`, `hono@4.12.31` und `shell-quote@1.10.0`. Der ungenutzte
+  `shadcn`-Generator wurde mit seiner MCP-/Hono-Abhaengigkeitskette entfernt;
+  `npm audit fix` aktualisierte unter anderem `tar`, `axios`, `js-yaml`,
+  `brace-expansion` und `fast-uri` auf gepatchte Versionen. `npm audit` meldet
+  danach 0 Vulnerabilities. Die fruehere temporaere Jest-Ausnahme wurde aus
+  `scripts/check-security-audit.cjs` entfernt; Moderate-, High- und
+  Critical-Findings blockieren wieder ausnahmslos.
 - Das Desktop-Installer-Gate `npm run quality:desktop-beta:installer` wurde am
   08.06.2026 nach dem separaten Logo-entfernen-Flow erneut vollstaendig gruen
   ausgefuehrt.
@@ -745,7 +1523,7 @@ Lokaler Gate-Stand:
 - Am 09.07.2026 wurde der Dependency-Stand erneut direkt geprueft:
   `npm audit --audit-level=high` meldet keine High- oder Critical-Findings und
   nur die bekannte dev-only Jest/Istanbul-`js-yaml`-Kette. `npm run
-  audit:security` bleibt gruen und erlaubt diese moderate Ausnahme nur bis
+audit:security` bleibt gruen und erlaubt diese moderate Ausnahme nur bis
   `2026-07-31`; `npm run audit:prod` meldet 0 produktive Vulnerabilities und
   ist jetzt als eigenes CI-Gate verdrahtet.
 - Am 18.06.2026 wurde die unpacked Desktop-Abnahme erneut einzeln geprueft,
@@ -761,9 +1539,9 @@ Lokaler Gate-Stand:
   in den Default- und temporaeren Pfad, pruefte Start, Neustart, lokale
   Projektpersistenz, Backup-Export/-Import und das Desktop-Update-Panel.
   Die aktuelle Artefakt-Nachkontrolle nach dem Installer-Gate schreibt
-  Groesse `120014645` Bytes,
-  SHA256 `94FD70F54B5F393A9431BAB3E765F81D8372A449DEC8ED498B00C59C2EA1E360`
-  und `beta.yml` Release-Date `2026-07-09T14:44:26.599Z` in die
+  Groesse `203876625` Bytes,
+  SHA256 `D61A2D73FE51B7C5C7E2F6027B2AFC31508946D3A0454D42E955BF8FCCC44755`
+  und `beta.yml` Release-Date `2026-08-27T15:00:56.608Z` in die
   Release-Dokumente.
 - Am 18.06.2026 lief `npm run quality:beta` nach der Erweiterung des
   dokumentierten Beta-Changesets auf 67 Dateien erneut gruen. Abgedeckt waren
@@ -876,7 +1654,7 @@ Lokaler Gate-Stand:
   WebApp-Texten.
 - Am 22.06.2026 wurde die Drucklayout-Testflaeche produktnaeher benannt:
   `Testdruck mit Drucker-Einstellungen` wurde zu `Drucklayout-Vorschau
-  oeffnen`, und der Vorschauinhalt spricht von `Drucklayout-Vorschau` statt
+oeffnen`, und der Vorschauinhalt spricht von `Drucklayout-Vorschau` statt
   `Testdruck`. Der Copy-Smoke blockiert die alten Testdruck-Begriffe.
 - Am 22.06.2026 wurden die Primaeraktionen in den Kernmodulen konkreter
   benannt: die Listen zeigen jetzt `Projekt anlegen`, `Angebot anlegen`,
@@ -914,7 +1692,7 @@ Lokaler Gate-Stand:
   alte verschachtelte Struktur.
 - Am 23.06.2026 setzen Dokumentaktionen alte Statusmeldungen beim Start zurück
   und melden erfolgreiche Reparaturen klar, z. B. `Dokument wurde neu
-  zugeordnet.` nach dem Neu-Zuordnen einer fehlenden Datei. Der
+zugeordnet.` nach dem Neu-Zuordnen einer fehlenden Datei. Der
   Dokument-E2E-Smoke deckt diesen Erfolgspfad ab.
 - Am 23.06.2026 wurde die manuelle QA um die neuen Dokument-Erfolgsmeldungen
   ergänzt. Der Copy-Smoke prüft die vier sichtbaren Meldungen für Import,
@@ -1138,6 +1916,18 @@ Der Playwright-Smoke deckt die Kernpfade ab:
   aufloesen
 - Angebot und Rechnung inklusive Kunde/Projekt-Kontext als lokale
   Exportdatei exportieren
+- Angebots- und Rechnungspositionen lokal erfassen, in Listen anzeigen, fuer
+  Netto-, Rabatt-, Steuer- und Bruttoberechnung verwenden sowie in Export, PDF
+  und Druckansicht ausgeben
+- Einzelne Angebots-/Rechnungsexporte und der Rechnungs-/Audit-Export enthalten
+  strukturierte Positionsdaten mit Beschreibung, Menge, Einheit, Einzelpreis,
+  Zeilensumme, Netto-Summe und Quelle (`line-items` oder `legacy-amount`).
+- Lokaler Bankabgleich per CSV importiert Bankumsaetze, dedupliziert gleiche
+  Umsaetze, ordnet Rechnungen automatisch ueber Rechnungsnummer und
+  Bruttobetrag zu und erlaubt eine manuelle Zuordnung, wenn der Bruttobetrag
+  zur Rechnung passt. Die Zuordnungsquelle wird als `auto` oder `manual`
+  gespeichert und im Rechnungs-/Audit-Export ausgegeben. Automatischer
+  Bankabruf bleibt ausgeblendet.
 - Logo, Logogroesse, Logo-Position, Briefkopf/Brieffuss, Papierformat,
   Ausrichtung und Raender lokal bearbeiten, nach Reload behalten und in einer
   Druckansicht fuer Angebote/Rechnungen verwenden
@@ -1198,16 +1988,19 @@ ebenfalls als Dateihinweis gemeldet.
   Bereinigung lokaler Projektverweise beim Loeschen.
 - Kunden: Kundenstatus, lokale Beziehungen zu Projekten/Angeboten und
   Bereinigung lokaler Kundenverweise beim Loeschen.
-- Angebote: Pipeline, lokales Angebotsvolumen, Kunde/Projekt-Kontext,
-  JSON-Export und Druckansicht inklusive Kontextdaten.
-- Rechnungen: Rechnungsstatus, offene Summe, Kunde/Projekt-Kontext,
-  JSON-Export und Druckansicht inklusive Kontextdaten.
+- Angebote: Pipeline, lokales Angebotsvolumen, Positionen, Kunde/Projekt-
+  Kontext, JSON-Export, lokale PDF-Ausgabe und Druckansicht inklusive
+  Kontextdaten.
+- Rechnungen: Rechnungsstatus, offene Summe, Positionen, Kunde/Projekt-
+  Kontext, JSON-Export, lokale PDF-Ausgabe und Druckansicht inklusive
+  Kontextdaten.
 - Kalender: Terminstatus, naechster Termin und Kunde/Projekt-Kontext.
 - Dokumente: Statusuebersicht, Import, Verlinkung, Oeffnen, Kunde/Projekt-
   Zuordnung und Missing-File-Hinweis fuer lokale Dateien.
 - Einstellungen: lokale Datenverwaltung, Backup/Restore, Supportbericht,
   Drucklayout mit optionalem Logo, Logogroesse, Logo-Position,
-  Briefkopf/Brieffuss, Papierformat, Ausrichtung, Raendern und Update-Panel.
+  Briefkopf/Brieffuss, Papierformat, Ausrichtung, Raendern, lokalem
+  CSV-/CAMT.053-Bankabgleich mit manueller Rechnungszuordnung und Update-Panel.
 
 ## Drucklayout
 
@@ -1226,6 +2019,25 @@ Angebot oder eine Rechnung geprueft werden koennen.
 Das Drucklayout kann separat nach Bestaetigung auf Standardwerte zurueckgesetzt
 werden; Projekte, Kunden, Angebote, Rechnungen, Termine und Dokumente bleiben
 dabei unveraendert.
+
+Nachkontrolle vom 11.07.2026: Die Druckansicht fuer Angebote und Rechnungen
+zeigt lokale Positionszeilen als Tabelle mit Beschreibung, Menge, Einheit,
+Einzelpreis und Summe. Der Playwright-Smoke prueft diese Tabelle in
+Angebots- und Rechnungs-Druckfenstern. Danach liefen `npm run quality:beta`,
+`npm run build:desktop:win:unpacked`,
+`npm run verify:desktop-release:win:unpacked` und
+`npm run smoke:desktop:win:unpacked` gruen; `release\win-unpacked\Bauplan
+Buddy.exe` startete im Desktop-Smoke erfolgreich.
+
+Nachkontrolle vom 11.07.2026: Dashboard, Angebotsliste und Rechnungslisten
+verwenden fuer sichtbare Summen dieselben Berechnungshelfer wie Export, PDF und
+Druckansicht. Angebote zeigen den Betrag nach Rabatt bzw. Positionssumme;
+Rechnungen zeigen den Bruttobetrag, waehrend Netto, Steuer, Skonto und
+Positionsdaten weiter in Details, Exporten, PDF und Druckansicht ausgewiesen
+werden. Die Druckansicht und die Rechnungsmaske vermeiden sichtbare
+Test-/Folgt-Sprache und verweisen neutral auf Pflichtangaben, Drucklayout und
+rechtliche Freigabehinweise. `npm run quality:beta` und
+`npm run quality:desktop-beta:installer` liefen danach vollstaendig gruen.
 
 Der Supportbericht enthaelt nur sichere Summen, Rollen- und
 Drucklayout-Metadaten wie Logo-Status, Logogroesse und Logo-Position, aber
@@ -1248,25 +2060,50 @@ Der gepackte Desktop-Renderer nutzt einen stabilen lokalen Origin auf
 `127.0.0.1`, damit `localStorage`-Daten ueber App-Neustarts erreichbar
 bleiben.
 
-## Aktuelles lokales Installer-Artefakt
+## Historisches Installer-Artefakt vom 27.08.2026
+
+Die folgenden Werte und Abnahmen gehoeren zum damaligen Paket. Fuer das
+heute vorhandene Artefakt gilt nur der Beobachtungsblock am Dokumentanfang;
+die damalige QA ist nicht auf die andere Datei uebertragbar.
 
 - Installer: `release/Bauplan Buddy Setup 0.0.2-beta.17.exe`
 - Blockmap: `release/Bauplan Buddy Setup 0.0.2-beta.17.exe.blockmap`
 - Updater-Metadaten: `release/beta.yml`
-- Groesse: `120014645` Bytes
-- SHA256: `94FD70F54B5F393A9431BAB3E765F81D8372A449DEC8ED498B00C59C2EA1E360`
-- `beta.yml` Release-Date: `2026-07-09T14:44:26.599Z`
+- Groesse: `203876625` Bytes
+- SHA256: `D61A2D73FE51B7C5C7E2F6027B2AFC31508946D3A0454D42E955BF8FCCC44755`
+- `beta.yml` Release-Date: `2026-08-27T15:00:56.608Z`
 
 Automatisiert geprueft sind Default-Installationspfad, Installer-Installation,
 Start, lokal authentifizierter Browser-Kontext fuer Projekt-/Backup-Flows,
-echter App-Neustart, echter Electron-Login, Backup-Export, Backup-Import,
-nativer Update-Panel-Check und Bereinigung. Die letzte ausstehende
+echter App-Neustart, Backup-Export und Backup-Import. Zusaetzlich legt der
+Smoke in einem isolierten nativen Electron-Profil ein Projekt an, beendet die
+App vollstaendig und prueft nach erneutem Start denselben festen Origin,
+erhaltenen Login, Projektpersistenz und das native Update-Panel. Die letzte
+ausstehende
 Freigabe ist die manuelle Windows-Installer-QA ueber den interaktiven
 NSIS-One-Click-Start aus Explorer, insbesondere fuer sichtbare
 SmartScreen-/Trust-Hinweise der unsigned Beta und die native
 Druckdialog-Pruefung. Das Abnahmeprotokoll liegt in
 `docs/DESKTOP_BETA_MANUAL_QA.md` und ist auf deutsche Beta-Abnahmesprache
 umgestellt.
+
+Der Desktop-Release-Workflow veroeffentlicht nicht mehr versehentlich von
+einem manuellen Branch-Lauf: `publish` ist standardmaessig aus, jeder
+Publish-Lauf verlangt einen vorhandenen Tag `v<package-version>`, checkt genau
+diesen Tag aus und laesst Electron Builder nur signierte Artefakte erzeugen.
+Der anschliessende GitHub-Release-Schritt ist die einzige aktuelle
+Veroeffentlichungsstufe. Die atomare Spiegelung auf den generischen
+Update-Endpunkt `updates.bauplanbuddy.com` bleibt eine separate offene
+Produktionsaufgabe; das Update-Panel bleibt bis dahin deaktiviert.
+
+Die Publish-Verifikation prueft Windows jetzt zweistufig: Der NSIS-Installer
+und die gepackte Haupt-EXE muessen beide `Authenticode: Valid` mit dem
+konfigurierten SHA-256-Zertifikatfingerabdruck melden. Fuer macOS stehen die
+Apple-Secrets auch im eigentlichen Build bereit; `forceCodeSigning=true`,
+`codesign`, Gatekeeper, Notarisierungs-Staple und `APPLE_TEAM_ID` bilden dort
+eine geschlossene Freigabegrenze. Diese signierten Plattformpfade koennen
+lokal ohne die spaeteren Zertifikate nicht positiv ausgefuehrt werden, ihre
+Negativ- und Verdrahtungsgrenzen werden jedoch vom Beta-Gate geprueft.
 
 Nachkontrolle vom 14.06.2026: Das komplette lokale Installer-Gate wurde nach
 dem `esbuild`-/`tsx`-Security-Update, der Capability-Schicht und dem deutschen
@@ -1284,12 +2121,11 @@ Nachkontrolle vom 09.07.2026: Das lokale Installer-Gate wurde nach bestehender
 Nutzerinstallation erneut geprueft. Build, Verify und unpacked Smoke liefen
 gruen; der Installer-Smoke laesst vorhandene lokale Installationen unter
 `%LOCALAPPDATA%\Programs\bauplan-buddy` jetzt unangetastet und nutzt fuer die
-automatisierte Installation nur noch das temporaere Smoke-Verzeichnis. Das
-lokale Installer-Artefakt hat Groesse `120014645` Bytes, SHA256
-`94FD70F54B5F393A9431BAB3E765F81D8372A449DEC8ED498B00C59C2EA1E360` und
-`beta.yml` Release-Date `2026-07-09T14:44:26.599Z`. Release-Doku-Abgleich,
-Artefakt-Hygiene und der dokumentierte Beta-Changeset bleiben gruen; offen
-bleibt nur die interaktive Windows-QA aus Explorer.
+automatisierte Installation nur noch das temporaere Smoke-Verzeichnis.
+Release-Doku-Abgleich, Artefakt-Hygiene und der dokumentierte Beta-Changeset
+blieben damals gruen; die historische Artefaktreferenz steht im Abschnitt
+`Historisches Installer-Artefakt vom 27.08.2026`. Damals blieb die interaktive
+Windows-QA aus Explorer offen. Heutige offene Abnahmen stehen im Masterplan.
 
 Nachkontrolle vom 08.07.2026: Der Import-Graph wurde fuer die offenen
 Quarantaene-/Cleanup-Bloecke aktualisiert. `temp-backup`,
@@ -1302,3 +2138,1120 @@ zweite UI-Pattern-Pfade in die Produktoberflaeche. `AuthContext` bleibt die
 bewusste Offline-Bruecke fuer die lokale Desktop-Beta. Staging bleibt leer;
 die 163 fremden Dirty-Dateien bleiben separat gruppiert und werden nicht mit
 dem dokumentierten Beta-Release-Changeset vermischt.
+
+Nachkontrolle vom 16.07.2026: Sichtbare Beta-Texte und vorbereitete
+Quarantaene-Module wurden auf Mojibake und ungueltige UTF-8-Dateien geprueft.
+Die letzten fehlerhaften Umlaute in Auth-, Billing-, Chat-, Datenbank-,
+Dokumentations-, Ressourcen-, Team-, E-Mail-, Nachkalkulations- und
+Beschaffungsdateien sind korrigiert. `src/beta-smoke.test.ts` durchsucht nun
+bei jedem Beta-Gate alle Textdateien unter `src`, `docs` und `e2e` nach
+typischen Encoding-Schaeden. Damit wird auch verhindert, dass eine spaeter aus
+der Quarantaene uebernommene Seite wieder beschaedigte Zeichen in die
+Produktoberflaeche bringt.
+
+Nachkontrolle vom 24.07.2026: Der experimentelle Quote-Service wurde als
+getrennter Backend-Sicherheitsblock gehaertet. Ein partielles PATCH ohne
+Status kann Angebote nicht mehr auf `DRAFT` zuruecksetzen. Die
+Angebotsnummernvergabe verwendet die hoechste vorhandene Jahresnummer und
+wiederholt die Erstellung ausschliesslich bei einer von der eindeutigen
+Datenbankregel erkannten Nummernkollision. Conversion-Jobs speichern ihre
+Mandantenzuordnung und antworten fuer fremde Mandanten mit `404`. Der
+Tenant-Header wird vor der Routenausfuehrung normalisiert und validiert.
+
+Der Backend-pnpm-Workspace besitzt jetzt eine reproduzierbare Definition und
+ein Lockfile; tote oder falsch aufgeloeste interne Paketverweise wurden
+bereinigt. 8 gezielte Quote-Sicherheitstests, der vollstaendige
+Quote-Service-Build und `pnpm audit --prod --audit-level high` laufen gruen.
+Der Desktop-Pfad bleibt local-first und importiert diesen experimentellen
+Backend-Service weiterhin nicht. `npm run quality:beta` lief danach mit 158
+Unit-Tests und 33 Playwright-Kernflows vollstaendig gruen.
+
+Die Nachkontrolle umfasst inzwischen 11 Quote-Sicherheitstests. Projektbezug
+und Projektnummern im Conversion-Flow sind mandanten- bzw. kollisionssicherer,
+gleichzeitige Conversion-Anfragen desselben Mandanten verwenden denselben
+aktiven Job und alte abgeschlossene Jobdaten werden nach 24 Stunden entfernt.
+PR-CI und der woechentliche Security-Workflow besitzen getrennte Backend-Gates,
+ohne den local-first Desktop-Build vom experimentellen Backend abhaengig zu
+machen.
+
+Die harte Mehrprozess-Garantie fuer genau ein Projekt je Mandant und Angebot
+ist jetzt als Prisma-Constraint plus getrennte Migration umgesetzt. Eine
+vollstaendige Baseline ermoeglicht frische Datenbanken; bestehende Datenbanken
+werden nach Backup und Dublettenpruefung einmalig auf die Baseline gesetzt.
+Die Constraint-Migration bricht bei Dubletten ab und loescht keine
+Geschaeftsdaten. Schema und Migrationserwartung wurden lokal validiert; der
+Backend-CI-Job fuehrt den Fresh-Deploy auf echtem PostgreSQL 15 aus, da lokal
+kein Docker-Daemon verfuegbar war.
+
+Nachkontrolle vom 29.07.2026: Neue npm-Advisories wurden konservativ
+abgearbeitet. Electron Builder `26.15.7`, PostCSS `8.5.25`, ESLint `9.39.5`,
+`@eslint/js` `9.39.5` und `ts-jest` `29.4.12` sind installiert.
+`brace-expansion` wird je Major-Zweig auf die Sicherheits-Backports
+`1.1.17`, `2.1.3` und `5.0.8` festgelegt. Das Security-Gate liest fuer jeden
+von `npm audit` gemeldeten Installationspfad die tatsaechliche Paketversion
+und akzeptiert eine transitive Kette nur, wenn alle Advisory-Wurzeln
+nachweislich gepatcht sind.
+
+React Router bleibt auf `7.18.2`. Fuer
+`GHSA-qwww-vcr4-c8h2` gilt bis einschliesslich 31.10.2026 eine eng begrenzte
+Ausnahme: Das Advisory betrifft ausschliesslich instabile RSC-APIs; Bauplan
+Buddy verwendet deklaratives `HashRouter`-Routing und weder RSC noch Server
+Actions. Ein Upgrade auf den gepatchten 8er-Zweig ist derzeit nicht
+kompatibel, weil dieser Node `>=22.22.0` sowie React/React DOM `>=19.2.7`
+verlangt. Spaetestens zum Ablaufdatum wird die Ausnahme entfernt, verlaengert
+oder durch ein kontrolliertes React-/Router-Upgrade ersetzt. Jedes andere
+moderate, hohe oder kritische Finding blockiert weiterhin `quality:beta`.
+`npm run audit:prod` verwendet seit dieser Nachkontrolle denselben Guard mit
+`--omit=dev`. Dadurch gelten Backport-Pruefung, Ablaufdatum und harte
+Blockierung unbekannter Findings fuer Gesamt- und Produktionsgraph identisch.
+
+Nachkontrolle vom 31.07.2026: Der manuelle Bestätigungsflow für vorgeschlagene
+Pipeline-Zuordnungen ist fail-closed abgeschlossen. Eine Bestätigung muss
+zuerst erfolgreich im vorhandenen Workspace gespeichert werden; bei einem
+Persistenzfehler werden keine Serverdaten verändert. Der Server prüft die
+bestätigte ID erneut, schützt vorhandene Forecast-Daten und behandelt auch
+Fingerprint-Treffer mit Serverdaten als nicht überschreibbar.
+
+Die Workspace-Normalisierung ergänzt neue Felder aus Beispieldaten nur noch
+bei exakt gleicher bekannter Beispiel-ID. Reale oder importierte Datensätze
+werden nicht mehr anhand ihrer Listenposition mit Musterterminen, Stunden oder
+Notizen vermischt. Der neue Pflicht-Smoke kopiert ein lokales Angebot, prüft
+Bestätigung, persistierte Zuordnung, Sicherungsdownload, revisionsgeschützten
+PATCH und den Zustand nach Reload. `quality:beta` wurde in kontrollierten
+Einzelgates mit 195 Unit-Tests, 37 Playwright-Flows, Produktionsbuild und
+Bundle-Budget vollständig grün abgenommen. Quote-Service-Quality, Backend-
+Produktionsaudit und der isolierte PostgreSQL-18-Test sind ebenfalls grün.
+
+Die Pipeline-Vorschau kann zusätzlich eine strikt anonymisierte Abnahmedatei
+erzeugen. Sie übernimmt keine Freitexte oder Originalidentitäten und ersetzt
+IDs, Personen, Beträge, Stunden sowie Termine durch synthetische Werte, während
+fachlich relevante Gleichheitsbeziehungen erhalten bleiben. Der Backend-
+Parser akzeptiert ausschließlich dieses enge Schema und weist unbekannte
+Felder, echte ID-Formate und Originaljahre geschlossen zurück.
+
+Der bestehende PostgreSQL-Wegwerfcluster kann eine solche Datei optional
+außerhalb des Workspaces einlesen, synthetische Serverangebote anlegen,
+Vorschlag und Bestätigung durchspielen, Pipelinewerte revisionsgeschützt
+schreiben und ein anonymes Abgleichprotokoll ohne Überschreiben erzeugen. Ein
+unvollständiger Lauf endet fehlerhaft. Parser-Gate, Quote-Service-Quality und
+ein vollständiger synthetischer Dateiprobelauf sind grün. Der noch offene
+fachliche Schritt bleibt ein lokaler Lauf mit einer aus echten Firmendaten
+erzeugten anonymisierten Datei; Rohdaten werden dafür weder ins Repo noch in
+CI übernommen.
+
+Nachkontrolle des Abnahmelaufs vom 31.07.2026: Der Wegwerfcluster migriert und
+verifiziert nun neben allen synthetischen Angebotswerten auch Planungsjahr,
+Zielauslastung und die Wochenkapazitäten für Konstruktion, Werkstatt und
+Montage. Der Abgleichbericht weist das Einstellungsergebnis separat aus; ein
+fehlgeschlagener Einstellungs-PATCH lässt den gesamten Lauf fehlschlagen. Der
+PostgreSQL-18-Dateiprobelauf, die Outbox-Zählung und alle Quote-Service-Gates
+sind grün.
+
+Die local-first Desktop-Pipeline besitzt jetzt den kontrollierten Übergang
+vom gewonnenen Angebot zum Projekt. Die Aktion ist ausschließlich bei
+`Auftrag erhalten` sichtbar und zeigt vor dem Speichern Projektnummer, Kunde,
+Auftragswert, Ausführungszeitraum, Bereichsstunden und Positionsanzahl.
+Projekt und Angebot werden atomar über `quoteId` und `projectId` verknüpft;
+Angebotspositionen werden als eigener Projekt-Snapshot kopiert. Vorhandene
+Verknüpfungen verhindern Doppelanlagen auch nach Reload. Ein gezielter
+Domänentest und der vollständige Playwright-Flow sind grün. Der separate
+Backend-Cutover bleibt weiterhin von der offenen anonymisierten
+Firmendaten-Abnahme abhängig.
+
+Die vollständige Beta-Abnahme nach diesem Block ist mit 207 Unit-Tests und
+39 Playwright-Kernflows grün. Produktionsbuild und Bundle-Budget bleiben
+innerhalb der festgelegten Grenze.
+
+Ein paralleler Qualitätslauf hat während einer Desktop-Paketierung `dist`
+neu erzeugt und dadurch einen gehashten Vite-Chunk unter Electron Builder
+ausgetauscht. Alle öffentlichen Produktions- und Desktop-Buildskripte
+verwenden deshalb jetzt eine gemeinsame Workspace-Sperre in `%TEMP%`. Ein
+kontrollierter Test mit zwei parallelen Builds bestätigt, dass der zweite
+Lauf wartet und beide ohne Dateikollision enden. Der danach wiederholte
+unpacked Windows-Build, die Release-Verifikation und der Start-Smoke sind
+grün.
+
+Projektplanung Stufe 5 ist im sichtbaren local-first Pfad umgesetzt. Jedes
+Projekt kann genau einen editierbaren Metallbauplan mit zwölf
+Standardarbeitspaketen erhalten. Die Planung umfasst Soll-/Ist-Termine,
+Arbeitstage, Bereich, Planstunden, Verantwortliche, Vorgänger, Status und
+fachliche Meilensteine. Gantt und Wochenlast verwenden dieselben
+persistierten Phasen; eine Verzögerung kaskadiert auf abhängige Folgephasen
+und verändert deren Wochenlast. Vier Domänentests sowie Desktop- und
+390-px-Playwright-Flows sind grün.
+
+Die Gesamt-Abnahme nach der Projektplanung ist am 31.07.2026 mit 220
+Unit-Tests und 41 Playwright-Kernflows gruen. Typecheck, Lint,
+Security-Audit, Produktionsbuild und Bundle-Budget sind ebenfalls gruen. Der
+groesste Hauptchunk liegt mit 508534 von erlaubten 512000 Byte innerhalb des
+Budgets. Anschliessend wurden der unpacked Windows-Build, die
+Release-Verifikation fuer `0.0.2-beta.17` und der Start-Smoke der
+`Bauplan Buddy.exe` erfolgreich ausgefuehrt.
+
+Projektplanung Stufe 6 besitzt jetzt reale lokale Mitarbeiterkapazitaeten.
+Mitarbeiterstammdaten enthalten Bereich, Qualifikationen, Wochenstunden,
+Aktivzeitraum und einen auf 80 bis 85 Prozent begrenzten planbaren Anteil.
+Urlaub, Krankheit, manuell gepflegte Feiertage und Betriebsurlaub reduzieren
+die Netto-Verfuegbarkeit; Zusatzkapazitaet wird getrennt addiert. Die
+Bereichstabelle vergleicht Verfuegbarkeit und konkrete Projektwochenlast und
+meldet auch Bedarf ohne vorhandenes Personal als Engpass.
+
+Die Gesamt-Abnahme nach diesem Kapazitaetsblock ist am 31.07.2026 mit 225
+Unit-Tests und 43 Playwright-Kernflows gruen. Auch Typecheck, Lint,
+Scope-/Importkontrolle, Security-Audit, Produktionsbuild und Bundle-Budget
+sind erfolgreich. Der Hauptchunk liegt nach der gezielten Auslagerung des
+Workspace-Normalisierers bei 510606 von erlaubten 512000 Byte. Der danach
+erzeugte unpacked Windows-Build wurde verifiziert und erfolgreich gestartet.
+
+Projektplanung Stufe 7 ist im gleichen Projektmodul umgesetzt. Ein zentraler
+lokaler Risikokatalog liefert wiederverwendbare Kategorien, Stufen und
+Standardauswirkungen. Projektrisiken verlangen Grund, Gegenmassnahme und
+Verantwortlichen; Wetter- und Fremdleistungsrisiken zusaetzlich eine konkrete
+Phase. Phasen-, Liefer-, Projekt- und Kapazitaetspuffer sowie die getrennte
+Managementreserve werden anhand von Soll-/Ist-Abweichungen und offenen
+Risiken bewertet. Verbrauchte Budgets und ein nicht mehr gedeckter Endtermin
+erzeugen nachvollziehbare Warnungen. Blockierte oder verspaetete Phasen
+koennen ohne dokumentierte Massnahme nicht gespeichert werden.
+
+Die Gesamt-Abnahme nach Stufe 7 ist am 31.07.2026 mit 230 Unit-Tests und 46
+Playwright-Kernflows gruen. Typecheck, Lint, Scope-/Importkontrolle,
+Security-Audit, Produktionsbuild und Bundle-Budget sind ebenfalls gruen. Die
+gezielte Aufteilung von Workspace-Normalisierung und Pipeline-Domaene haelt
+den Hauptchunk bei 507014 von erlaubten 512000 Byte. Der unpacked
+Windows-Build `0.0.2-beta.17` wurde anschliessend verifiziert und erfolgreich
+gestartet.
+
+Projektplanung Stufe 8 verbindet Angebotswahrscheinlichkeit, Projektphasen,
+Mitarbeiterkapazitaet und Projektrisiken im bestehenden Dashboard. Sicher,
+erwartet, maximal und ein auswaehlbares Mehrfachgewinn-Szenario werden je
+Bereich und Kalenderwoche verglichen. Die Monatsansicht stellt lokales
+Auftragsvolumen und Stundenbedarf gegen die planbare Kapazitaet; Soll-/Ist-
+Endtermine und gefaehrdete Projekte bleiben sichtbar. Wochenfreigaben fuer
+Vertrieb, Kalkulation und Projektleitung speichern Verantwortlichen,
+Entscheidung und Datenfingerprint. Planungsdaten-Aenderungen entwerten den
+alten Stand. Die Projektanlage eines gewonnenen Angebots ist ohne drei
+aktuelle Freigaben fuer seine Ausfuehrungswoche blockiert. Diese lokale
+Rollenpruefung ersetzt noch kein serverseitiges Multi-User-RBAC.
+
+Die Gesamt-Abnahme nach Stufe 8 ist am 03.08.2026 mit 242 Unit-Tests und 50
+Playwright-Kernflows gruen. Die vier Zielbreiten 1366, 1920, 768 und 390
+Pixel sind per Screenshot und Seitenscroll-Pruefung abgedeckt. Typecheck,
+Lint, Scope-/Importkontrolle, Security-Audit und Produktionsbuild sind
+erfolgreich. Nach Auslagerung des gemeinsam verwendeten Freigabekerns liegt
+der groesste Hauptchunk bei 509395 von erlaubten 512000 Byte.
+
+Die operative Plan/Ist-Nachkalkulation verwendet nun optionale interne
+Personalvollkostensaetze aus dem bestehenden Mitarbeiterstamm. Neue
+Plan-Zuweisungen und Ist-Buchungen speichern den damaligen Satz als Snapshot;
+spaetere Satz-Aenderungen wirken nicht rueckwirkend. Bewertete Stunden und
+Teilkosten bleiben sichtbar, eine Kostenabweichung wird aber nur bei
+vollstaendiger Plan- und Ist-Abdeckung berechnet. Damit werden fehlende
+Saetze nicht irrefuehrend als 0 Euro behandelt. Die Auswertung umfasst noch
+keine Material-, Maschinen- oder Fremdleistungskosten und keine Erloes- oder
+Gewinnrechnung. Interne Saetze liegen in dieser lokalen Beta noch
+unverschluesselt im Windows-Benutzerprofil und in lokalen Sicherungen; der
+Windows-Zugang und Sicherungsdateien muessen entsprechend geschuetzt werden.
+
+Der kontrollierte Datenquellen-Rollout beginnt mit einem standardmäßig
+abgeschalteten Server-Schattenmodus. Nur der exakte Wert
+`VITE_QUOTE_PIPELINE_ROLLOUT_MODE=shadow` aktiviert rein lesende
+Übersichts- und Einstellungsabfragen. Die Oberfläche vergleicht alle
+zugeordneten Pipelinefelder und Bereichsstunden, meldet fehlende oder
+serverexklusive Angebote und verändert weder lokale noch zentrale Daten. Bei
+einem nicht erreichbaren Backend bleibt die lokale Pipeline aktiv; unbekannte
+Rollout-Werte werden als lokaler Betrieb behandelt.
+
+Der nächste, weiterhin standardmäßig abgeschaltete Rollout-Schritt ist jetzt
+implementiert. Nur `VITE_QUOTE_PIPELINE_ROLLOUT_MODE=server` zusammen mit
+einer exakten Benutzer-ID in `VITE_QUOTE_PIPELINE_SERVER_PILOT_IDS` macht die
+gelesenen Serverwerte zur sichtbaren Pipeline-Datenquelle und aktiviert
+revisionsgeschützte Schreibzugriffe. Folgeeingaben werden serialisiert; bei
+fehlender Zuordnung, Offlinefehler oder HTTP 409 wird die Bearbeitung
+geschlossen gesperrt und ein bewusstes Neuladen angeboten. Weder der lokale
+Standardmodus noch der rein lesende Schattenmodus wurden dadurch umgestellt.
+Benutzer ohne passende Pilot-ID bleiben sichtbar im lokalen Standardmodus;
+für sie werden keine Pipeline-Serverendpunkte aufgerufen.
+
+Freigegebene Pipeline-Piloten besitzen nun direkt am Rollout-Status eine
+lokale technische Diagnose. Sie protokolliert ausschließlich aggregierte
+Lade- und Schreibergebnisse, Laufzeiten, Konflikte und Zuordnungsblockaden in
+einem versionierten Schema mit maximal 20 Ereignissen. Der sichere JSON-Export
+weist seine Datenschutzgrenzen explizit aus; unbekannte Ereignistypen oder
+ungültige Zeitstempel aus manipuliertem Local Storage werden verworfen.
+Benutzer-, Angebots- und Kundendaten sowie bearbeitete Freitexte sind nicht
+Bestandteil des Schemas. Es werden keine Diagnosedaten zentral übertragen.
+
+Auf dieser Diagnose liegt nun eine automatische, vollständig transparente
+Pilotbewertung. Sie unterscheidet `Datenbasis noch unzureichend`, `Go`,
+`Beobachten` und `No-Go`, zeigt Stichprobengröße und auslösende Gründe und ist
+auch Bestandteil des sicheren JSON-Berichts. Die fest dokumentierten Grenzen
+betreffen Lade-/Schreibfehlerquote, Konfliktquote und maximale Ladezeit. Ein
+`No-Go` empfiehlt sichtbar den Rollback, verändert die Datenquelle aber nicht
+automatisch.
+
+Die Pilotsteuerung besitzt jetzt zusätzlich ein getrenntes, lokal
+gespeichertes Governance-Protokoll. Pilotstart und -ende sind revisioniert;
+jede Freigabeentscheidung wird mit verantwortlicher Person, Zeitstempel,
+zugehöriger Zeitraumrevision, damaliger automatischer Bewertung und Datenbasis
+als neue Version angehängt. Die Oberfläche zeigt geplante, aktive und beendete
+Zeiträume sowie die vollständige Entscheidungshistorie. Der eigene JSON-Export
+deklariert den enthaltenen Namen ausdrücklich und bleibt frei von Angebots-,
+Kunden- und Freitextdaten. Die Governance-Dokumentation löst weiterhin keine
+verdeckte Rollout-Umschaltung aus.
+
+Zeitraum und Entscheidungshistorie des Pipeline-Piloten werden im Servermodus
+jetzt zentral pro Mandant persistiert. Getrennte Zeitraum- und
+Entscheidungsendpunkte prüfen eine ganzzahlige Revision atomar, beantworten
+veraltete oder parallele Writes mit HTTP 409 und erzeugen Outbox-Ereignisse.
+Nur Administratoren und Manager dürfen schreiben. Zusammengesetzte
+Fremdschlüssel sichern auch auf Datenbankebene, dass Entscheidungen nie einem
+Protokoll eines anderen Mandanten zugeordnet werden. Bei Nichterreichbarkeit
+bleibt der lokale Cache ausschließlich lesbar. Ein erkannter lokaler Altstand
+vor einem noch leeren Serverprotokoll wird nicht überschrieben, sondern bis zu
+einer expliziten zentralen Übernahme gesperrt.
+
+Diese Übernahme ist jetzt als kontrollierter Zwei-Schritt-Ablauf umgesetzt.
+Administratoren und Manager erhalten zunächst eine strikt validierte Vorschau,
+die keine Daten schreibt. Erst eine gesonderte Bestätigung importiert den
+Altstand atomar in einen weiterhin leeren Mandantenstand und erhält dabei
+Protokoll-, Zeitraum- und Entscheidungsversionen sowie deren Zeitpunkte. Der
+Server vermerkt Importzeit und Akteur, erzeugt ein Outbox-Ereignis und weist
+Wiederholungen, parallele Importe und manipulierte Verträge geschlossen ab.
+Der isolierte PostgreSQL-Test deckt Vorschau-ohne-Write, Rollen- und
+Mandantengrenzen, Historientreue und HTTP-409-Konflikte ab.
+
+Jede bestätigte Übernahme erzeugt nun zusätzlich einen eigenen zentralen
+Importbeleg. Vorschau und Commit berechnen denselben SHA-256-Hash über ein
+kanonisches, versioniertes JSON der validierten Quelle. Der Beleg hält
+Quellrevisionen, Entscheidungsanzahl, Importzeit und den authentifizierten
+Akteur fest und wird zusammen mit dem Pilotprotokoll mandantengefiltert gelesen.
+Die Oberfläche zeigt den vollständigen Hash und bietet einen datensparsamen
+JSON-Download, der die serverseitig protokollierte Benutzer-ID nicht offenlegt.
+Datenbank-Checks sichern Hashformat, Algorithmus, Kanonisierungsstand und
+zulässige Quellzähler zusätzlich ab.
+
+Der Desktop vertraut nach einer Übernahme nicht allein auf deren HTTP-Antwort.
+Vor dem Commit muss er den lokalen Altstand mit dem Vorschau-Hash als getrennte
+ausstehende Sicherheitskopie speichern. Anschließend liest er das zentrale
+Protokoll erneut und schließt die Quelle nur dann als verifiziertes lokales
+Archiv ab, wenn dessen Importbeleg denselben Hash trägt. Dadurch lässt sich auch
+eine verlorene Commit-Antwort nach Reload kontrolliert versöhnen. Bei
+Speicherfehlern findet kein Commit statt; bei fehlendem oder abweichendem Beleg
+bleibt die lokale Quelle erhalten, die Oberfläche zeigt eine
+Integritätsabweichung und sperrt weitere Governance-Schreibvorgänge.
+
+Die Pilot-Governance besitzt jetzt zusätzlich eine explizite zentrale
+Rollout-Freigabe. Nur Administratoren dürfen sie mit gesonderter Bestätigung
+aktivieren oder entziehen. Aktivierung ist ausschließlich während eines aktiven
+Pilotzeitraums und auf Basis der aktuellen fachlichen Go-Entscheidung mit
+technischer Go-Bewertung zulässig. Alle Aktionen erhöhen die Protokollrevision
+und werden als mandantensichere append-only Ereignisse gespeichert. Eine neue
+Entscheidung oder Zeitraumänderung entzieht eine aktive Freigabe automatisch in
+derselben Transaktion. Die Oberfläche zeigt Status und Historie; der eigentliche
+Deployment-Schalter bleibt weiterhin ein separater bewusster Vorgang.
+
+Für weiteren Ausbau wurde außerdem die Bank-Domänenlogik als eigener
+`workspace-finance`-Chunk abgetrennt. Der zuvor nur noch 2.146 Bytes unter dem
+Budget liegende größte Einstiegschunk sinkt damit um rund 12,6 KB und besitzt
+wieder belastbare Reserve.
+
+Am 03.08.2026 wurde die personengenaue Arbeitspaketplanung im vorhandenen
+Projektmodul ergänzt. Projektphasen besitzen streng normalisierte
+Qualifikationsanforderungen und persönliche Planstundenzuweisungen. Der
+Phasendialog bietet ausschließlich Mitarbeiter des passenden Bereichs an,
+kennzeichnet fehlende Qualifikationen und verhindert Überplanung sowie
+ungültige Zuweisungen auch im Store-Adapter. Unbekannte Altzuweisungen können
+gezielt entfernt werden. Der Personal-Tab vergleicht Zuweisungen aus allen
+Projekten je Mitarbeiter und ISO-Kalenderwoche mit der um Urlaub, Krankheit,
+Feiertage, Betriebsurlaub und Zusatzzeit korrigierten planbaren Kapazität.
+Breite Tabellen scrollen auf 768 und 390 Pixeln ausschließlich intern; der
+komplette Zuweisungsdialog samt Primäraktion wurde bei 390 Pixeln visuell und
+per Bounding-Box geprüft.
+
+Am 03.08.2026 wurde derselbe Projektbereich um lokale Ist-Stunden erweitert.
+Es existiert kein zweiter Legacy-Zeitstore: Projekt-, Phasen- und
+Mitarbeiterbezug liegen im gemeinsamen Workspace und werden beim Laden sowie
+vor dem Schreiben normalisiert. Ein Tageslimit von insgesamt 24 Stunden pro
+Mitarbeiter wird im Dialog sichtbar und zusätzlich im Store-Adapter
+durchgesetzt. Historische Einträge blockieren das versehentliche Löschen des
+zugehörigen Projekts oder Mitarbeiters. `Ist/Kosten` deckt Anlegen, Bearbeiten,
+Löschen und Reload ab; `Plan/Ist` zeigt Planstunden, Ist-Stunden,
+Stundendifferenz und Planverbrauch pro Arbeitspaket. Backup-Schema 9 nimmt die
+Einträge automatisch mit. Die Daten sind nur für Projektsteuerung und
+Nachkalkulationsplanung freigegeben, nicht für Lohnabrechnung, gesetzliche
+Arbeitszeitnachweise oder eine Kostenbewertung ohne freigegebene
+Stundensätze.
+
+Am 10.08.2026 wurde die Nachkalkulation im selben Projektbereich um Material-,
+Maschinen-/Geräte- und Fremdleistungskosten erweitert. Jede Projektphase kann
+für diese drei Kostenarten ein optionales Nettobudget tragen; ein leerer Wert
+gilt als noch nicht geplant, 0 Euro als bewusst ohne Budget. Ist-Kosten werden
+mit Leistungsdatum, Phase, Beschreibung, Lieferant und Referenz im gemeinsamen
+Workspace gespeichert. Projekt- und Phasenbezug werden beim Laden und vor
+jedem Schreiben geprüft. Historische Direktkosten verhindern ein
+versehentliches Löschen des Projekts.
+
+Der Tab `Ist/Kosten` deckt Anlegen, Bearbeiten, bestätigtes Löschen und
+Reload-Persistenz ab. `Plan/Ist` zeigt die Direktkosten pro Kostenart sowie
+Gesamtkosten aus Personal und Direktkosten. Abweichungen werden ausschließlich
+bei vollständigen Satz- und Budgetdaten ausgegeben, fehlende Daten niemals als
+0 Euro interpretiert. Die 390-Pixel-Dialoggeometrie und der komplette E2E-Flow
+sind automatisiert geprüft. Diese lokale Projektnachkalkulation ersetzt weder
+Buchhaltung noch ein GoBD-konformes Belegarchiv.
+
+Im selben Abschlusslauf wurden neu veröffentlichte Abhängigkeitsbefunde
+bereinigt. Electron läuft auf der gepatchten 41er-Linie, PDF.js auf 6.2.108;
+DOMPurify, Undici, JS-YAML, Nano ID, Fast URI und Brace Expansion werden über
+geprüfte Fixversionen aufgelöst. `npm audit` meldet 0 Befunde. Der globale
+Minimatch-Override wurde nach einem reproduzierbaren Windows-Paketierungsfehler
+entfernt; sichere TypeScript-ESLint- und Electron-Builder-Versionen lösen die
+Ketten ohne veränderte Dateifilter auf.
+
+`npm run quality:desktop-beta:installer` ist mit 267 Unit-Tests, 54 E2E-Tests,
+Produktionsbuild, Electron-41-Unpacked-Start und isoliertem Installer-Smoke
+vollständig grün. Der aktuelle unsignierte Installer ist 152.207.948 Bytes groß und hat
+den SHA-256-Hash
+`18968BB14ED46B3E1DA9F472C171D71CAA297498DA9384741818CFF4E74EB154`.
+
+Die Projektansicht besitzt nun zusätzlich eine konservative
+Deckungsrechnung. Der lokale Netto-Auftragswert wird mit denselben bewerteten
+Personal- und Direktkostendaten verknüpft; es entsteht kein zweiter
+Nachkalkulationsstore. Unvollständige Planwerte zeigen nur den erfassten
+Teilstand und sperren Plan-Deckungsbeitrag, Planmarge und Kostenverbrauch.
+Laufende Projekte zeigen `Ist-Kosten bisher`, aber keinen vermeintlich
+endgültigen Gewinn. Ist-Deckungsbeitrag und Istmarge werden erst nach
+Projektabschluss, Abschluss aller Phasen und vollständiger Ist-Bewertung
+berechnet. Fachliche Unit-Tests und ein E2E-Kontrollfall prüfen Auftragswert,
+Plan-/Ist-Kosten, Kostenverbrauch, Deckungsbeitrag und Marge einschließlich
+der Ansichten bei 768 und 390 Pixeln.
+
+Der gleiche `Plan/Ist`-Bereich zeigt nun den lokalen Abrechnungsstand aus den
+bereits vorhandenen projektbezogenen Rechnungen. Nur finalisierte Rechnungen
+zählen; Entwürfe bleiben außen vor, Gutschriften mindern den fakturierten
+Nettowert und stornierte Zahlungsbestätigungen gelten wieder als offen. Die
+Ansicht weist fakturiert, bezahlt, offen, noch nicht fakturiert sowie mögliche
+Überfakturierung oder Überzahlung getrennt aus. Ein eigener Unit-Testblock und
+der Projekt-E2E prüfen Rechnung, Gutschrift, Zahlung, Reload-Persistenz und die
+Ansichten bei 768 und 390 Pixeln. Teilzahlungen und ausgezahlte Gutschriften
+sind weiterhin keine getrennten Zahlungsereignisse; die Oberfläche benennt
+diese Grenze und behauptet keine Buchhaltungsfunktion.
+
+# Firmenarchiv-Lernprüfung
+
+Die Angebotsseite kann Firmenarchive als ZIP lokal und ohne Entpacken der
+Dateiinhalte prüfen. Der Import klassifiziert LV, Kalkulationen,
+Auftraggeberpläne sowie Aufträge/Nachträge und erzeugt nur explizit bestätigte
+Lernprüfungen. Preise werden weder erkannt noch automatisch angewendet, bevor
+Positionszuordnung und kaufmännische Freigabe erfolgt sind.
+
+Der reale BI2290-Projektordner wurde lokal als vollständiger Lernkandidat
+erkannt: 138 Datei-Einträge, 69,4 MB entpackte Größe, 3 LV-Quellen,
+13 Kalkulationen, 7 Auftraggeberpläne und 3 Auftrags-/Nachtragsquellen. Die
+Originaldateien und extrahierten vertraulichen Inhalte bleiben außerhalb von
+Git. Die allgemeine Quellen- und Freigabelogik ist in
+`docs/COMPANY_ARCHIVE_LEARNING.md` festgehalten.
+
+Die zunächst gespeicherte V1-Vormerkung wurde zu einer versionierten lokalen
+V2-Lernprüfung erweitert. Eine stabile ID verhindert Dubletten. Die sichtbare
+Arbeitsliste bleibt nach Reload erhalten und trennt Quellenprüfung,
+Positionszuordnung sowie kaufmännische Freigabe. Prüfdatei-Export und bestätigtes
+Löschen befinden sich nur an dieser gespeicherten Lernprüfung; Quelldateien und
+andere lokale Geschäftsdaten werden dabei nicht verändert.
+
+Die Lernprüfung besitzt jetzt zusätzlich eine begrenzte lokale Inhaltsanalyse.
+Nach erneuter Auswahl des ursprünglichen ZIP werden ausschließlich die
+vorgemerkten LV-, Kalkulations- und Auftragsquellen entpackt. GAEB,
+tabellarische LV-Dateien und textlesbare PDFs verwenden die bestehenden
+Importparser; Excel-Kalkulationen werden nur auf Strukturmerkmale geprüft.
+Volltexte, Quelldateien und Preise werden nicht gespeichert. Jeder erkannte
+LV-Posten bleibt bis zur einzelnen Bestätigung oder Verwerfung offen. Offene
+Positionen und fehlgeschlagene Quellen sperren den Abschluss der
+Quellenprüfung; Positionszuordnung und kaufmännische Freigabe bleiben danach
+separate Gates. Unit-Tests prüfen Extraktionsgrenzen, GAEB-/Excel-Auswertung
+und Persistenz. Der Browser-Smoke prüft den realen Dateidialog, Einzelentscheid,
+Reload und die 390-Pixel-Ansicht.
+
+Auf dieser Quellenanalyse baut nun eine getrennte Positionszuordnung auf.
+Jede lesbare Excel-Kalkulation wird als stabiler Kandidat aus Quellenpfad,
+Dateiname, Arbeitsblättern und Strukturmerkmalen geführt; Preise und Zellwerte
+werden dabei nicht gespeichert. Bestätigte LV-Positionen müssen einzeln einer
+Kalkulationsquelle zugeordnet werden. Mehrfach verwendete Quellen werden
+sichtbar gewarnt. Erst eine vollständige Zuordnung schließt das zweite Gate und
+öffnet die kaufmännische Prüfung, ohne Angebot oder Preis zu verändern.
+Normalizer und Domänentests verhindern, dass manipulierte lokale Gate-Flags,
+veraltete IDs oder Zuordnungen zu verworfenen LV-Positionen einen Prüfschritt
+überspringen. Der E2E-Flow deckt Zuordnung, Abschluss, Reload und 390 Pixel ab.
+
+Die kaufmännische Prüfung wertet nun ausschließlich eindeutig beschriftete
+Beträge aus Excel-Kalkulationen und textlesbaren Auftrags-PDFs aus. Jeder Wert
+muss einzeln bestätigt oder verworfen werden. Projekt-, Auftrags- und
+Gesamtsummen bleiben reine Belege. Nur ein bestätigter Einheitspreis aus einer
+Kalkulationsquelle mit eindeutiger 1:1-Zuordnung zu einer bestätigten
+LV-Position darf in den bestehenden lokalen Erfahrungswertbestand übernommen
+werden. Mehrfachzuordnungen sperren das Lernen. Der E2E-Flow prüft zusätzlich,
+dass dieser Erfahrungswert nach Reload erhalten bleibt und weder Kalkulation
+noch Angebot automatisch verändert.
+
+Einheitspreise erhalten zusätzlich eine rechnerische Plausibilitätsprüfung.
+Wenn genau eine Positionssumme und eine belastbare LV-Menge vorliegen, wird
+`Menge × Einheitspreis` mit der bestätigten Positionssumme verglichen. Eine
+Abweichung über 0,5 Prozent, mehrere aktive Einheitspreise oder mehrere aktive
+Positionssummen sperren den Erfahrungswert. Die Projektprüfung selbst kann als
+dokumentierter Vorgang abgeschlossen werden. Dieselben Regeln werden beim
+Laden erneut auf gespeicherte Erfahrungswerte angewendet, sodass manipulierte
+lokale Gate-Daten keine widersprüchlichen Preise einschleusen können.
+
+Archiv-Erfahrungswerte sind jetzt über die vorhandene `sourceProjectId` mit
+ihrer Lernprüfung verknüpft. Das Angebotsmodul gleicht den Vorschlagsspeicher
+mit allen normalisierten aktiven Prüfungen ab. Eine Neuprüfung, ein fachlicher
+Reset oder das Löschen der Lernprüfung entfernt dadurch verwaiste
+`archive-experience-*`-Werte. Manuelle Vorlagen und reguläre
+Projekterfahrungen werden nicht angefasst. Unit- und E2E-Tests decken Freigabe,
+Reload, Löschung und die gezielte Bereinigung ab.
+
+Das Desktop-Backup verwendet nun Schema 13 und sichert Firmenarchiv-
+Lernprüfungen gemeinsam mit ihren Erfahrungswerten. Restore validiert die
+vollständige Prüfungsliste vor der ersten Datenänderung und übernimmt nur
+Archivpreise mit einer im selben Backup enthaltenen aktiven Freigabe. Backups
+bis Schema 9 bleiben lesbar, erzeugen aber keine erfundene Lernhistorie. Der
+Browser-Smoke deckt Freigabe, Backup, Löschung, Restore und erneuten Widerruf
+als zusammenhängenden Nutzerablauf ab.
+
+Freigegebene Archivpreise werden im LV-Workbench jetzt ausdrücklich als
+Firmenarchivwert mit Projektquelle, Freigabedatum, Preisalter und
+Plausibilitätsstatus angezeigt. Erst der Benutzerbefehl `Vorschlag übernehmen`
+setzt den Kalkulationsansatz. Der daraus angelegte Angebotsentwurf speichert je
+Position einen normalisierten Herkunftssnapshot; dieser bleibt nach Reload,
+Backup und einem späteren Widerruf des Lernwerts nachvollziehbar. Das Ersetzen
+des LV-Texts sowie manuelle Positions-, Preis- oder Vorlagenänderungen entfernen
+offene Übernahmezuordnungen, damit keine Quelle auf ein anderes LV übertragen
+wird. Domain-Tests und der reale Archiv-E2E decken diese Grenzen ab.
+
+LV-Angebote speichern nun zusätzlich die verwendeten Material-, Lohn-, Geräte-,
+Nachunternehmer-, Gemeinkosten-, Risiko- und Margenansätze als normalisierten
+internen Kalkulationssnapshot. Direkte Kosten, Plankosten und Verkauf werden
+aus den Einzelansätzen reproduzierbar neu berechnet. Ein Deckungsbeitrag wird
+nur gezeigt, wenn alle Direktpreise eine Kostenbasis besitzen; reine
+Einheitspreisübernahmen bleiben ausdrücklich `nicht belastbar`. Manuelle
+Änderungen an den Angebotspositionen entfernen den veralteten Snapshot und die
+zugehörige offene Kalkulationsherkunft.
+
+# Dokumentbezogene E-Rechnungsprüfung
+
+Die Windows-Desktop-App enthält eine fest versionierte Java-/KoSIT-Runtime für
+XRechnung 3.0.2. Finalisierte Rechnungen werden aus derselben lokalen
+Rechnungsquelle deterministisch als UBL erzeugt. Der Hauptprozess prüft das
+konkrete XML und speichert XML, XML-Prüfbericht und HTML-Prüfbericht mit
+SHA-256-Nachweisen im App-Datenbereich. Der Nachweis ist an Rechnungs-ID,
+Rechnungsnummer und Zielprofil gebunden und wird im verketteten Audit-Journal
+protokolliert. XML und Prüfbericht können direkt an der Rechnung geöffnet
+werden. Das Desktop-Backup nimmt XML, XML-Prüfbericht und HTML-Prüfbericht nur
+als vollständigen Satz auf. Beim Restore werden Dateigröße, tatsächlicher
+SHA-256-Wert, gespeicherter Nachweis-Hash sowie Rechnungs-ID und
+Rechnungsnummer erneut geprüft. Alte, unvollständige oder manipulierte
+Sicherungen verlieren den E-Rechnungsnachweis fail-closed, statt auf nicht
+mehr vorhandene Prüfdateien zu verweisen. Das ist noch keine pauschale GoBD-
+oder steuerliche Produktfreigabe; externe fachliche Abnahme bleibt vor einer
+Produktivfreigabe offen.
+
+# Gemeinsame Repository-Basis
+
+Projekte, Kunden und Angebote verwenden fuer ihre sichtbaren Basisoperationen
+jetzt den
+gemeinsamen `EntityRepository`-Vertrag auf dem vorhandenen lokalen
+`WorkspaceRepository`. Der Adapter verhindert doppelte IDs und stille Updates
+unbekannter Datensaetze; Loeschungen bleiben beziehungsbewusst. Damit entsteht
+keine zweite Web-/Desktop-Datenhaltung. Die gleiche Schnittstelle kann spaeter
+von einem Cloud-Adapter implementiert werden, waehrend Desktop local-first
+bleibt. Der einfache Angebotsentwurf aus einer geprueften Excel-Kalkulation
+verwendet den Adapter ebenfalls. Teilupdates werden gegen den neuesten
+Repository-Stand zusammengefuehrt, damit neuere Pipeline-Felder nicht durch
+einen aelteren UI-Snapshot verloren gehen.
+
+Spezielle Projektplanung, Angebots-Pipeline, LV-Lernwerte und Rechnungs-Audit
+bleiben als zusammenhaengende Workspace-Transaktionen erhalten. Fuer
+Rechnungsdaten und Audit-Journal existiert jetzt eine gemeinsame auditierte
+Unit-of-Work: Das Journal wird vor dem sichtbaren Rechnungsstand geschrieben;
+schlaegt die Workspace-Persistenz fehl, wird das Journal sofort auf den
+vorherigen Stand zurueckgesetzt. Ein fehlgeschlagener Rollback wird als
+kritischer Zustand separat gemeldet und blockiert die weitere Arbeit.
+
+Anlegen, Bearbeiten, Statuswechsel, Kund-/Projektzuordnung und das Loeschen von
+Rechnungsentwuerfen laufen ueber diesen Pfad. Finalisierte Rechnungen werden
+auch in den Mutationshandlern gegen Bearbeiten, Neuzuordnung und Loeschen
+gesperrt. Audit-Details werden vor dem Hash in ihre tatsaechliche JSON-Form
+normalisiert; dadurch koennen optionale `undefined`-Werte die Hashkette nach
+einem Reload nicht beschaedigen. E-Rechnungsdateien und KoSIT-Nachweise bleiben
+ein kontrollierter nachgelagerter Dateisystemprozess und werden nicht als Teil
+dieser lokalen Zwei-Schluessel-Transaktion ausgegeben.
+
+Excel- und LV-Import melden nach einem Speicherfehler keinen Phantom-Erfolg
+mehr. Repository- und Beziehungslogik liegen im separaten
+`workspace-domain`-Chunk. Stabile fachliche Hilfen fuer Kalkulation, LV,
+Konditionen und Projekt-Istwerte liegen zusaetzlich im
+`workspace-business`-Chunk. Der Hauptchunk liegt nach dem atomaren
+Gesamt-Restore bei 476015 Bytes; der groesste Produktionschunk bleibt mit 499549 Bytes
+unter dem 512000-Byte-Gate.
+
+# Kalender- und Dokumentkonsolidierung
+
+Kalendertermine und Dokumentmetadaten verwenden fuer Anlegen, Bearbeiten,
+Statuswechsel, Zuordnung und Loeschen jetzt ebenfalls den gemeinsamen
+`EntityRepository`-Vertrag. Rechnungen bleiben wegen ihrer Audit-Anforderungen
+bewusst auf der separaten auditierten Unit-of-Work. Damit existiert fuer die
+sichtbaren Basisoperationen keine zweite Kalender- oder Dokumentdatenhaltung.
+
+Fuer importierte Dokumentdateien existiert eine eng begrenzte Desktop-IPC.
+Sie kann nur regulaere Dateien strikt unterhalb des app-eigenen Ordners
+`Dokumente\Bauplan Buddy` loeschen. Verlinkte Originaldateien, andere
+Dokumentordner, Verzeichnisse und Symlinks sind ausgeschlossen. Scheitert die
+Metadatenspeicherung nach einem Import, wird die gerade erstellte Kopie wieder
+entfernt. Bei einer Neu-Zuordnung wird die neue Kopie erst in den Metadaten
+verankert und danach die alte app-eigene Kopie geloescht. Schlaegt ein Schritt
+fehl, zeigt die App eine konkrete Meldung statt einen Phantom-Erfolg.
+
+Die automatisierte Abdeckung prueft den erlaubten und verbotenen Pfadraum,
+Import-Rollback bei vollem Browser-Speicher, das Entfernen der alten Kopie bei
+Neu-Zuordnung, das Entfernen der aktuellen Kopie beim Loeschen sowie den Schutz
+verlinkter Originaldateien.
+
+Reset und Backup-Restore verwalten denselben Dateilebenszyklus. Ein bestaetigter
+Reset entfernt alte importierte Kopien erst nach erfolgreicher Umstellung des
+Workspace. Beim Restore werden neu geschriebene Kopien vor dem
+Workspace-Schreibpunkt bei Fehlern zurueckgerollt. Nach erfolgreicher
+Workspace-Persistenz werden nur alte Kopien entfernt, die im neuen Stand nicht
+mehr referenziert sind. IPC-Fehler bleiben als Dateihinweis sichtbar und fuehren
+nicht zu unbehandelten Promise-Fehlern. E2E deckt abgebrochenen Reset,
+bestaetigten Reset und Restore-Rollback bei simuliertem Speichermangel ab.
+
+# Atomarer Gesamt-Restore und E-Rechnungsdateien
+
+Der Restore schreibt Workspace, Archivpruefungen, Nummernkreise, Drucklayout,
+Rechnungs- und Kalkulationsprofil, Audit-Journal sowie Bankumsaetze jetzt ueber
+eine gemeinsame LocalStorage-Transaktion. Vor dem ersten Schreibzugriff werden
+alle Rohwerte gesichert. Scheitert ein Schreibzugriff, werden vorhandene Werte
+bytegleich zurueckgesetzt und neu angelegte Schluessel entfernt. Ein gesondert
+gemeldeter Rollback-Fehler gilt als kritischer Zustand; in diesem Fall werden
+neu geschriebene Dateien vorsorglich nicht geloescht, weil sie bereits vom
+teilweise verbliebenen Datenstand referenziert sein koennten.
+
+Auch importierte Dokumente und E-Rechnungsnachweise folgen diesem Ablauf.
+Erfolgreich geschriebene E-Rechnungsdateien werden waehrend des Restore
+protokolliert. Schlaegt eine spaetere Pruefdatei oder die Datentransaktion fehl,
+entfernt die App nicht referenzierte Teilkopien ueber eine eigene, eng begrenzte
+Electron-IPC. Sie erlaubt nur regulaere Dateien strikt unterhalb des
+app-eigenen Dokumentordners oder des E-Rechnungs-Pruefordners. Verzeichnisse,
+Symlinks, Ordnerwurzeln, verlinkte Originale und beliebige Benutzerpfade bleiben
+geschuetzt. Unit- und Playwright-Tests decken erfolgreichen Commit,
+Schreibfehler, erfolgreichen und fehlgeschlagenen Rollback sowie die physische
+Bereinigung einer nur teilweise wiederhergestellten E-Rechnung ab.
+
+# IPC-Sender-Haertung
+
+Alle invoke-basierten Desktop-Handler werden seit dem 21.08.2026 ueber einen
+gemeinsamen Sender-Guard registriert. Ein IPC-Aufruf wird nur akzeptiert, wenn
+er aus dem Hauptframe eines bekannten Bauplan-Buddy-Haupt- oder
+Auslagerungsfensters kommt und dessen URL dieselbe App-Origin beziehungsweise
+denselben lokalen App-Dateiraum verwendet. Fremde Origins, DevTools-/fremde
+WebContents, unbekannte Fenster und eingebettete Subframes erhalten
+`untrusted_sender`, bevor Dateisystem, Updater, Benachrichtigung, Diagnostik
+oder E-Rechnungsvalidator erreicht werden.
+
+Die Navigation- und IPC-Pruefung verwenden damit dieselbe zentrale
+Origin-Regel. Ein Static-Smoke blockiert neue direkte `ipcMain.handle`-
+Registrierungen ausserhalb des Guards; Unit-Tests sichern Hauptframe,
+Fensterzugehoerigkeit und Origin getrennt ab.
+
+# Lokaler Renderer-Server
+
+Der gepackte Desktop-Renderer verwendet den festen Loopback-Port `43877`.
+Damit bleibt die Browser-Origin ueber App-Neustarts stabil und die lokale
+`localStorage`-Datenbasis erreichbar. Ein belegter Port fuehrt bewusst zu einer
+klaren Startfehlermeldung, statt auf eine andere Origin auszuweichen und dort
+faelschlich einen leeren Datenstand anzuzeigen. Eine bewusst gesetzte,
+gueltige `BAUPLAN_DESKTOP_RENDERER_PORT`-Vorgabe bleibt fuer kontrollierte
+Diagnosefaelle moeglich, erzeugt aber eine getrennte lokale Origin.
+
+Der Server akzeptiert ausschliesslich `GET` und `HEAD` sowie exakt den
+  `Host`-Header `127.0.0.1:<konfigurierter Port>`. Andere Methoden werden mit
+`405`, abweichende Host-Header mit `400` beendet, bevor eine Datei gelesen
+wird. Der Windows-unpacked Smoke prueft Zufallsport, Renderer-Ursprung,
+geschuetzten IPC-Ping und beide HTTP-Ablehnungen direkt an der gepackten EXE.
+
+# Renderer-Sandbox und Berechtigungen
+
+Haupt- und Auslagerungsfenster setzen `sandbox`, `contextIsolation` und
+`webSecurity` explizit, lassen keine Node-Integration und keine WebView-Tags zu
+und erlauben keine unsicheren Inhalte. Ein `will-attach-webview`-Guard blockiert
+eingebettete Electron-WebViews zusaetzlich auf Ereignisebene.
+
+Renderer-Berechtigungen folgen einer Minimal-Allowlist. Nur
+`clipboard-sanitized-write` ist fuer bestehende Kopieraktionen aus einem
+bekannten Bauplan-Buddy-Fenster auf der App-Origin erlaubt. Zwischenablage-
+Lesen, Kamera/Mikrofon, Standort, Browser-Benachrichtigungen, MIDI und alle
+anderen nicht freigegebenen Rechte werden von Permission-Request- und
+Permission-Check-Handlern abgewiesen. Der gepackte Smoke prueft fehlendes
+Node-`require` sowie abgewiesene Standort- und Benachrichtigungsrechte.
+
+# Script-CSP mit Nonces
+
+Der Produktions-Renderer verwendet fuer `script-src` kein pauschales
+`unsafe-inline` mehr. Fuer jede ausgelieferte HTML-Antwort wird ein
+kryptografisch zufaelliger Nonce erzeugt, in alle benoetigten Script-Elemente
+eingetragen und nur fuer genau diese Antwort im CSP-Header freigegeben.
+Externe App-Skripte bleiben auf `'self'` begrenzt; Verbindungen sind auf die
+eigene Origin, Worker auf App-Origin oder `blob:` und Frames sowie Plugins auf
+`none` beschraenkt.
+
+Inline-Eventattribute wurden aus Start-, Recovery- und Druckansicht entfernt.
+Die Aktionen werden ueber gebundene Event-Listener aus den bereits per Nonce
+freigegebenen Skripten ausgefuehrt; `script-src-attr` steht deshalb auf `none`.
+Unit-Tests pruefen Nonce-Injection, Policy und das Verbot neuer Inline-
+Eventattribute. Der gepackte Smoke prueft CSP-Header, alle tatsaechlichen
+Script-Nonces, React-Renderstart und fehlende CSP-Ausfuehrungsfehler. Der
+Playwright-Drucktest bestaetigt zusaetzlich die funktionsfaehige Druckaktion
+ohne Inline-Handler.
+
+Die Desktop-Typografie verwendet ausschliesslich den lokalen Windows-/
+Systemschrift-Stack. Google-Font-Imports, Preconnects und DNS-Prefetches wurden
+entfernt; Produktions-`style-src` und `font-src` erlauben keine externen
+Schriftanbieter mehr. Damit bleibt die Oberflaeche beim Offline-Start stabil
+und uebermittelt beim Laden keine Font-Anfrage an Dritte. Unit-, Static- und
+gepackter Desktop-Smoke sichern diese Grenze.
+
+Dateizugriffe folgen nun ebenfalls einer exakten Freigabe. Ohne Dateidialog
+darf der Renderer nur regulaere, nicht verlinkte Dateien im app-eigenen
+Dokumentordner oder im E-Rechnungs-Pruefordner lesen, pruefen und oeffnen.
+`Dokumente`, Desktop, Downloads, Bilder und der allgemeine App-Datenordner sind
+keine pauschalen Lesewurzeln mehr. Eine Dateiauswahl gibt nur die ausgewaehlte
+Datei frei, nicht deren Elternordner oder Nachbardateien. Diese Freigaben werden
+versioniert im Hauptprozess gespeichert und nach einem Neustart wieder
+hergestellt. Alte Verknuepfungen verlangen einmalig eine ausdrueckliche
+Neu-Zuordnung. Symlinks und Verzeichnisse werden vor Lesen und Oeffnen
+abgewiesen; Schreibziele bleiben auf den app-eigenen Dokumentordner begrenzt.
+Beim Ersetzen oder Loeschen einer externen Verknuepfung widerruft die App die
+alte exakte Freigabe und persistiert den bereinigten Freigabestand.
+
+Eine Pfadfreigabe allein reicht nicht zum Oeffnen oder Schreiben. Eine zentrale
+Dateityp-Policy erlaubt nur die fuer Dokumente, Office, Bilder, GAEB, Archive
+und E-Rechnungsnachweise benoetigten Erweiterungen. Ausfuehrbare Dateien,
+Windows-Verknuepfungen und Skriptdateien werden im nativen Dateidialog, bei der
+tatsaechlichen Dialogrueckgabe sowie erneut vor Lesen, Schreiben und
+`shell.openPath` abgewiesen. Damit kann eine kompromittierte Renderer-Aktion
+keine ausgewaehlte EXE oder CMD-Datei ueber Windows starten.
+
+# Datenschutz in der Desktop-Diagnostik
+
+Das technische Hauptprozess-Log wird bei jedem regulaeren App-Start neu
+angelegt und enthaelt keine Renderer-Konsolenmeldungen. Verbleibende Start-,
+Fenster-, IPC- und Prozessfehler werden vor dem Schreiben begrenzt; lokale
+Benutzerpfade, E-Mail-Adressen, IBAN-aehnliche Werte sowie URL-Parameter und
+Fragmente werden entfernt. Die Diagnose-IPC gibt nur den neutralen
+Logdateinamen statt des absoluten Benutzerpfads an den Renderer weiter. Damit
+bleibt die fuer den Beta-Support notwendige Startdiagnostik nutzbar, ohne
+ungepruefte Projekt-, Kunden- oder Rechnungsinhalte aus der UI zu sammeln.
+
+# Geschuetzter Desktop-Renderer-Start
+
+`ELECTRON_START_URL` ist nur noch fuer einen ungepackten Entwicklungsprozess
+gueltig und muss auf eine explizite HTTP-Loopback-Origin mit Port zeigen.
+Fremde Hosts, HTTPS-, Datei- und Zugangsdaten-URLs werden verworfen. Ein
+gepackter Windows-Build ignoriert die Umgebungsvariable vollstaendig und
+startet immer den app-eigenen Renderer auf seinem festen Loopback-Port.
+Damit kann eine manipulierte Prozessumgebung keine fremde Webseite mit der
+privilegierten Desktop-Preload-API laden. Der gepackte Smoke startet die EXE
+absichtlich mit einer fremden `ELECTRON_START_URL` und prueft die lokale Origin
+sowie `isDev: false`.
+
+# Begrenzte privilegierte UI-Aktionen
+
+Auslagerungsfenster werden anhand ihrer normalisierten internen Route
+dedupliziert. Ein erneuter Aufruf fokussiert das bestehende Fenster, statt eine
+zweite Instanz zu erzeugen; insgesamt sind hoechstens vier unterschiedliche
+Auslagerungsfenster gleichzeitig erlaubt. Unsichere oder URL-aehnliche Routen
+werden auf einen neutralen internen Fallback reduziert. Die UI behaelt den
+aktuellen Dialog bei erreichtem Limit offen und nennt eine konkrete
+Loesungsaktion. Systembenachrichtigungen sind zusaetzlich auf drei Aufrufe pro
+zehn Sekunden begrenzt, damit ein kompromittierter Renderer den Windows-
+Benachrichtigungsbereich nicht unbegrenzt fluten kann.
+
+# Gehaerteter Desktop-Updater
+
+Der Updater gibt keine rohen `electron-updater`-Objekte, Download-URLs,
+Release-HTML oder internen Fehlermeldungen mehr an den Renderer weiter.
+Sichtbar sind nur eine syntaktisch gepruefte Versionsnummer, ein optionales
+ISO-Freigabedatum, der Installationsstatus und begrenzte nichtnegative
+Fortschrittswerte. Check und Download koennen nicht parallel oder doppelt
+gestartet werden; ein Download braucht eine zuvor gemeldete neue Version und
+eine Installation einen abgeschlossenen Download. Die Einstellungen spiegeln
+diese Zustandsmaschine und deaktivieren den Downloadbefehl ohne verfuegbares
+Update. Das Release-Gate akzeptiert genau einen generischen Provider mit der
+festen Origin `https://updates.bauplanbuddy.com/desktop`.
+
+# Begrenzte E-Rechnungsnachweise und Dateilebenszyklus
+
+KoSIT-Pruefberichte werden vor dem Einlesen mit `lstat` als regulaere Dateien
+geprueft und duerfen je XML- oder HTML-Bericht hoechstens 20 MiB gross sein.
+Fehlende, leere, verlinkte oder groessere Berichte verwerfen den gesamten
+Validierungslauf und entfernen dessen Arbeitsverzeichnis. Abgelehnte,
+unvollstaendige oder wegen eines lokalen Speicherfehlers nicht protokollierbare
+Pruefungen bereinigen ihre drei temporaeren Dateien ebenfalls. Nach einer
+erfolgreichen Wiederholungspruefung werden alte Nachweise erst entfernt,
+nachdem neuer Rechnungsstand und Audit-Eintrag atomar gespeichert wurden. Die
+UI behauptet bei einer Ablehnung nicht mehr, ein spaeter nicht erreichbarer
+Bericht sei gespeichert. Das bereinigte Hauptprozess-Log ist pro App-Lauf auf
+512 KiB begrenzt und wird beim Erreichen der Grenze kontrolliert neu begonnen.
+
+# Integritaet der gebuendelten E-Rechnungs-Runtime
+
+Der Electron-Hauptprozess vertraut nicht mehr auf die veraenderbare
+`runtime-state.json` allein. Das freigegebene Lieferketten-Manifest bindet die
+komplette entpackte Java-, KoSIT- und XRechnung-Konfiguration mit einem
+deterministischen SHA-256-Baumfingerabdruck (431 Dateien). Vor jedem
+Validator-Start muessen Policy, Artefaktmetadaten, Dateianzahl, Gesamtgroesse
+und Inhalt exakt passen. Zusaetzliche, ausgetauschte oder symbolisch verlinkte
+Dateien sperren die Funktion fail-closed. Vorbereitungsskript und Hauptprozess
+verwenden dafuer dieselbe Prueflogik.
+
+# Rechnungs- und Audit-Konsistenz bei Sicherungen
+
+Das lokale Audit-Journal wird nicht mehr nach 1.000 Eintraegen abgeschnitten.
+Datensicherung und Wiederherstellung pruefen zusaetzlich zur Hashkette die
+fachliche Verbindung zwischen Rechnungsstand und Nachweis: eindeutige IDs und
+Rechnungsnummern, gueltige Finalisierungs- und Zahlungszeitpunkte, passendes
+Finalisierungs- beziehungsweise Gutschriftereignis, Zahlungsnachweis sowie
+hoechstens eine Gutschrift je Ausgangsrechnung. Eine inkonsistente Sicherung
+wird vor Benutzerbestaetigung und vor dem Schreiben lokaler Dateien abgewiesen.
+Neue Audit-Eintraege verwenden den versionierten, kollisionsresistenten
+Kettenhash `sha256-v2`. Bestehende `fnv1a`-Eintraege werden nicht umgeschrieben,
+sondern anhand ihres Praefixes weitergeprueft; eine neue SHA-256-Spitze kann
+deshalb sicher auf die unveraenderte historische Kette verweisen. Der Hash ist
+weiterhin keine geheime HMAC, externe Zeitstempelung, digitale Signatur oder
+vollstaendige GoBD-Zertifizierung.
+- Rechnungs-Auditketten besitzen in der Windows-Desktop-App nun zusätzlich
+  einen mit Electron `safeStorage` (unter Windows: Betriebssystemschutz)
+  verschlüsselten lokalen Prüfpunkt. Der Main Process verwaltet dessen festen
+  Pfad; der Renderer kann keinen Speicherort vorgeben. Beim App-Start sowie vor
+  Rechnungs- und Bankabgleichsänderungen werden Journal-Kopf und Eintragszahl
+  geprüft. Normale Änderungen dürfen den Prüfpunkt nur vorwärts fortschreiben;
+  Backup-Restore und Datenreset nutzen einen ausdrücklich getrennten,
+  konfliktgeprüften Austauschpfad. Bei Abweichung bleiben Rechnungsänderungen
+  gesperrt und eine dauerhafte Warnung wird angezeigt.
+- Der geschützte lokale Prüfpunkt verbessert die Erkennung nachträglicher
+  lokaler Journal-Ersetzung und Rollbacks, ist aber kein externer Zeitstempel,
+  keine qualifizierte Signatur und kein unabhängiges WORM-Archiv. Ein Angreifer
+  mit vollständiger Kontrolle über das Windows-Benutzerkonto oder den laufenden
+  App-Prozess bleibt außerhalb dieses lokalen Schutzmodells.
+- Desktop-Datensicherungen und der Rechnungs-/Audit-Export werden bei einem
+  fehlenden oder widersprüchlichen Prüfpunkt blockiert. Gültige Backups führen
+  nur den nicht sensiblen Prüfstatus mit. Der Supportbericht bleibt im
+  Konfliktfall verfügbar und enthält ausschließlich `required`, `available`,
+  `valid`, Status und einen technischen Fehlercode, jedoch weder Journal-Hash,
+  verschlüsselten Inhalt noch lokalen Ankerpfad.
+- Ein gültiges, vollständig geprüftes Bauplan-Buddy-Backup kann einen erkannten
+  Ankerkonflikt nun kontrolliert reparieren. Der Flow ist ausschließlich beim
+  Backup-Import erreichbar und verlangt nach der normalen Restore-Bestätigung
+  eine zweite Sicherheitsbestätigung. Der Main Process akzeptiert Recovery nur,
+  wenn tatsächlich ein initialisierter, abweichender Prüfpunkt vorliegt; normale
+  Fortschreibung, Reset und Exporte können diese Operation nicht auslösen.
+  Konfliktantworten geben den geschützten Journal-Kopf nicht an den Renderer
+  zurück. Ist die verschlüsselte Ankerdatei selbst unlesbar oder der
+  Betriebssystemschutz nicht verfügbar, bleibt Recovery bewusst ein Supportfall.
+- Der gepackte Windows-Smoke verwendet jetzt für jeden Lauf ein eigenes
+  temporäres `userData`-Verzeichnis. Er prüft den echten Electron-`safeStorage`-
+  Lifecycle im gebauten Produkt: Initialisierung, monotone Fortschreibung,
+  Konflikterkennung ohne Preisgabe des geschützten Kopfes, Ablehnung von
+  Recovery ohne Konflikt sowie bestätigbare Konflikt-Recovery. Das Testprofil
+  wird auch bei Start- oder Prüffehlern entfernt; produktive Benutzerdaten
+  werden vom Smoke nicht geöffnet oder verändert.
+
+# Kernlisten vor Auswertungen
+
+Am 27.08.2026 wurden die sichtbaren Arbeitsmodule bei 1366, 768 und 390 Pixeln
+erneut geprüft. Nach Anlegen, Suche und Filter erscheint jetzt zuerst die
+konkrete Datensatzliste; Status-, Summen- und Kontextauswertungen folgen
+danach. Das gilt insbesondere für Angebote und Rechnungen. Auf der
+Angebotsseite stehen Firmenarchiv, LV-Prüfung, Kalkulationsvorlagen und
+Excel-Kalkulation weiterhin vollständig zur Verfügung, verdrängen aber nicht
+mehr die vorhandenen Angebote aus dem ersten Arbeitsbereich. Die geprüften
+Ansichten erzeugen keinen horizontalen Seitenüberlauf.
+
+Das Drucklayout wurde im selben Lauf mit optionalem Logo, Briefkopf,
+Brieffuß, Papierformat, Ausrichtung, Rändern und Vorschau kontrolliert. Ein
+verbliebener sichtbarer ASCII-Ersatz in der Beschreibung des Audit-Exports
+wurde zu `Nachprüfung` korrigiert und in den Copy-Smoke aufgenommen. Der
+gezielte Typecheck, 12 Copy-/Scope-Tests und alle 44 Desktop-Beta-E2E-Smokes
+laufen nach der Änderung grün.
+
+# Druckvorschau im installierten Electron-Produkt
+
+Am 27.08.2026 hat der erweiterte Installer-Smoke eine zuvor nur im Browser
+funktionierende Druckvorschau als Desktop-Lücke erkannt: Die allgemeine
+Electron-Fensterpolicy blockierte auch das interne `about:blank`-Druckfenster.
+Die Policy erlaubt jetzt ausschließlich das feste interne Vorschaufenster mit
+den Abmessungen 980 x 760. Externe URLs, benannte Fenster und zusätzliche
+Fensterfeatures bleiben gesperrt. Das Vorschaufenster läuft ohne Preload,
+Node-Zugriff und privilegierte Desktop-API; weitere Popups und Navigationen
+werden dort blockiert.
+
+Der echte Installer-Smoke prüft nach Installation und App-Neustart nun drei
+gepackte Druckpfade: Drucklayout-Vorschau aus Einstellungen, Druckansicht eines
+Angebots und Druckansicht einer Rechnung. In jeder Ansicht werden
+Dokumentüberschrift und `Drucker-Einstellungen öffnen` geprüft, `window.print`
+kontrolliert ausgelöst und die Abwesenheit von `window.desktop` bestätigt.
+
+# Logoanordnung in lokalen PDF-Dateien
+
+Am 27.08.2026 wurde zusätzlich der gemeinsame lokale PDF-Export für Angebote
+und Rechnungen gegen die beiden auswählbaren Logoanordnungen geprüft. Bei
+`Über dem Briefkopf` begann der Briefkopf zuvor an derselben Y-Position wie das
+Logo und konnte dieses in der heruntergeladenen PDF überlagern. Der gemeinsame
+Headerfluss reserviert jetzt zuerst Logohöhe und Abstand, bevor der Briefkopf
+gesetzt wird. `Neben dem Briefkopf` bleibt eine gemeinsame Zeile mit begrenzter
+Textbreite. Beide Varianten verwenden weiter denselben Exportweg und sind mit
+gezielten Layouttests abgesichert.
+### Einkauf: schreibgeschuetzter Serverpilot
+
+Nach dokumentierter Rollout-Freigabe kann ein Admin den zentralen
+Einkaufsbestand jetzt geraetebezogen als schreibgeschuetzte Datenquelle
+oeffnen. Die Ansicht zeigt Serverbestellungen, Bestellvolumen und
+Eingangsrechnungsabgleich, blendet aber alle schreibenden Aktionen aus. Die
+lokale Datenquelle wird dabei nicht veraendert. Widerruf, fehlende Freigabe
+oder ein nicht erreichbarer Server fuehren fail-closed zur lokalen Ansicht.
+Vor jeder Serveraktivierung rekonstruiert der Client das kanonische
+Importpaket mit dessen dauerhaft gespeicherten Quellzeitpunkt und wiederholt
+Hash-, Zaehler- und Ursprungs-ID-Pruefung. Lokale Abweichungen sperren den
+Servermodus.
+Der Serverstatus und die Einkaufsuebersicht verlangen ein eigenes Leserecht;
+Gastprofile erhalten weder Zaehler noch Belegdaten.
+
+Der zentrale Einkauf besitzt zusaetzlich eine zweite, unabhaengige
+Schreibfreigabe. Alle sechs mutierenden Beleg-Endpunkte pruefen diese Sperre
+serverseitig vor ihrer Fachlogik. Die exakten Freigabe- und Widerrufaktionen
+sind revisionsgeschuetzt und auditiert; Rollenrechte, Mandantentrennung und
+Belegrevisionen bleiben danach weiterhin wirksam. Der normale Rollout-Widerruf
+schaltet eine aktive Schreibphase mit ab. Ohne diese Freigabe bleibt der
+sichtbare Serverpilot schreibgeschuetzt.
+
+Die ersten zentralen Arbeitsaktionen sind nun in der Desktop-Oberflaeche
+verdrahtet: Bestellfreigabe, positionsweiser Wareneingang,
+Freigabe einer geprueften Lieferantenrechnung und administrative
+Zahlungskennzeichnung. Nach jeder Mutation wird der Serverbestand neu geladen.
+Projektleitung und Team sehen nur die fuer ihr Profil vorgesehenen Aktionen.
+Mit `VITE_PROCUREMENT_SERVER_REQUIRED=true` blockiert ein Verbindungsfehler die
+gesamte Einkaufsbearbeitung, statt auf einen moeglicherweise veralteten lokalen
+Stand zurueckzufallen.
+
+Am 02.09.2026 wurde der zentrale Wareneingang um einen Erfassungsdialog mit
+Teilmengen (bis drei Nachkommastellen), Eingangsdatum, Lieferanten-Lieferscheinnummer
+und Notiz erweitert. Mengenfelder starten leer; die Uebernahme aller Restmengen
+ist eine separate Aktion. Ueberlieferungen werden vor dem Senden abgewiesen,
+die serverseitige Revisions- und Mengenpruefung bleibt unveraendert wirksam.
+Die Historie zeigt gebuchte Belege und Positionsmengen. Nach einem unbestaetigten
+Ergebnis bleibt die Bearbeitung bis zum expliziten Neuladen gesperrt. Ein bereits
+bestaetigter Wareneingang wird bei fehlgeschlagenem Nachladen nicht als ungespeichert
+gemeldet. Dialog- und Integrationstests pruefen diese Faelle sowie die Team-Sperre
+fuer Rechnungsfreigaben.
+
+Die zentrale Lieferantenrechnung kann jetzt direkt an einer bestellten oder
+gelieferten Bestellung erfasst werden. Rechnungsnummer, Rechnungsdatum,
+Faelligkeit und positionsweise Mengen/Nettopreise werden mit der erfassten
+Bestellrevision an den bestehenden Server-Endpunkt uebergeben. Mengen starten
+leer; Bestellpreise sind als pruefbare Vorgabe sichtbar. Bereits berechnete
+Mengen beruecksichtigen alle nicht abgelehnten Rechnungen dieser Bestellung.
+Abweichende Rechnungswerte werden nicht an Bestell- oder Liefermengen angepasst:
+der serverseitige Drei-Wege-Abgleich entscheidet ueber den Pruefstatus.
+Die Erfassung loest weder eine Freigabe noch eine Zahlung aus und ist keine
+vollstaendige Steuerbuchung. Bekannte doppelte Lieferanten-Rechnungsnummern
+werden schon im Dialog gesperrt; die Datenbank bleibt fuer konkurrierende
+Erfassungen massgeblich. Bei unbestaetigtem Ergebnis oder fehlgeschlagenem
+Nachladen sperrt die Ansicht weitere Buchungen bis zum expliziten Neuladen.
+Dialog- und Integrationstests decken Dezimaleingaben, Datumspruefung, Dubletten,
+Teilrechnungen, schreibgeschuetzten Betrieb und Verbindungsfehler ab.
+
+Zentrale Bestellungen lassen sich jetzt als Admin oder Projektleitung fuer das
+Unternehmen oder ein Serverprojekt anlegen. Die neue Stammdatenabfrage
+`GET /procurement/order-options` liefert nur firmenzugehoerige Artikel, aktive
+Lieferanten und nicht abgeschlossene/stornierte Projekte. Die Bestellerfassung
+enthaelt mehrere Positionen, Nettopreise in EUR, Liefertermin, Prioritaet,
+Kostenstelle und Notiz. Artikelpreise sind pruefbare Vorgaben, Mengen starten
+leer. Es werden keine lokalen Projekt-IDs in zentrale Bestellungen uebernommen.
+Der Server prueft auch beim Speichern Lieferantenstatus und Projektzugehoerigkeit,
+weist doppelte Artikel und ungueltige Mengen/Preise ab und berechnet
+Positionssummen mit Decimal-Multiplikation. Neue Belege bleiben bis zur separaten
+Freigabe `PENDING_APPROVAL`; es erfolgt kein Versand an Lieferanten. Unbestaetigte
+Speicherantworten sperren weitere Anlagen bis zum expliziten Neuladen.
+Fehlende zentrale Stammdaten muessen separat angelegt werden; es gibt keinen
+lokalen Ersatzbestand im zentralen Erfassungsdialog.
+
+Admins koennen im bereits freigegebenen zentralen Schreibbetrieb unter
+`Lieferanten und Artikel verwalten` neue Stammdaten anlegen und den vorhandenen
+Bestand nach Name oder Nummer durchsuchen. Lieferanten enthalten Nummer, Name
+und optionale Kontakt-/Adressdaten; neue Lieferanten sind aktiv. Artikel
+enthalten Nummer, Name, Kategorie, Einheit, Nettopreis in EUR und optional einen
+aktiven Standardlieferanten derselben Firma. Neue Nummern werden nach Trimmen
+ohne Beachtung der Gross-/Kleinschreibung auf Dubletten geprueft, auch bei
+parallelen Anlagen. Alle Anlagen sind adminpflichtig, an die zentrale
+Schreibfreigabe gebunden und werden in derselben Transaktion auditiert.
+Projektleitungen nutzen den neuen Bestand ueber die Bestellauswahl, erhalten
+aber keine Stammdaten-Schreibrechte. Dieser Schritt bietet bewusst keine
+Aenderung oder Loeschung bestehender Stammdaten: alte Belege und Lagerbestaende
+bleiben unveraendert. Zahlungsbedingungen sind nur eine Notiz, keine automatisch
+angewandte Rechnungsfaelligkeit. Bei unbestaetigter Speicherung muss vor einer
+Wiederholung neu geladen und die Nummer in der Stammdatenverwaltung geprueft
+werden. Eine erstmalige Servereinrichtung ohne Import/Rollout ist hiermit noch
+nicht eingefuehrt.
+
+Am 03.09.2026 wurde die zentrale Admin-Verwaltung um Lieferantenstatuswechsel
+erweitert: aktiv, inaktiv oder gesperrt. Jede Aenderung erfordert eine
+Begruendung, eine explizite Bestaetigung und den zuletzt geladenen
+`updatedAt`-Stand. Der Server verwendet diesen als optimistisches Revisionstoken,
+erhoeht ihn streng monoton und protokolliert Vorher-/Nachherstatus und Grund in
+derselben Transaktion. Veraltete oder parallele Aenderungen werden mit HTTP 409
+abgewiesen. Die gemeinsame Einkaufssperre serialisiert Statuswechsel mit
+Bestellanlage und Bestellfreigabe. Nicht aktive Lieferanten werden sowohl aus
+der Bestellauswahl ausgeschlossen als auch beim Anlegen/Freigeben erneut
+abgewiesen. Bereits bestellte Lieferungen und Rechnungen bleiben bearbeitbar;
+es wird nichts automatisch storniert oder geloescht. Die UI sperrt Wiederholungen
+nach unbestaetigtem Ergebnis bis zur Bestandspruefung. Allgemeine Namens-,
+Einheiten- und Preisaenderungen sowie Loeschungen sind weiterhin nicht enthalten.
+
+Als naechster Schritt am 03.09.2026 sind zentrale Artikelpreisvorgaben durch
+Admins aenderbar. `Preis ändern` verlangt einen anderen Nettopreis (ab null,
+maximal vier Nachkommastellen), einen Grund und eine ausdrueckliche Bestaetigung.
+Der Server prueft Mandant, Adminrecht, aktive Schreibfreigabe und den exakten
+`updatedAt`-Stand; parallele/veraltete Aenderungen werden abgewiesen. Nur
+`InventoryItem.unitPrice` und dessen monotoner Revisionstoken werden veraendert.
+Das Audit speichert alten/neuen Preis und Begruendung atomar. Bestell- und
+Rechnungspositionen, Belegbetraege, Einheiten und Lagerzahlen bleiben erhalten.
+Neu geladene Bestelloptionen liefern den aktuellen Preis als pruefbare Vorgabe;
+bereits offene Bestellformulare werden nicht still angepasst. Die Aenderung ist
+keine nachtraegliche Neukalkulation und keine automatische Aenderung eines
+Angebots. Unbestaetigte Antworten sperren Wiederholung bis zur Bestandspruefung.
+Namens-/Einheitenaenderungen und Loeschungen bleiben separat offen.
+
+Die bereits protokollierten Stammdatenereignisse sind jetzt fuer Admins direkt
+am Lieferanten/Artikel unter `Historie` sichtbar. Angezeigt werden Anlage,
+Status- und Preiswechsel mit Zeitpunkt, protokollierter Bearbeiter-ID/Rolle,
+Vorher-/Nachherwert und Begruendung. Ein fehlender historischer Wert wird als
+nicht dokumentiert gekennzeichnet; importierte Stammdaten ohne Einzelereignisse
+erhalten keine erfundene Historie. Die Abfrage ist nur lesend, strikt auf Firma,
+Datensatz und passende Ereignistypen begrenzt und liefert keine rohen Payloads.
+Je Seite werden 20 Eintraege geladen; ein stabiler Zeitpunkt/ID-Cursor erlaubt
+das Nachladen aelterer Ereignisse auch bei identischen Zeitpunkten. Ladefehler
+erhalten bereits geladene Seiten. Verspaetete Antworten eines zuvor geoeffneten
+Datensatzes werden ignoriert. Im schreibgeschuetzten Serverpilot koennen Admins
+Stammdaten und Historie ansehen, aber weder anlegen noch Status/Preis aendern.
+
+Der zentrale Einkauf besitzt jetzt eine nur lesende Rechnungspruefansicht
+`Abgleich ansehen`. Sie zeigt je Rechnungsposition bestellte/gelieferte Mengen,
+Mengen anderer nicht abgelehnter Rechnungen, verbleibenden Wareneingang und die
+aktuelle Rechnungsmenge. Bestell- und Rechnungspreis, Preisabweichung und die
+bestehende Zwei-Prozent-Toleranz werden getrennt ausgewiesen. Die betrachtete
+Rechnung wird aus den Vergleichsrechnungen ausgeschlossen. Der Server liest
+einen konsistenten Repeatable-Read-Stand mit Bestell-/Rechnungsrevision und
+berechnet die heutige Diagnose, ohne einen Beleg oder das Audit zu aendern.
+Gespeicherter Pruefstatus und aktueller Vergleich sind bewusst getrennt; spaetere
+Lieferungen oder Teilrechnungen koennen Unterschiede erklaeren. Dies ist keine
+Rekonstruktion des damaligen Pruefstands und keine automatische Freigabe oder
+Statusaktualisierung. Bei verschiedenen Waehrungen und mehrfacher Zuordnung
+derselben Bestellposition wird kein automatisches Gesamtergebnis ausgegeben.
+Ein Bestellpreis null erhaelt keinen erfundenen Prozentwert. Admin,
+Projektleitung und Team koennen lesen, auch im schreibgeschuetzten Pilot;
+Gast und fremde Mandanten werden serverseitig abgewiesen.
+
+Die zentrale Rechnungsfreigabe vertraut jetzt nicht mehr auf diesen gespeicherten
+Pruefstatus. Unter derselben mandantenweiten Schreibsperre liest sie Rechnung,
+Bestellung, aktuelle Wareneingaenge und alle anderen nicht abgelehnten Rechnungen
+neu und berechnet den Abgleich atomar. Eine inzwischen belegte Liefermenge wird
+auch dann mit HTTP 409 gesperrt, wenn der Beleg zuvor `MATCHED` war. Verschiedene
+Waehrungen oder doppelte Bestellpositionszuordnungen liefern keine unsichere
+Freigabe. Aktuelle Preisabweichungen ueber zwei Prozent bleiben Admins vorbehalten.
+Bei Erfolg speichert der Server den aktuellen Pruefstatus und auditiert alten und
+neuen Status, Bestellrevision und einen etwaigen Preisabweichungs-Override. Die
+Oberflaeche bietet die erneute Serverpruefung auch fuer zuvor gesperrte Rechnungen
+an, damit spaetere Wareneingaenge eine legitime Freigabe ermoeglichen; Teamprofile
+erhalten weiterhin keine Freigabeaktion.
+
+Fehlerhafte oder doppelte zentrale Lieferantenrechnungen koennen jetzt von Admins
+und Projektleitungen kontrolliert abgelehnt werden. Der Dialog verlangt einen
+Grund und eine ausdrueckliche Bestaetigung; nach jeder Textaenderung muss erneut
+bestaetigt werden. Der Server prueft separates Ablehnungsrecht, Mandant, aktive
+Schreibfreigabe, exakte Belegrevision und den Status `PENDING_REVIEW`. Rechnung
+und Positionen werden nicht geloescht. Stattdessen wechselt der Beleg versioniert
+auf `REJECTED`, und alter/neuer Status, Pruefstatus, Grund, Bearbeiter und Revision
+werden in derselben Transaktion auditiert. Dadurch belegt die Rechnung bei
+spaeteren Drei-Wege-Abgleichen keine Liefermenge mehr. Teamprofile koennen
+Rechnungen weiterhin erfassen und pruefen, aber weder freigeben noch ablehnen.
+Bei einer unbestaetigten Serverantwort bleibt ein zweiter Versuch bis zum
+expliziten Neuladen gesperrt.
+
+Admins und Projektleitungen koennen die zentrale Rechnungshistorie nun direkt
+am Beleg oeffnen, auch im schreibgeschuetzten Serverpilot. Die Historie zeigt
+Erfassung, Freigabe, Ablehnung und Zahlungskennzeichnung mit protokolliertem
+Zeitpunkt, Bearbeiter-ID/Rolle, Status- und Revisionswechsel, Pruefstatus,
+gepruefter Bestellrevision, Admin-Preisentscheidung und Ablehnungsgrund, soweit
+diese Fakten tatsaechlich protokolliert wurden. Importierte Altbelege ohne
+Einzelereignisse erhalten keine erfundenen Angaben. Der Server liefert hoechstens
+20 Eintraege je Seite in stabiler Zeitpunkt/ID-Reihenfolge und prueft Cursor
+gegen Firma, Rechnung und erlaubte Ereignistypen. Roh-Payloads und fachfremde
+Auditereignisse bleiben verborgen; das Lesen veraendert weder Beleg noch Audit.
+Team und Gast erhalten keinen Zugriff auf Bearbeiter- und Entscheidungsverlauf.
+
+Offene zentrale Bestellanforderungen koennen jetzt durch Admin oder
+Projektleitung abgelehnt werden. Pflichtgrund, erneute Bestaetigung nach jeder
+Textaenderung, separates Rollenrecht, Mandant, aktive Schreibfreigabe und exakte
+Bestellrevision werden serverseitig geprueft. Nur `PENDING_APPROVAL` ist zulaessig.
+Bestellung und Positionen bleiben erhalten; Status, Revision, Bearbeiter und Grund
+werden atomar auditiert. Es entsteht weder eine Lieferantennachricht noch eine
+Lager- oder Rechnungsbuchung. Teamprofile sehen Freigabe und Ablehnung nicht.
+Zusaetzlich akzeptiert der Rechnungsanlage-Endpunkt jetzt nur noch tatsaechlich
+bestellte, teilweise gelieferte oder vollstaendig gelieferte Bestellungen.
+Direkte API-Aufrufe fuer beantragte, abgelehnte oder stornierte Bestellungen
+scheitern geschlossen, auch wenn die lokale Oberflaeche sie ohnehin nicht anbot.
+
+Noch nicht belieferte oder berechnete Bestellungen im Status `APPROVED` oder
+`ORDERED` koennen nun durch Admin oder Projektleitung begruendet storniert werden.
+Der Server prueft Bestellrevision und Pflichtbestaetigung unter der gemeinsamen
+Schreibsperre und verweigert das Storno, sobald ein Wareneingang, eine empfangene
+Positionsmenge oder irgendeine Lieferantenrechnung existiert. Damit bleibt die
+Belegkette auch bei spaeter abgelehnten Rechnungen nachvollziehbar. Das Storno
+loescht nichts, versendet nichts und schreibt Status, Revision, Bearbeiter und
+Grund atomar ins Audit. Die UI kennzeichnet vorhandene Folgebelege und deaktiviert
+die Aktion bereits sichtbar; die Serverpruefung bleibt massgeblich.
+
+Admins und Projektleitungen koennen ausserdem die Bestellhistorie im Schreib- und
+Lesebetrieb oeffnen. Anlage, Freigabe, Ablehnung und Storno werden mit Zeitpunkt,
+Bearbeiter, Status-/Revisionswechsel und dokumentiertem Grund dargestellt. Die
+Abfrage ist mandanten- und bestellgebunden, auf erlaubte Ereignisse beschraenkt,
+mit stabilen 20er-Seiten versehen und gibt keine Roh-Payloads aus. Team und Gast
+erhalten weder Bestellhistorie noch Freigabe-, Ablehnungs- oder Stornoaktionen.
+
+Aktive zentrale Bestellungen koennen jetzt kontrolliert neu terminiert werden.
+Admin und Projektleitung duerfen den erwarteten Liefertermin fuer `APPROVED`,
+`ORDERED` und `PARTIALLY_RECEIVED` aendern oder bewusst entfernen. Pflichtgrund,
+explizite Bestaetigung, Mandant, aktive Schreibfreigabe und exakte Revision werden
+serverseitig geprueft; unveraenderte Termine und geschlossene Status scheitern mit
+Konflikt. Termin und Revision werden atomar aktualisiert und der alte/neue Termin
+erscheint in der bestehenden Bestellhistorie. Status, Mengen, Preise und Folgebelege
+bleiben unveraendert; eine Lieferantennachricht wird nicht automatisch versendet.
+
+Bestellmengen und Nettopreise koennen fuer noch nicht belieferte und nicht
+berechnete Bestellungen in `APPROVED` oder `ORDERED` als kontrollierter Nachtrag
+geaendert werden. Admin/Projektleitung muessen alle vorhandenen Positionen, die
+aktuelle Revision, Pflichtgrund und exakte Bestaetigung uebermitteln. Der Server
+verhindert fehlende, fremde oder doppelte Positionen, validiert Mengen und Preise,
+berechnet Positions- und Bestellwerte selbst und schreibt nur echte Aenderungen.
+Sobald Wareneingang, empfangene Menge oder irgendeine Lieferantenrechnung existiert,
+ist der Nachtrag gesperrt. Die Historie zeigt alten/neuen Gesamtwert und pro
+geaenderter Position Artikel, Menge und Preis; Roh-Auditdaten bleiben verborgen.
+
+Zusaetzlicher Bedarf wird jetzt als verknuepfte Nachbestellung statt als
+Ueberschreiben des Ursprungsbelegs erfasst. Fuer `ORDERED`, `PARTIALLY_RECEIVED`
+und `RECEIVED` koennen Admin/Projektleitung 1-100 neue Artikelpositionen mit
+Pflichtgrund und Bestaetigung anlegen. Lieferant, Projekt, Waehrung und Kostenstelle
+werden geerbt; der neue Beleg startet erneut in `PENDING_APPROVAL`. Ausgangsrevision
+und Kindbeleg werden atomar geschrieben, sodass parallele Doppelanlage mit derselben
+Revision scheitert. Eine neue mandantenbezogene Datenbank-Fremdschluesselbeziehung
+haelt die Belegkette fest. UI und Historie zeigen Ausgangs- und Nachbestellungen
+in beiden Richtungen; es wird keine Lieferantennachricht automatisch versendet.

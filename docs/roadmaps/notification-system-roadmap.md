@@ -1,5 +1,10 @@
 ﻿# Notification System Roadmap
 
+> **Historischer Entwicklungsplan.** Relative Sprint-/Quartalsangaben sind
+> keine aktuelle Termin- oder Funktionszusage. Umsetzung und noch offene
+> Abnahmen mit [Produktumfang](../BETA_PRODUCT_SCOPE.md) und [Pruefstand](../BETA_TEST_GATE.md)
+> abgleichen. Einstieg: [Dokumentation](../README.md).
+
 ## Near Term (1-2 Sprints)
 - Finalize UI polish: validation for custom reminder input, inline error banner for permission denial, completion toast.
 - Extend unit coverage: dispatchNotification edge cases, browser permission request fallbacks, Web Audio failure handling.

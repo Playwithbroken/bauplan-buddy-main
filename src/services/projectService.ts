@@ -1,45 +1,38 @@
-import { projectsApi, Project, CreateProjectInput, UpdateProjectInput } from './api/projects.api';
-import { offlineSync } from './offlineSyncService';
-import { db } from './localDatabaseService';
+import { projectsApi, type Project, type CreateProjectInput, type UpdateProjectInput } from './api/projects.api';
+import type { Project as LocalProject } from './localDatabaseService';
 import { getEnvVar, isProduction } from '@/utils/env';
 
-const USE_API = getEnvVar('VITE_USE_API') === 'true' || isProduction();
+const usesCentralProjects = () => getEnvVar('VITE_USE_API') === 'true' || isProduction();
+const requireCentralConnection = () => {
+  if (!navigator.onLine) throw new Error('Zentrale Projekte benötigen eine Online-Verbindung. Es wurden keine lokalen Ersatzdaten verwendet oder Änderungen vorgemerkt.');
+};
+// Never initialize legacy queue migrations, timers or shared storage in central mode.
+const localProjectStorage = async () => {
+  const [{ db }, { offlineSync }] = await Promise.all([import('./localDatabaseService'), import('./offlineSyncService')]);
+  return { db, offlineSync };
+};
 
 export class ProjectService {
   /**
    * Get all projects
    */
-  static async getAll(params?: { status?: string; search?: string }): Promise<Project[]> {
-    if (USE_API && navigator.onLine) {
-      try {
-        const projects = await projectsApi.getAll(params);
-        
-        // Update local Dexie cache
-        for (const project of projects) {
-          await db.projects.put({
-            ...project,
-            updatedAt: project.updatedAt || new Date().toISOString()
-          });
-        }
-        
-        return projects;
-      } catch (error) {
-        console.warn('API call failed, falling back to local database:', error);
-      }
+  static async getAll(params?: { status?: string; search?: string; archive?: 'active' | 'include' | 'only' }): Promise<Project[]> {
+    if (usesCentralProjects()) {
+      requireCentralConnection();
+      return projectsApi.getAll(params);
     }
-    
-    // Fallback to Dexie
+    const { db } = await localProjectStorage();
     let collection = db.projects.toCollection();
     
     if (params?.status && params.status !== 'all') {
       collection = db.projects.where('status').equals(params.status);
     }
     
-    let localProjects = await collection.toArray();
+    const localProjects = await collection.toArray();
     
     return localProjects.map(p => ({
       ...p,
-      customer: p.customer || (p as any).customerName, // Ensure compatibility
+      customer: p.customer || p.customerName,
     })) as unknown as Project[];
   }
 
@@ -47,16 +40,11 @@ export class ProjectService {
    * Get project by ID
    */
   static async getById(id: string): Promise<Project | null> {
-    if (USE_API && navigator.onLine) {
-      try {
-        const project = await projectsApi.getById(id);
-        await db.projects.put(project);
-        return project;
-      } catch (error) {
-        console.warn('API call failed, falling back to local database:', error);
-      }
+    if (usesCentralProjects()) {
+      requireCentralConnection();
+      return projectsApi.getById(id);
     }
-    
+    const { db } = await localProjectStorage();
     return db.projects.get(id) as unknown as Project | null;
   }
 
@@ -64,6 +52,11 @@ export class ProjectService {
    * Create new project
    */
   static async create(data: CreateProjectInput): Promise<Project> {
+    if (usesCentralProjects()) {
+      requireCentralConnection();
+      return projectsApi.create(data);
+    }
+    const { db, offlineSync } = await localProjectStorage();
     const id = `PRJ-${Date.now()}`;
     const now = new Date().toISOString();
     
@@ -78,7 +71,7 @@ export class ProjectService {
     } as Project;
 
     // Save to local database immediately
-    await db.projects.put(project as any);
+    await db.projects.put(project as unknown as LocalProject);
     
     // Queue for sync
     await offlineSync.queueAction('projects', 'create', project);
@@ -90,16 +83,21 @@ export class ProjectService {
    * Update project
    */
   static async update(id: string, data: UpdateProjectInput): Promise<Project | null> {
+    if (usesCentralProjects()) {
+      requireCentralConnection();
+      return projectsApi.update(id, data);
+    }
+    const { db, offlineSync } = await localProjectStorage();
     const existing = await db.projects.get(id);
     if (!existing) return null;
 
     const updated: Project = {
-      ...existing as any,
+      ...existing as unknown as Project,
       ...data,
       updatedAt: new Date().toISOString()
     };
 
-    await db.projects.put(updated as any);
+    await db.projects.put(updated as unknown as LocalProject);
     
     // Queue for sync
     await offlineSync.queueAction('projects', 'update', updated, id);
@@ -111,6 +109,12 @@ export class ProjectService {
    * Delete project
    */
   static async delete(id: string): Promise<boolean> {
+    if (usesCentralProjects()) {
+      requireCentralConnection();
+      await projectsApi.delete(id);
+      return true;
+    }
+    const { db, offlineSync } = await localProjectStorage();
     const existing = await db.projects.get(id);
     if (!existing) return false;
 
@@ -126,39 +130,39 @@ export class ProjectService {
    * Archive project
    */
   static async archive(id: string): Promise<Project | null> {
+    if (usesCentralProjects()) {
+      requireCentralConnection();
+      return projectsApi.archive(id);
+    }
+    const { db, offlineSync } = await localProjectStorage();
     const existing = await db.projects.get(id);
     if (!existing) return null;
 
     const updated: Project = {
-      ...(existing as any),
+      ...(existing as unknown as Project),
       status: "archived",
       updatedAt: new Date().toISOString(),
     };
 
-    await db.projects.put(updated as any);
+    await db.projects.put(updated as unknown as LocalProject);
     await offlineSync.queueAction("projects", "update", updated, id);
 
-    if (USE_API && navigator.onLine) {
-      try {
-        await projectsApi.update(id, { status: "archived" });
-      } catch (error) {
-        console.warn("API archive sync failed:", error);
-      }
-    }
-
     return updated;
+  }
+
+  static async restore(id: string): Promise<Project> {
+    if (!usesCentralProjects()) throw new Error('Wiederherstellen ist nur für das zentrale Projektarchiv verfügbar.');
+    requireCentralConnection();
+    return projectsApi.restore(id);
   }
 
   /**
    * Get project statistics
    */
   static async getStats(id: string) {
-    if (USE_API && navigator.onLine) {
-      try {
-        return await projectsApi.getStats(id);
-      } catch (error) {
-        console.warn("API getStats failed, fallback to local calculation");
-      }
+    if (usesCentralProjects()) {
+      requireCentralConnection();
+      return projectsApi.getStats(id);
     }
 
     // Simple local calculation as fallback

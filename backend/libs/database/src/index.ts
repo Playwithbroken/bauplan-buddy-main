@@ -13,3 +13,5 @@ export const getPrismaClient = () => {
 export { DeliveryNoteStatus, QuoteStatus, ProjectStatus, InvoiceStatus, Prisma } from './generated';
 export type { PrismaClient } from './generated';
 export * from './generated';
+export { readLaborExperienceBasis } from './laborExperience';
+export { purchasePositionBasis, readMaterialExperienceBasis } from './materialExperience';

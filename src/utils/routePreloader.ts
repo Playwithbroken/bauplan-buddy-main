@@ -19,7 +19,9 @@ export const betaPreloadRoutes = [
   '/quotes',
   '/invoices',
   '/calendar',
+  '/operations',
   '/documents',
+  '/access-control',
   '/settings'
 ] as const;
 

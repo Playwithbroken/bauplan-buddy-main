@@ -13,12 +13,9 @@ import {
 } from 'lucide-react';
 import {
   Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { DialogFrame } from '@/components/ui/dialog-frame';
 import { useToast } from '@/hooks/use-toast';
 import { PermissionService, Permission, Role, UserPermissionOverride } from '@/services/permissionService';
 import { useAuth } from '@/hooks/useAuth';
@@ -172,13 +169,19 @@ export function PermissionManagement({ onPermissionChange }: PermissionManagemen
                 Neue Rolle
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-2xl">
+            <DialogFrame
+              title="Neue Rolle erstellen"
+              description="Erstellen Sie eine neue Rolle mit spezifischen Berechtigungen."
+              width="max-w-3xl"
+              minWidth={760}
+              onClose={() => setIsCreateRoleOpen(false)}
+            >
               <CreateRoleDialog
                 permissions={permissions}
                 onSave={handleCreateRole}
                 onCancel={() => setIsCreateRoleOpen(false)}
               />
-            </DialogContent>
+            </DialogFrame>
           </Dialog>
         )}
       </div>
@@ -277,7 +280,16 @@ export function PermissionManagement({ onPermissionChange }: PermissionManagemen
 
       {/* Edit Role Dialog */}
       <Dialog open={isEditRoleOpen} onOpenChange={setIsEditRoleOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogFrame
+          title="Rolle bearbeiten"
+          description="Aktualisieren Sie Name, Beschreibung und Berechtigungen."
+          width="max-w-3xl"
+          minWidth={760}
+          onClose={() => {
+            setIsEditRoleOpen(false);
+            setEditingRole(null);
+          }}
+        >
           {editingRole && (
             <EditRoleDialog
               role={editingRole}
@@ -289,7 +301,7 @@ export function PermissionManagement({ onPermissionChange }: PermissionManagemen
               }}
             />
           )}
-        </DialogContent>
+        </DialogFrame>
       </Dialog>
     </div>
   );

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "id": "ubl-valid-001",
+      "file": "documents/ubl-valid-001.xml",
+      "profileClass": "UBL",
+      "expectedAccepted": true
+    },
+    {
+      "id": "cii-invalid-001",
+      "file": "documents/cii-invalid-001.xml",
+      "profileClass": "CII",
+      "expectedAccepted": false
+    },
+    {
+      "id": "zugferd-valid-001",
+      "file": "documents/zugferd-valid-001.pdf",
+      "profileClass": "ZUGFERD",
+      "expectedAccepted": true
+    }
+  ]
+}

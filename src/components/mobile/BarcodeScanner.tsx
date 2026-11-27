@@ -12,11 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
 } from "@/components/ui/dialog";
+import { DialogFrame } from "@/components/ui/dialog-frame";
 import {
   Camera,
   QrCode,
@@ -417,18 +414,20 @@ export function BarcodeScanner({
       )}
 
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
+        <DialogFrame
+          title={
+            <span className="flex items-center gap-2">
               <QrCode className="h-5 w-5" />
               Barcode / QR-Code scannen
-            </DialogTitle>
-            <DialogDescription>
-              Halten Sie den Code vor die Kamera oder geben Sie ihn manuell ein.
-            </DialogDescription>
-          </DialogHeader>
+            </span>
+          }
+          description="Halten Sie den Code vor die Kamera oder geben Sie ihn manuell ein."
+          width="max-w-md"
+          minWidth={420}
+          onClose={() => setIsOpen(false)}
+        >
           {renderScannerContent()}
-        </DialogContent>
+        </DialogFrame>
       </Dialog>
     </>
   );

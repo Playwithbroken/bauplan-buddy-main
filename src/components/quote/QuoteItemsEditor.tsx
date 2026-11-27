@@ -1,13 +1,17 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Plus, Trash2, Type, GripVertical, Calculator } from 'lucide-react';
 import { PresetService } from '@/services/presetService';
 import { useToast } from '@/hooks/use-toast';
+import { fieldServiceApi, type PositionTemplateRecord } from '@/services/api/fieldServiceApi';
+import { getEnvVar } from '@/utils/env';
+import { quoteItemFromCompanyTemplate } from './companyTemplateQuoteItem';
 
 export type QuoteItemType = 'section' | 'item';
 
@@ -23,6 +27,7 @@ export interface QuoteSection {
 export interface QuoteItem {
   id: string;
   type: 'item';
+  title?: string;
   description: string;
   quantity: number;
   unit: string;
@@ -46,6 +51,10 @@ const UNITS = [
   { value: 'h', label: 'Stunden' },
   { value: 'm', label: 'Meter' },
   { value: 'm2', label: 'm²' },
+  { value: 'm3', label: 'm³' },
+  { value: 'kg', label: 'Kilogramm' },
+  { value: 't', label: 'Tonne' },
+  { value: 'l', label: 'Liter' },
   { value: 'km', label: 'Kilometer' },
   { value: 'pauschal', label: 'Pauschal' },
 ];
@@ -53,6 +62,12 @@ const UNITS = [
 export default function QuoteItemsEditor({ data, onChange }: QuoteItemsEditorProps) {
   const { toast } = useToast();
   const [selectedPreset, setSelectedPreset] = useState<string>('');
+  const [companyTemplates, setCompanyTemplates] = useState<PositionTemplateRecord[]>([]);
+
+  useEffect(() => {
+    if (getEnvVar('VITE_USE_API', 'false') !== 'true') return;
+    void fieldServiceApi.getTemplates().then(setCompanyTemplates).catch(() => setCompanyTemplates([]));
+  }, []);
 
   const services = PresetService.listServicePresets();
   const travelCosts = PresetService.listTravelCostPresets();
@@ -234,6 +249,18 @@ export default function QuoteItemsEditor({ data, onChange }: QuoteItemsEditorPro
     }
   };
 
+  const addCompanyTemplate = (sectionId: string, templateId: string) => {
+    const template = companyTemplates.find(entry => entry.id === templateId);
+    if (!template) return;
+    const item = quoteItemFromCompanyTemplate(template, crypto.randomUUID());
+    if (!item) return;
+    const updatedSections = data.sections.map(section => section.id === sectionId
+      ? { ...section, items: [...section.items, item], subtotal: calculateSectionSubtotal([...section.items, item]) }
+      : section);
+    onChange({ sections: updatedSections, grandTotal: calculateGrandTotal(updatedSections) });
+    toast({ title: 'Firmenvorlage hinzugefügt' });
+  };
+
   const calculateSectionSubtotal = (items: QuoteItem[]): number => {
     return items.reduce((sum, item) => sum + item.total, 0);
   };
@@ -275,8 +302,12 @@ export default function QuoteItemsEditor({ data, onChange }: QuoteItemsEditorPro
                 <div key={item.id} className="grid grid-cols-12 gap-3 items-start">
                   <div className="col-span-5">
                     <Label className="text-xs">Beschreibung</Label>
-                    <Input
+                    <Input aria-label="Positionsüberschrift (optional)" maxLength={150} value={item.title ?? ''} onChange={e => updateItem(section.id, item.id, { title: e.target.value.trim() ? e.target.value : undefined })} placeholder="Positionsüberschrift (optional)" className="mb-2 font-semibold" />
+                    <Textarea
                       value={item.description}
+                      aria-label="Langtext der Position"
+                      maxLength={4000}
+                      rows={3}
                       onChange={(e) => updateItem(section.id, item.id, { description: e.target.value })}
                       placeholder="z.B. Mauerwerk erstellen"
                     />
@@ -300,6 +331,7 @@ export default function QuoteItemsEditor({ data, onChange }: QuoteItemsEditorPro
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
+                        {!UNITS.some(u => u.value === item.unit) && item.unit ? <SelectItem value={item.unit}>{item.unit}</SelectItem> : null}
                         {UNITS.map(u => (
                           <SelectItem key={u.value} value={u.value}>{u.label}</SelectItem>
                         ))}
@@ -341,6 +373,21 @@ export default function QuoteItemsEditor({ data, onChange }: QuoteItemsEditorPro
                   <Plus className="h-4 w-4 mr-2" />
                   Position hinzufügen
                 </Button>
+
+                {companyTemplates.length > 0 ? (
+                  <Select onValueChange={(templateId) => addCompanyTemplate(section.id, templateId)}>
+                    <SelectTrigger className="w-[220px] h-9">
+                      <SelectValue placeholder="Firmenposition" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {companyTemplates.map(template => (
+                        <SelectItem key={template.id} value={template.id} disabled={typeof template.unitPrice !== 'number'}>
+                          {template.code} · {template.name} ({typeof template.unitPrice === 'number' ? `${template.unitPrice.toFixed(2)}€/${template.unit}` : 'Preisberechtigung erforderlich'})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : null}
                 
                 {/* Preset Dropdowns */}
                 <Select onValueChange={(presetId) => addPresetItem(section.id, presetId, 'service')}>

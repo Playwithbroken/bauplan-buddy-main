@@ -4,21 +4,38 @@ import { Check, ChevronDown, ChevronUp } from "lucide-react";
 import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
+import { DialogLayerContext } from "@/contexts/DialogManagerContext";
 
-const Select = SelectPrimitive.Root;
+const SelectOpenContext = React.createContext<{
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+} | null>(null);
+
+function Select({ open, defaultOpen = false, onOpenChange, ...props }: React.ComponentProps<typeof SelectPrimitive.Root>) {
+  const [internalOpen, setInternalOpen] = React.useState(defaultOpen);
+  const actualOpen = open ?? internalOpen;
+  const changeOpen = React.useCallback((next: boolean) => {
+    if (open === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
+  }, [open, onOpenChange]);
+  const state = React.useMemo(() => ({ open: actualOpen, onOpenChange: changeOpen }), [actualOpen, changeOpen]);
+  return <SelectOpenContext.Provider value={state}>
+    <SelectPrimitive.Root {...props} open={actualOpen} onOpenChange={changeOpen} />
+  </SelectOpenContext.Provider>;
+}
 
 const SelectGroup = SelectPrimitive.Group;
 
 const SelectValue = SelectPrimitive.Value;
 
 const selectTriggerVariants = cva(
-  "group flex w-full items-center justify-between rounded-[calc(var(--radius)+2px)] border border-border bg-card font-medium text-foreground transition-[background-color,border-color,color,box-shadow] duration-150 ease-out ring-offset-background data-[placeholder]:text-muted-foreground/65 focus:outline-none focus:border-transparent focus:ring-2 focus:ring-ring focus:ring-offset-1 focus:ring-offset-background hover:border-ring/60 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none data-[state=open]:shadow-layered-md data-[state=open]:border-ring/70 [&>span]:line-clamp-1",
+  "group flex min-w-0 max-w-full w-full items-center justify-between gap-2 whitespace-normal rounded-[calc(var(--radius)+2px)] border border-border bg-card text-left font-medium text-foreground transition-[background-color,border-color,color,box-shadow] duration-150 ease-out ring-offset-background data-[placeholder]:text-muted-foreground focus-visible:outline-none focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background hover:border-ring/60 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none data-[state=open]:shadow-layered-md data-[state=open]:border-ring/70 [&>span]:min-w-0 [&>span]:[overflow-wrap:anywhere]",
   {
     variants: {
       size: {
-        sm: "h-9 px-2.5 text-sm [&_svg]:h-3.5 [&_svg]:w-3.5",
-        default: "h-11 px-3 text-sm [&_svg]:h-4 [&_svg]:w-4",
-        lg: "h-12 px-4 text-base [&_svg]:h-4 [&_svg]:w-4",
+        sm: "h-auto min-h-9 px-2.5 py-2 text-sm [&_svg]:h-3.5 [&_svg]:w-3.5",
+        default: "h-auto min-h-11 px-3 py-2 text-sm [&_svg]:h-4 [&_svg]:w-4",
+        lg: "h-auto min-h-12 px-4 py-2.5 text-base [&_svg]:h-4 [&_svg]:w-4",
       },
     },
     defaultVariants: {
@@ -42,7 +59,7 @@ const SelectTrigger = React.forwardRef<
   >
     {children}
     <SelectPrimitive.Icon asChild>
-      <ChevronDown className="opacity-60 transition-transform duration-150 ease-out group-data-[state=open]:rotate-180" />
+      <ChevronDown className="shrink-0 opacity-60 transition-transform duration-150 ease-out group-data-[state=open]:rotate-180" />
     </SelectPrimitive.Icon>
   </SelectPrimitive.Trigger>
 ));
@@ -86,34 +103,66 @@ SelectScrollDownButton.displayName =
 const SelectContent = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content>
->(({ className, children, position = "popper", ...props }, ref) => (
-  <SelectPrimitive.Portal>
-    <SelectPrimitive.Content
-      ref={ref}
-      className={cn(
-        "relative z-[120] max-h-96 min-w-[8rem] overflow-hidden rounded-[calc(var(--radius)+2px)] border border-border bg-popover text-popover-foreground shadow-layered-lg",
-        "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
-        position === "popper" &&
-          "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
-        className
-      )}
-      position={position}
-      {...props}
-    >
-      <SelectScrollUpButton />
-      <SelectPrimitive.Viewport
+>(({ className, children, position = "popper", style, onEscapeKeyDown, ...props }, ref) => {
+  const layer = React.useContext(DialogLayerContext);
+  const selection = React.useContext(SelectOpenContext);
+  const contentRef = React.useRef<HTMLDivElement | null>(null);
+  const setRefs = React.useCallback((node: HTMLDivElement | null) => {
+    contentRef.current = node;
+    if (typeof ref === "function") ref(node);
+    else if (ref) ref.current = node;
+  }, [ref]);
+
+  React.useLayoutEffect(() => {
+    if (!selection?.open) return;
+    // Radix's document-level layer listeners settle in passive effects.
+    // Escape may arrive before an older dialog listener has been removed.
+    // Own only Escape originating inside THIS connected, open selection;
+    // leave other keys, windows and popup focus handling to Radix.
+    const escape = (event: KeyboardEvent) => {
+      const content = contentRef.current;
+      if (event.key !== "Escape" || event.defaultPrevented || !content?.isConnected ||
+          !(event.target instanceof Node) || !content.contains(event.target)) return;
+      onEscapeKeyDown?.(event);
+      const vetoed = event.defaultPrevented;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!vetoed) selection.onOpenChange(false);
+    };
+    window.addEventListener("keydown", escape, true);
+    return () => window.removeEventListener("keydown", escape, true);
+  }, [selection, onEscapeKeyDown]);
+
+  return (
+    <SelectPrimitive.Portal>
+      <SelectPrimitive.Content
+        ref={setRefs}
         className={cn(
-          "p-1",
+          "relative z-[120] max-h-[min(24rem,var(--radix-select-content-available-height,24rem))] min-w-[min(8rem,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] overflow-hidden rounded-[calc(var(--radius)+2px)] border border-border bg-popover text-popover-foreground shadow-layered-lg",
+          "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
           position === "popper" &&
-            "h-[var(--radix-select-trigger-height)] w-full min-w-[var(--radix-select-trigger-width)]"
+            "w-[var(--radix-select-trigger-width)] data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
+          className
         )}
+        position={position}
+        onEscapeKeyDown={onEscapeKeyDown}
+        style={{ ...(layer === undefined ? {} : { zIndex: layer + 1 }), ...style }}
+        {...props}
       >
-        {children}
-      </SelectPrimitive.Viewport>
-      <SelectScrollDownButton />
-    </SelectPrimitive.Content>
-  </SelectPrimitive.Portal>
-));
+        <SelectScrollUpButton />
+        <SelectPrimitive.Viewport
+          className={cn(
+            "min-w-0 max-w-full p-1",
+            position === "popper" && "w-full"
+          )}
+        >
+          {children}
+        </SelectPrimitive.Viewport>
+        <SelectScrollDownButton />
+      </SelectPrimitive.Content>
+    </SelectPrimitive.Portal>
+  );
+});
 SelectContent.displayName = SelectPrimitive.Content.displayName;
 
 const SelectLabel = React.forwardRef<
@@ -122,7 +171,7 @@ const SelectLabel = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <SelectPrimitive.Label
     ref={ref}
-    className={cn("py-1.5 pl-8 pr-2 text-sm font-semibold", className)}
+    className={cn("min-w-0 max-w-full py-1.5 pl-8 pr-2 text-sm font-semibold [overflow-wrap:anywhere]", className)}
     {...props}
   />
 ));
@@ -135,7 +184,7 @@ const SelectItem = React.forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex w-full cursor-pointer select-none items-center rounded-[calc(var(--radius)*0.9)] py-2 pl-8 pr-2 text-sm outline-none transition-colors duration-150 ease-out",
+      "relative flex min-h-11 min-w-0 w-full cursor-pointer select-none items-center whitespace-normal rounded-[calc(var(--radius)*0.9)] py-2 pl-8 pr-2 text-sm outline-none transition-colors duration-150 ease-out [overflow-wrap:anywhere] [&>span:last-child]:min-w-0",
       "focus:bg-accent focus:text-accent-foreground",
       "hover:bg-accent/40",
       "data-[disabled]:pointer-events-none data-[disabled]:opacity-50",

@@ -63,6 +63,19 @@ function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
     : null;
 }
 
+export function hexToHslValue(hex: string): string | null {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return null;
+  const r = rgb.r / 255; const g = rgb.g / 255; const b = rgb.b / 255;
+  const max = Math.max(r, g, b); const min = Math.min(r, g, b); const delta = max - min;
+  let hue = 0;
+  if (delta) hue = max === r ? 60 * (((g - b) / delta) % 6) : max === g ? 60 * ((b - r) / delta + 2) : 60 * ((r - g) / delta + 4);
+  if (hue < 0) hue += 360;
+  const lightness = (max + min) / 2;
+  const saturation = delta ? delta / (1 - Math.abs(2 * lightness - 1)) : 0;
+  return `${Math.round(hue)} ${Math.round(saturation * 100)}% ${Math.round(lightness * 100)}%`;
+}
+
 /**
  * Calculate contrast ratio between two colors
  */
@@ -145,6 +158,12 @@ function applyBrandingToDOM(config: BrandingConfig): void {
   root.style.setProperty('--color-primary', safePrimary);
   root.style.setProperty('--color-secondary', safeSecondary);
   root.style.setProperty('--color-accent', safeAccent);
+  const primaryHsl = hexToHslValue(safePrimary);
+  const secondaryHsl = hexToHslValue(safeSecondary);
+  const accentHsl = hexToHslValue(safeAccent);
+  if (primaryHsl) { root.style.setProperty('--primary', primaryHsl); root.style.setProperty('--ring', primaryHsl); root.style.setProperty('--sidebar-primary', primaryHsl); }
+  if (secondaryHsl) root.style.setProperty('--secondary', secondaryHsl);
+  if (accentHsl) root.style.setProperty('--accent', accentHsl);
   
   // Store the safe colors
   localStorage.setItem(STORAGE_KEYS.PRIMARY_COLOR, safePrimary);
@@ -173,7 +192,12 @@ export function saveBranding(config: BrandingConfig): void {
   
   if (config.companyLogo) {
     localStorage.setItem(STORAGE_KEYS.COMPANY_LOGO, config.companyLogo);
+  } else {
+    localStorage.removeItem(STORAGE_KEYS.COMPANY_LOGO);
   }
+  localStorage.setItem('brandColor_primary', config.primaryColor);
+  localStorage.setItem('brandColor_secondary', config.secondaryColor);
+  localStorage.setItem('brandColor_accent', config.accentColor);
   
   applyBrandingToDOM(config);
 }

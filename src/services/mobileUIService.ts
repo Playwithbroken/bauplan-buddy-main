@@ -113,7 +113,8 @@ export class MobileUIService {
     // Prevent iOS bounce effect if enabled
     if (this.config.preventIOSBounce && /iPad|iPhone|iPod/.test(navigator.userAgent)) {
       document.addEventListener('touchmove', (e) => {
-        if (e.scale !== 1) e.preventDefault();
+        const scale = (e as TouchEvent & { scale?: number }).scale ?? 1;
+        if (scale !== 1) e.preventDefault();
       }, { passive: false });
     }
 
@@ -319,7 +320,7 @@ export class MobileUIService {
         h3 { font-size: 1.25rem; }
         
         /* Improved form elements */
-        select, input, textarea {
+        select, input:not([type="checkbox"]):not([type="radio"]), textarea {
           font-size: 16px;
           min-height: 44px;
         }

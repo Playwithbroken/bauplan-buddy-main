@@ -25,7 +25,7 @@ import { toast } from '@/components/ui/use-toast';
 import { ProcurementOrder } from '@/services/procurementService';
 import { CheckCircle2, XCircle, Clock, User, AlertCircle, FileText, Euro, Calendar, Loader2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolver } from '@/lib/zodResolver';
 import * as z from 'zod';
 import { cn } from '@/lib/utils';
 import { DialogFrame } from '@/components/ui/dialog-frame';

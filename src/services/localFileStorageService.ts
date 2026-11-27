@@ -71,13 +71,17 @@ class LocalStorageService {
    * Prompts user for a working directory to save heavy files locally.
    */
   public async requestFileSystemAccess(): Promise<boolean> {
-    if (typeof window.showDirectoryPicker !== 'function') {
+    const directoryPicker = (window as Window & {
+      showDirectoryPicker?: (options?: { mode?: 'read' | 'readwrite'; id?: string }) => Promise<FileSystemDirectoryHandle>;
+    }).showDirectoryPicker;
+
+    if (typeof directoryPicker !== 'function') {
       console.warn('File System Access API not supported in this browser.');
       return false;
     }
 
     try {
-      this.dirHandle = await window.showDirectoryPicker({
+      this.dirHandle = await directoryPicker({
         mode: 'readwrite',
         id: 'bauplan-offline-storage'
       });

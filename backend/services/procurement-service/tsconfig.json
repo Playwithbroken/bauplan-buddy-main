@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "outDir": "dist",
+    "strict": true,
+    "paths": {
+      "@bauplan/database": ["../../libs/database/src"]
+    }
+  },
+  "include": ["src", "../../libs/database/src"],
+  "exclude": ["node_modules", "dist"]
+}

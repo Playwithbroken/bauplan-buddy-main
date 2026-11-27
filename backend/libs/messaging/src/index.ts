@@ -1,6 +1,25 @@
 import { connect } from 'amqplib';
 import { Pool } from 'pg';
 
+type ProbeConnection = { close(): Promise<unknown> };
+type ProbeConnector = (url: string, socketOptions?: { timeout?: number }) => Promise<ProbeConnection>;
+
+export async function probeRabbitMq(
+  url: string,
+  timeoutMs = 3_000,
+  connector: ProbeConnector = connect as unknown as ProbeConnector,
+): Promise<boolean> {
+  let connection: ProbeConnection | undefined;
+  try {
+    connection = await connector(url, { timeout: timeoutMs });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    await connection?.close().catch(() => undefined);
+  }
+}
+
 export interface PublishOptions {
   exchange: string;
   routingKey: string;
@@ -123,20 +142,20 @@ export class PostgresOutboxStore implements OutboxStore {
   private async ensureTable(): Promise<void> {
     const table = this.tableName;
     await this.pool.query(`
-      CREATE TABLE IF NOT EXISTS ${table} (
-        id UUID PRIMARY KEY,
-        event_type TEXT NOT NULL,
-        payload JSONB NOT NULL,
-        status TEXT NOT NULL,
-        attempts INTEGER NOT NULL DEFAULT 0,
-        last_error TEXT,
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      CREATE TABLE IF NOT EXISTS "${table}" (
+        "id" TEXT PRIMARY KEY,
+        "eventType" TEXT NOT NULL,
+        "payload" JSONB NOT NULL,
+        "status" TEXT NOT NULL,
+        "attempts" INTEGER NOT NULL DEFAULT 0,
+        "lastError" TEXT,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
       )
     `);
 
     await this.pool.query(`
-      CREATE INDEX IF NOT EXISTS ${table}_status_idx
-      ON ${table} (status, updated_at)
+      CREATE INDEX IF NOT EXISTS "${table}_status_idx"
+      ON "${table}" ("status", "updatedAt")
     `);
   }
 
@@ -148,15 +167,16 @@ export class PostgresOutboxStore implements OutboxStore {
     await this.ensureReady();
 
     const query = `
-      INSERT INTO ${this.tableName} (id, event_type, payload, status, attempts, last_error, updated_at)
+      INSERT INTO "${this.tableName}"
+        ("id", "eventType", "payload", "status", "attempts", "lastError", "updatedAt")
       VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7)
-      ON CONFLICT (id) DO UPDATE SET
-        event_type = EXCLUDED.event_type,
-        payload = EXCLUDED.payload,
-        status = EXCLUDED.status,
-        attempts = EXCLUDED.attempts,
-        last_error = EXCLUDED.last_error,
-        updated_at = EXCLUDED.updated_at
+      ON CONFLICT ("id") DO UPDATE SET
+        "eventType" = EXCLUDED."eventType",
+        "payload" = EXCLUDED."payload",
+        "status" = EXCLUDED."status",
+        "attempts" = EXCLUDED."attempts",
+        "lastError" = EXCLUDED."lastError",
+        "updatedAt" = EXCLUDED."updatedAt"
     `;
 
     await this.pool.query(query, [
@@ -174,22 +194,22 @@ export class PostgresOutboxStore implements OutboxStore {
     await this.ensureReady();
 
     const { rows } = await this.pool.query(
-      `SELECT id, event_type, payload, status, attempts, last_error, updated_at
-       FROM ${this.tableName}
-       WHERE status = 'pending'
-       ORDER BY updated_at ASC
+      `SELECT "id", "eventType", "payload", "status", "attempts", "lastError", "updatedAt"
+       FROM "${this.tableName}"
+       WHERE "status" = 'pending'
+       ORDER BY "updatedAt" ASC
        LIMIT $1`,
       [limit]
     );
 
     return rows.map(row => ({
       id: row.id,
-      eventType: row.event_type,
+      eventType: row.eventType,
       payload: typeof row.payload === 'string' ? JSON.parse(row.payload) : row.payload,
       status: row.status,
       attempts: Number(row.attempts ?? 0),
-      lastError: row.last_error ?? undefined,
-      updatedAt: row.updated_at.toISOString()
+      lastError: row.lastError ?? undefined,
+      updatedAt: row.updatedAt.toISOString()
     }));
   }
 
@@ -197,9 +217,9 @@ export class PostgresOutboxStore implements OutboxStore {
     await this.ensureReady();
 
     await this.pool.query(
-      `UPDATE ${this.tableName}
-       SET status = 'published', last_error = NULL, updated_at = NOW()
-       WHERE id = $1`,
+      `UPDATE "${this.tableName}"
+       SET "status" = 'published', "lastError" = NULL, "updatedAt" = NOW()
+       WHERE "id" = $1`,
       [id]
     );
   }
@@ -208,9 +228,12 @@ export class PostgresOutboxStore implements OutboxStore {
     await this.ensureReady();
 
     await this.pool.query(
-      `UPDATE ${this.tableName}
-       SET status = 'failed', attempts = attempts + 1, last_error = $2, updated_at = NOW()
-       WHERE id = $1`,
+      `UPDATE "${this.tableName}"
+       SET "status" = 'failed',
+           "attempts" = "attempts" + 1,
+           "lastError" = $2,
+           "updatedAt" = NOW()
+       WHERE "id" = $1`,
       [id, error]
     );
   }
@@ -238,7 +261,9 @@ export class OutboxWorker {
     if (this.timer) return;
     const settings = { ...this.defaultConfig, ...this.config };
     this.timer = setInterval(() => {
-      void this.flush(settings.batchSize);
+      void this.flush(settings.batchSize).catch((error) => {
+        console.error('Outbox flush failed', error);
+      });
     }, settings.pollIntervalMs);
   }
 

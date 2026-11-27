@@ -1,0 +1,47 @@
+# Isolated local authentication laboratory. Never link this to a hosted project.
+project_id = "bauplan-auth-test"
+
+[api]
+enabled = true
+port = 46321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 46322
+shadow_port = 46320
+major_version = 15
+
+[db.seed]
+enabled = false
+
+[studio]
+enabled = false
+
+[inbucket]
+enabled = true
+port = 46324
+
+[storage]
+enabled = false
+
+[auth]
+enabled = true
+site_url = "http://127.0.0.1:4188"
+additional_redirect_urls = ["http://127.0.0.1:4188/#/login"]
+jwt_expiry = 3600
+enable_signup = true
+enable_anonymous_sign_ins = false
+minimum_password_length = 12
+
+[auth.email]
+enable_signup = true
+double_confirm_changes = true
+enable_confirmations = true
+
+[analytics]
+enabled = false
+
+[edge_runtime]
+enabled = false

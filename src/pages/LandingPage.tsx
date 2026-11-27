@@ -3,8 +3,8 @@
  * For customer acquisition
  */
 
-import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import React from "react";
+import { useLandingPageState } from "@/components/landing/useLandingPageState";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -42,14 +42,8 @@ import {
 } from "lucide-react";
 
 const LandingPage: React.FC = () => {
-  const navigate = useNavigate();
-  const [email, setEmail] = useState("");
-  const [activeTestimonial, setActiveTestimonial] = useState(0);
-
-  const handleGetStarted = () => {
-    // Navigate to register with email pre-filled
-    navigate(`/register?email=${encodeURIComponent(email)}`);
-  };
+  const { email, setEmail, handleGetStarted, goToLogin, goToRegister } =
+    useLandingPageState();
 
   return (
     <div className="min-h-screen bg-white dark:bg-gray-900">
@@ -94,12 +88,12 @@ const LandingPage: React.FC = () => {
             </div>
 
             <div className="flex items-center space-x-4">
-              <Button variant="ghost" onClick={() => navigate("/login")}>
+              <Button variant="ghost" onClick={goToLogin}>
                 Anmelden
               </Button>
               <Button
                 className="bg-blue-600 hover:bg-blue-700"
-                onClick={() => navigate("/register")}
+                onClick={goToRegister}
               >
                 Kostenlos testen
               </Button>
@@ -243,7 +237,7 @@ const LandingPage: React.FC = () => {
                 <Button
                   className="w-full"
                   variant="outline"
-                  onClick={() => navigate("/register")}
+                  onClick={goToRegister}
                 >
                   Kostenlos starten
                 </Button>
@@ -286,7 +280,7 @@ const LandingPage: React.FC = () => {
                 </ul>
                 <Button
                   className="w-full bg-blue-600 hover:bg-blue-700"
-                  onClick={() => navigate("/register")}
+                  onClick={goToRegister}
                 >
                   14 Tage kostenlos testen
                   <ArrowRight className="ml-2 h-4 w-4" />

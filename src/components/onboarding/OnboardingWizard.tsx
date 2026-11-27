@@ -1,10 +1,6 @@
 import React, { useState } from "react";
-import {
-  Dialog,
-  DraggableDialogContent as DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/DraggableDialog";
+import { Dialog } from "@/components/ui/DraggableDialog";
+import { DialogFrame } from "@/components/ui/dialog-frame";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -549,18 +545,48 @@ export function OnboardingWizard({ open, onComplete }: OnboardingWizardProps) {
 
   return (
     <Dialog open={open} onOpenChange={() => {}}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
-        <DialogHeader>
-          <DialogTitle className="flex items-center justify-between">
-            <span>Setup-Assistent</span>
-            {currentStep < steps.length - 1 && (
-              <Button variant="ghost" size="sm" onClick={handleSkip}>
-                Überspringen
+      <DialogFrame
+        title="Setup-Assistent"
+        width="max-w-5xl"
+        minWidth={900}
+        minHeight={720}
+        bodyClassName="flex flex-1 flex-col overflow-hidden"
+        onClose={onComplete}
+        headerActions={
+          currentStep < steps.length - 1 ? (
+            <Button variant="ghost" size="sm" onClick={handleSkip}>
+              Ueberspringen
+            </Button>
+          ) : null
+        }
+        footer={
+          <div className="flex w-full items-center justify-between">
+            <Button
+              variant="outline"
+              onClick={handleBack}
+              disabled={currentStep === 0}
+            >
+              <ArrowLeft className="h-4 w-4 mr-2" />
+              Zurueck
+            </Button>
+
+            {currentStep < steps.length - 1 ? (
+              <Button onClick={handleNext} disabled={!canProceed()}>
+                Weiter
+                <ArrowRight className="h-4 w-4 ml-2" />
+              </Button>
+            ) : (
+              <Button
+                onClick={handleComplete}
+                className="bg-green-600 hover:bg-green-700"
+              >
+                <CheckCircle2 className="h-4 w-4 mr-2" />
+                Fertigstellen
               </Button>
             )}
-          </DialogTitle>
-        </DialogHeader>
-
+          </div>
+        }
+      >
         {/* Progress Bar */}
         <div className="space-y-2">
           <Progress value={progress} className="h-2" />
@@ -616,34 +642,7 @@ export function OnboardingWizard({ open, onComplete }: OnboardingWizardProps) {
 
         {/* Step Content */}
         <div className="flex-1 overflow-y-auto">{renderStepContent()}</div>
-
-        {/* Navigation Buttons */}
-        <div className="flex justify-between items-center pt-4 border-t">
-          <Button
-            variant="outline"
-            onClick={handleBack}
-            disabled={currentStep === 0}
-          >
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Zurück
-          </Button>
-
-          {currentStep < steps.length - 1 ? (
-            <Button onClick={handleNext} disabled={!canProceed()}>
-              Weiter
-              <ArrowRight className="h-4 w-4 ml-2" />
-            </Button>
-          ) : (
-            <Button
-              onClick={handleComplete}
-              className="bg-green-600 hover:bg-green-700"
-            >
-              <CheckCircle2 className="h-4 w-4 mr-2" />
-              Fertigstellen
-            </Button>
-          )}
-        </div>
-      </DialogContent>
+      </DialogFrame>
     </Dialog>
   );
 }

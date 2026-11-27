@@ -2,36 +2,31 @@ import React, { useState } from 'react';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Badge } from '../ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '../ui/dialog';
+import { Dialog } from '../ui/dialog';
+import { DialogFrame } from '../ui/dialog-frame';
 import { Textarea } from '../ui/textarea';
 import { Label } from '../ui/label';
 import {
+  Archive,
+  CheckCircle,
   Clock,
-  User,
-  GitBranch,
-  ArrowRight,
+  Edit3,
+  Euro,
   Eye,
-  RotateCcw,
   FileText,
-  TrendingUp,
-  TrendingDown,
+  GitBranch,
   Minus,
   Plus,
-  Edit3,
+  RotateCcw,
+  TrendingDown,
+  TrendingUp,
+  User,
   AlertCircle,
-  CheckCircle,
-  Archive,
-  Euro
 } from 'lucide-react';
-import QuoteRevisionService, { QuoteRevision, QuoteChange, RevisionComparison } from '../../services/quoteRevisionService';
+import QuoteRevisionService, {
+  QuoteRevision,
+  RevisionComparison,
+} from '../../services/quoteRevisionService';
 import { useToast } from '../../hooks/use-toast';
 
 interface QuoteRevisionManagerProps {
@@ -53,115 +48,161 @@ interface RevertConfirmDialogProps {
   onConfirm: (reason: string) => void;
 }
 
+const formatCurrency = (amount: number) => `EUR ${amount.toLocaleString('de-DE')}`;
+
 const RevisionComparisonDialog: React.FC<RevisionComparisonDialogProps> = ({
   comparison,
   open,
-  onOpenChange
+  onOpenChange,
 }) => {
   if (!comparison) return null;
 
   const getChangeIcon = (type: string) => {
     switch (type) {
-      case 'added': return <Plus className="h-4 w-4 text-green-600" />;
-      case 'modified': return <Edit3 className="h-4 w-4 text-blue-600" />;
-      case 'removed': return <Minus className="h-4 w-4 text-red-600" />;
-      default: return <Edit3 className="h-4 w-4" />;
+      case 'added':
+        return <Plus className="h-4 w-4 text-green-600" />;
+      case 'modified':
+        return <Edit3 className="h-4 w-4 text-blue-600" />;
+      case 'removed':
+        return <Minus className="h-4 w-4 text-red-600" />;
+      default:
+        return <Edit3 className="h-4 w-4" />;
     }
   };
 
   const getChangeColor = (type: string) => {
     switch (type) {
-      case 'added': return 'bg-green-50 border-green-200';
-      case 'modified': return 'bg-blue-50 border-blue-200';
-      case 'removed': return 'bg-red-50 border-red-200';
-      default: return 'bg-gray-50 border-gray-200';
+      case 'added':
+        return 'bg-green-50 border-green-200';
+      case 'modified':
+        return 'bg-blue-50 border-blue-200';
+      case 'removed':
+        return 'bg-red-50 border-red-200';
+      default:
+        return 'bg-gray-50 border-gray-200';
     }
   };
 
   const getImpactColor = (impact: string) => {
     switch (impact) {
-      case 'high': return 'destructive';
-      case 'medium': return 'secondary';
-      case 'low': return 'outline';
-      default: return 'outline';
+      case 'high':
+        return 'destructive';
+      case 'medium':
+        return 'secondary';
+      case 'low':
+        return 'outline';
+      default:
+        return 'outline';
     }
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-6xl max-h-[90vh] overflow-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+      <DialogFrame
+        title={
+          <span className="flex items-center gap-2">
             <GitBranch className="h-5 w-5" />
             Revision Comparison
-          </DialogTitle>
-          <DialogDescription>
-            Comparing {comparison.fromRevision.version} → {comparison.toRevision.version}
-          </DialogDescription>
-        </DialogHeader>
-
+          </span>
+        }
+        description={`Comparing ${comparison.fromRevision.version} -> ${comparison.toRevision.version}`}
+        width="max-w-6xl"
+        minWidth={960}
+        minHeight={760}
+        onClose={() => onOpenChange(false)}
+        footer={
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Close
+          </Button>
+        }
+      >
         <div className="space-y-6">
-          {/* Summary */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-sm">From: Version {comparison.fromRevision.version}</CardTitle>
+                <CardTitle className="text-sm">
+                  From: Version {comparison.fromRevision.version}
+                </CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="space-y-2 text-sm">
-                  <p>Created: {new Date(comparison.fromRevision.createdAt).toLocaleString('de-DE')}</p>
+                  <p>
+                    Created:{' '}
+                    {new Date(comparison.fromRevision.createdAt).toLocaleString('de-DE')}
+                  </p>
                   <p>By: {comparison.fromRevision.createdBy}</p>
-                  <p className="font-semibold">€{comparison.fromRevision.summary.grossAmount.toLocaleString()}</p>
+                  <p className="font-semibold">
+                    {formatCurrency(comparison.fromRevision.summary.grossAmount)}
+                  </p>
                 </div>
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-sm">To: Version {comparison.toRevision.version}</CardTitle>
+                <CardTitle className="text-sm">
+                  To: Version {comparison.toRevision.version}
+                </CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="space-y-2 text-sm">
-                  <p>Created: {new Date(comparison.toRevision.createdAt).toLocaleString('de-DE')}</p>
+                  <p>
+                    Created:{' '}
+                    {new Date(comparison.toRevision.createdAt).toLocaleString('de-DE')}
+                  </p>
                   <p>By: {comparison.toRevision.createdBy}</p>
-                  <p className="font-semibold">€{comparison.toRevision.summary.grossAmount.toLocaleString()}</p>
+                  <p className="font-semibold">
+                    {formatCurrency(comparison.toRevision.summary.grossAmount)}
+                  </p>
                 </div>
               </CardContent>
             </Card>
           </div>
 
-          {/* Change Summary */}
           <Card>
             <CardHeader>
               <CardTitle>Change Summary</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-center">
+              <div className="grid grid-cols-2 gap-4 text-center md:grid-cols-5">
                 <div>
                   <p className="text-2xl font-bold">{comparison.summary.totalChanges}</p>
                   <p className="text-sm text-muted-foreground">Total Changes</p>
                 </div>
                 <div>
-                  <p className="text-2xl font-bold text-green-600">{comparison.summary.addedPositions}</p>
+                  <p className="text-2xl font-bold text-green-600">
+                    {comparison.summary.addedPositions}
+                  </p>
                   <p className="text-sm text-muted-foreground">Added</p>
                 </div>
                 <div>
-                  <p className="text-2xl font-bold text-blue-600">{comparison.summary.modifiedPositions}</p>
+                  <p className="text-2xl font-bold text-blue-600">
+                    {comparison.summary.modifiedPositions}
+                  </p>
                   <p className="text-sm text-muted-foreground">Modified</p>
                 </div>
                 <div>
-                  <p className="text-2xl font-bold text-red-600">{comparison.summary.removedPositions}</p>
+                  <p className="text-2xl font-bold text-red-600">
+                    {comparison.summary.removedPositions}
+                  </p>
                   <p className="text-sm text-muted-foreground">Removed</p>
                 </div>
                 <div>
                   <div className="flex items-center justify-center">
                     {comparison.summary.priceChange >= 0 ? (
-                      <TrendingUp className="h-4 w-4 text-green-600 mr-1" />
+                      <TrendingUp className="mr-1 h-4 w-4 text-green-600" />
                     ) : (
-                      <TrendingDown className="h-4 w-4 text-red-600 mr-1" />
+                      <TrendingDown className="mr-1 h-4 w-4 text-red-600" />
                     )}
-                    <p className={`text-2xl font-bold ${comparison.summary.priceChange >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                      {comparison.summary.priceChange >= 0 ? '+' : ''}€{comparison.summary.priceChange.toLocaleString()}
+                    <p
+                      className={`text-2xl font-bold ${
+                        comparison.summary.priceChange >= 0
+                          ? 'text-green-600'
+                          : 'text-red-600'
+                      }`}
+                    >
+                      {comparison.summary.priceChange >= 0 ? '+' : ''}
+                      {formatCurrency(comparison.summary.priceChange)}
                     </p>
                   </div>
                   <p className="text-sm text-muted-foreground">Price Change</p>
@@ -170,27 +211,35 @@ const RevisionComparisonDialog: React.FC<RevisionComparisonDialogProps> = ({
             </CardContent>
           </Card>
 
-          {/* Detailed Changes */}
           <Card>
             <CardHeader>
               <CardTitle>Detailed Changes ({comparison.changes.length})</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="space-y-3 max-h-96 overflow-auto">
+              <div className="max-h-96 space-y-3 overflow-auto">
                 {comparison.changes.map((change) => (
-                  <div key={change.id} className={`border rounded-lg p-3 ${getChangeColor(change.type)}`}>
+                  <div
+                    key={change.id}
+                    className={`rounded-lg border p-3 ${getChangeColor(change.type)}`}
+                  >
                     <div className="flex items-start justify-between">
                       <div className="flex items-start space-x-3">
                         {getChangeIcon(change.type)}
                         <div className="flex-1">
                           <p className="font-medium">{change.description}</p>
                           <p className="text-sm text-muted-foreground">
-                            Category: {change.category} • Field: {change.field}
+                            Category: {change.category} | Field: {change.field}
                           </p>
                           {change.oldValue && change.newValue && (
                             <div className="mt-2 text-sm">
-                              <p><span className="font-medium">Old:</span> {JSON.stringify(change.oldValue)}</p>
-                              <p><span className="font-medium">New:</span> {JSON.stringify(change.newValue)}</p>
+                              <p>
+                                <span className="font-medium">Old:</span>{' '}
+                                {JSON.stringify(change.oldValue)}
+                              </p>
+                              <p>
+                                <span className="font-medium">New:</span>{' '}
+                                {JSON.stringify(change.newValue)}
+                              </p>
                             </div>
                           )}
                         </div>
@@ -201,9 +250,9 @@ const RevisionComparisonDialog: React.FC<RevisionComparisonDialogProps> = ({
                     </div>
                   </div>
                 ))}
-                
+
                 {comparison.changes.length === 0 && (
-                  <p className="text-center text-muted-foreground py-8">
+                  <p className="py-8 text-center text-muted-foreground">
                     No changes detected between these revisions
                   </p>
                 )}
@@ -211,13 +260,7 @@ const RevisionComparisonDialog: React.FC<RevisionComparisonDialogProps> = ({
             </CardContent>
           </Card>
         </div>
-
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Close
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+      </DialogFrame>
     </Dialog>
   );
 };
@@ -226,7 +269,7 @@ const RevertConfirmDialog: React.FC<RevertConfirmDialogProps> = ({
   revision,
   open,
   onOpenChange,
-  onConfirm
+  onConfirm,
 }) => {
   const [reason, setReason] = useState('');
 
@@ -241,22 +284,33 @@ const RevertConfirmDialog: React.FC<RevertConfirmDialogProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+      <DialogFrame
+        title={
+          <span className="flex items-center gap-2">
             <RotateCcw className="h-5 w-5" />
             Revert to Version {revision.version}
-          </DialogTitle>
-          <DialogDescription>
-            This will create a new revision based on version {revision.version}. 
-            The current version will be preserved in the history.
-          </DialogDescription>
-        </DialogHeader>
-
+          </span>
+        }
+        description={`This creates a new revision based on version ${revision.version}. The current version stays in history.`}
+        width="max-w-xl"
+        minWidth={560}
+        onClose={() => onOpenChange(false)}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button onClick={handleConfirm} disabled={!reason.trim()}>
+              <RotateCcw className="mr-2 h-4 w-4" />
+              Revert
+            </Button>
+          </>
+        }
+      >
         <div className="space-y-4">
-          <div className="p-4 bg-yellow-50 dark:bg-yellow-900/20 rounded-lg">
+          <div className="rounded-lg bg-yellow-50 p-4 dark:bg-yellow-900/20">
             <div className="flex items-start space-x-2">
-              <AlertCircle className="h-4 w-4 text-yellow-600 mt-0.5" />
+              <AlertCircle className="mt-0.5 h-4 w-4 text-yellow-600" />
               <div>
                 <p className="text-sm font-medium">Important</p>
                 <p className="text-xs text-muted-foreground">
@@ -277,17 +331,7 @@ const RevertConfirmDialog: React.FC<RevertConfirmDialogProps> = ({
             />
           </div>
         </div>
-
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button onClick={handleConfirm} disabled={!reason.trim()}>
-            <RotateCcw className="h-4 w-4 mr-2" />
-            Revert
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+      </DialogFrame>
     </Dialog>
   );
 };
@@ -295,12 +339,14 @@ const RevertConfirmDialog: React.FC<RevertConfirmDialogProps> = ({
 export const QuoteRevisionManager: React.FC<QuoteRevisionManagerProps> = ({
   quoteId,
   onRevisionSelect,
-  onRevisionRevert
+  onRevisionRevert,
 }) => {
   const { toast } = useToast();
   const revisionService = QuoteRevisionService.getInstance();
-  
-  const [selectedRevisions, setSelectedRevisions] = useState<[string, string] | null>(null);
+
+  const [selectedRevisions, setSelectedRevisions] = useState<[string, string] | null>(
+    null,
+  );
   const [showComparison, setShowComparison] = useState(false);
   const [revertRevision, setRevertRevision] = useState<QuoteRevision | null>(null);
   const [showRevertDialog, setShowRevertDialog] = useState(false);
@@ -325,38 +371,44 @@ export const QuoteRevisionManager: React.FC<QuoteRevisionManagerProps> = ({
     const newRevision = revisionService.revertToRevision(revertRevision.id, reason);
     if (newRevision) {
       toast({
-        title: "Revision reverted",
+        title: 'Revision reverted',
         description: `Successfully reverted to version ${revertRevision.version}`,
       });
-      
-      if (onRevisionRevert) {
-        onRevisionRevert(newRevision);
-      }
+
+      onRevisionRevert?.(newRevision);
     }
-    
+
     setShowRevertDialog(false);
     setRevertRevision(null);
   };
 
   const getStatusIcon = (status: string) => {
     switch (status) {
-      case 'active': return <CheckCircle className="h-4 w-4 text-green-600" />;
-      case 'superseded': return <Clock className="h-4 w-4 text-orange-600" />;
-      case 'archived': return <Archive className="h-4 w-4 text-gray-600" />;
-      default: return <FileText className="h-4 w-4" />;
+      case 'active':
+        return <CheckCircle className="h-4 w-4 text-green-600" />;
+      case 'superseded':
+        return <Clock className="h-4 w-4 text-orange-600" />;
+      case 'archived':
+        return <Archive className="h-4 w-4 text-gray-600" />;
+      default:
+        return <FileText className="h-4 w-4" />;
     }
   };
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'active': return 'default';
-      case 'superseded': return 'secondary';
-      case 'archived': return 'outline';
-      default: return 'outline';
+      case 'active':
+        return 'default';
+      case 'superseded':
+        return 'secondary';
+      case 'archived':
+        return 'outline';
+      default:
+        return 'outline';
     }
   };
 
-  const comparison = selectedRevisions 
+  const comparison = selectedRevisions
     ? revisionService.compareRevisions(selectedRevisions[0], selectedRevisions[1])
     : null;
 
@@ -371,8 +423,7 @@ export const QuoteRevisionManager: React.FC<QuoteRevisionManagerProps> = ({
         </div>
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center space-x-2">
@@ -403,7 +454,7 @@ export const QuoteRevisionManager: React.FC<QuoteRevisionManagerProps> = ({
               <Euro className="h-4 w-4 text-green-600" />
               <div>
                 <p className="text-2xl font-bold">
-                  €{currentRevision?.summary.grossAmount.toLocaleString() || '0'}
+                  {formatCurrency(currentRevision?.summary.grossAmount || 0)}
                 </p>
                 <p className="text-xs text-muted-foreground">Current Value</p>
               </div>
@@ -416,7 +467,9 @@ export const QuoteRevisionManager: React.FC<QuoteRevisionManagerProps> = ({
             <div className="flex items-center space-x-2">
               <User className="h-4 w-4 text-purple-600" />
               <div>
-                <p className="text-2xl font-bold">{currentRevision?.createdBy || 'Unknown'}</p>
+                <p className="text-2xl font-bold">
+                  {currentRevision?.createdBy || 'Unknown'}
+                </p>
                 <p className="text-xs text-muted-foreground">Last Modified By</p>
               </div>
             </div>
@@ -424,56 +477,48 @@ export const QuoteRevisionManager: React.FC<QuoteRevisionManagerProps> = ({
         </Card>
       </div>
 
-      {/* Revision Timeline */}
       <Card>
         <CardHeader>
           <CardTitle>Revision History</CardTitle>
-          <CardDescription>
-            All versions and changes for this quote
-          </CardDescription>
+          <CardDescription>All versions and changes for this quote</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
             {revisions.map((revision, index) => (
-              <div key={revision.id} className="flex items-center space-x-4 p-4 border rounded-lg">
-                <div className="flex-shrink-0">
-                  {getStatusIcon(revision.status)}
-                </div>
-                
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center space-x-2 mb-1">
+              <div
+                key={revision.id}
+                className="flex items-center space-x-4 rounded-lg border p-4"
+              >
+                <div className="flex-shrink-0">{getStatusIcon(revision.status)}</div>
+
+                <div className="min-w-0 flex-1">
+                  <div className="mb-1 flex items-center space-x-2">
                     <h4 className="font-semibold">Version {revision.version}</h4>
                     <Badge variant={getStatusColor(revision.status)}>
                       {revision.status}
                     </Badge>
-                    {revision.isCurrentVersion && (
-                      <Badge variant="default">Current</Badge>
-                    )}
+                    {revision.isCurrentVersion && <Badge variant="default">Current</Badge>}
                   </div>
-                  
-                  <p className="text-sm text-muted-foreground mb-2">
-                    {revision.reason}
-                  </p>
-                  
+
+                  <p className="mb-2 text-sm text-muted-foreground">{revision.reason}</p>
+
                   <div className="flex items-center space-x-4 text-xs text-muted-foreground">
                     <span className="flex items-center">
-                      <Clock className="h-3 w-3 mr-1" />
+                      <Clock className="mr-1 h-3 w-3" />
                       {new Date(revision.createdAt).toLocaleString('de-DE')}
                     </span>
                     <span className="flex items-center">
-                      <User className="h-3 w-3 mr-1" />
+                      <User className="mr-1 h-3 w-3" />
                       {revision.createdBy}
                     </span>
                     <span className="flex items-center">
-                      <Euro className="h-3 w-3 mr-1" />
-                      €{revision.summary.grossAmount.toLocaleString()}
+                      <Euro className="mr-1 h-3 w-3" />
+                      {formatCurrency(revision.summary.grossAmount)}
                     </span>
-                    {revision.changes.length > 0 && (
-                      <span>{revision.changesSummary}</span>
-                    )}
+                    {revision.changes.length > 0 && <span>{revision.changesSummary}</span>}
                   </div>
                 </div>
-                
+
                 <div className="flex items-center space-x-2">
                   <Button
                     variant="ghost"
@@ -482,17 +527,19 @@ export const QuoteRevisionManager: React.FC<QuoteRevisionManagerProps> = ({
                   >
                     <Eye className="h-4 w-4" />
                   </Button>
-                  
+
                   {index < revisions.length - 1 && (
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => handleCompareRevisions(revisions[index + 1].id, revision.id)}
+                      onClick={() =>
+                        handleCompareRevisions(revisions[index + 1].id, revision.id)
+                      }
                     >
                       <GitBranch className="h-4 w-4" />
                     </Button>
                   )}
-                  
+
                   {!revision.isCurrentVersion && (
                     <Button
                       variant="ghost"
@@ -505,10 +552,10 @@ export const QuoteRevisionManager: React.FC<QuoteRevisionManagerProps> = ({
                 </div>
               </div>
             ))}
-            
+
             {revisions.length === 0 && (
-              <div className="text-center py-8 text-muted-foreground">
-                <FileText className="h-12 w-12 mx-auto mb-4 opacity-50" />
+              <div className="py-8 text-center text-muted-foreground">
+                <FileText className="mx-auto mb-4 h-12 w-12 opacity-50" />
                 <p>No revisions found for this quote</p>
               </div>
             )}
@@ -516,14 +563,12 @@ export const QuoteRevisionManager: React.FC<QuoteRevisionManagerProps> = ({
         </CardContent>
       </Card>
 
-      {/* Comparison Dialog */}
       <RevisionComparisonDialog
         comparison={comparison}
         open={showComparison}
         onOpenChange={setShowComparison}
       />
 
-      {/* Revert Dialog */}
       <RevertConfirmDialog
         revision={revertRevision}
         open={showRevertDialog}

@@ -1,25 +1,36 @@
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Maximize2, Minimize2, Minus, X } from "lucide-react";
-import { DraftService } from "@/services/draftService";
-import { useDialogManager } from "@/contexts/DialogManagerContext";
+import { DialogLayerContext, useDialogManager } from "@/contexts/DialogManagerContext";
+import { DialogSafetyProvider, useDialogSafety } from './dialog-safety';
+import { useDialogFieldSafety } from '@/hooks/useDialogFieldSafety';
+import { fitDialogGeometry } from '@/domain/dialogWindowGeometry';
 
 import { cn } from "@/lib/utils";
 
 const Dialog = ({
   modal = false,
+  dirty,
+  busy,
+  confirmClose,
+  onOpenChange,
   ...props
 }: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Root> & {
   modal?: boolean;
-}) => <DialogPrimitive.Root modal={modal} {...props} />;
+  dirty?: boolean;
+  busy?: boolean;
+  confirmClose?: boolean;
+}) => {
+  const [internalOpen, setInternalOpen] = React.useState(props.defaultOpen ?? false);
+  const open = props.open ?? internalOpen;
+  const changeOpen = React.useCallback((next: boolean) => { if (props.open === undefined) setInternalOpen(next); onOpenChange?.(next); }, [onOpenChange, props.open]);
+  return <DialogSafetyProvider open={open} dirty={dirty} busy={busy} confirmClose={confirmClose} onOpenChange={changeOpen}>
+    {change => <DialogPrimitive.Root modal={modal} {...props} open={open} onOpenChange={change} />}
+  </DialogSafetyProvider>;
+};
 
 // Multi-window wrapper that allows multiple dialogs to be open simultaneously
-const MultiWindowDialog = ({
-  modal = false,
-  ...props
-}: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Root> & {
-  modal?: boolean;
-}) => <DialogPrimitive.Root modal={modal} {...props} />;
+const MultiWindowDialog = Dialog;
 
 const DialogTrigger = DialogPrimitive.Trigger;
 
@@ -48,132 +59,6 @@ const MIN_DIALOG_WIDTH = 320;
 const MIN_DIALOG_HEIGHT = 240;
 const DEFAULT_MAX_WIDTH = 1920;
 const DEFAULT_MAX_HEIGHT = 1200;
-let rawDialogCascadeIndex = 0;
-
-type DraftFieldValue =
-  | string
-  | boolean
-  | string[]
-  | { value: string; checked: boolean };
-
-type DraftSnapshot = Record<string, DraftFieldValue>;
-
-const getFieldKey = (element: Element, index: number) => {
-  const htmlElement = element as HTMLElement;
-  return (
-    htmlElement.getAttribute("data-autosave-key") ||
-    (htmlElement as HTMLInputElement).name ||
-    htmlElement.id ||
-    `field-${index}`
-  );
-};
-
-const serializeDraftFields = (container: HTMLElement): DraftSnapshot => {
-  const elements = container.querySelectorAll<
-    HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-  >("input, textarea, select");
-  const snapshot: DraftSnapshot = {};
-
-  elements.forEach((element, index) => {
-    if (element.hasAttribute("data-autosave-ignore") || element.disabled) {
-      return;
-    }
-
-    const key = getFieldKey(element, index);
-
-    if (element instanceof HTMLInputElement) {
-      if (element.type === "checkbox") {
-        snapshot[key] = element.checked;
-        return;
-      }
-
-      if (element.type === "radio") {
-        snapshot[key] = {
-          value: element.value,
-          checked: element.checked,
-        };
-        return;
-      }
-    }
-
-    if (element instanceof HTMLSelectElement && element.multiple) {
-      snapshot[key] = Array.from(element.selectedOptions).map(
-        (option) => option.value,
-      );
-      return;
-    }
-
-    snapshot[key] = element.value;
-  });
-
-  return snapshot;
-};
-
-const applyDraftFields = (container: HTMLElement, snapshot: DraftSnapshot) => {
-  const elements = container.querySelectorAll<
-    HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-  >("input, textarea, select");
-
-  elements.forEach((element, index) => {
-    if (element.hasAttribute("data-autosave-ignore") || element.disabled) {
-      return;
-    }
-
-    const key = getFieldKey(element, index);
-    const value = snapshot[key];
-
-    if (value === undefined) {
-      return;
-    }
-
-    if (element instanceof HTMLInputElement) {
-      if (element.type === "checkbox" && typeof value === "boolean") {
-        element.checked = value;
-        element.dispatchEvent(new Event("change", { bubbles: true }));
-        return;
-      }
-
-      if (
-        element.type === "radio" &&
-        typeof value === "object" &&
-        value !== null &&
-        "value" in value &&
-        "checked" in value
-      ) {
-        if (element.value === value.value) {
-          element.checked = Boolean(value.checked);
-          element.dispatchEvent(new Event("change", { bubbles: true }));
-        }
-        return;
-      }
-    }
-
-    if (
-      element instanceof HTMLSelectElement &&
-      element.multiple &&
-      Array.isArray(value)
-    ) {
-      Array.from(element.options).forEach((option) => {
-        option.selected = value.includes(option.value);
-      });
-      element.dispatchEvent(new Event("change", { bubbles: true }));
-      return;
-    }
-
-    if (typeof value === "string") {
-      element.value = value;
-      element.dispatchEvent(new Event("input", { bubbles: true }));
-      element.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-  });
-};
-
-const getCascadePosition = (): DialogContentPosition => {
-  rawDialogCascadeIndex = (rawDialogCascadeIndex + 1) % 8;
-  const offset = rawDialogCascadeIndex * 28;
-  return { x: offset - 84, y: offset - 48 };
-};
-
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
@@ -199,6 +84,8 @@ const DialogContent = React.forwardRef<
       initialPosition,
       disableMotionTransform,
       onMouseDown,
+      onFocusCapture,
+      onEscapeKeyDown,
       style,
       modal,
       autosave = true,
@@ -217,17 +104,18 @@ const DialogContent = React.forwardRef<
     } = useDialogManager();
 
     const isActive = activeDialogId === dialogId;
+    const [contentMounted, setContentMounted] = React.useState(false);
 
     React.useEffect(() => {
+      if (!contentMounted) return;
       registerDialog(dialogId);
       return () => unregisterDialog(dialogId);
-    }, [dialogId, registerDialog, unregisterDialog]);
+    }, [contentMounted, dialogId, registerDialog, unregisterDialog]);
 
     const zIndex = getZIndex(dialogId);
-    const draftStorageKey = autosaveKey || `dialog-draft-${dialogId}`;
 
     const [position, setPosition] = React.useState<DialogContentPosition>(
-      initialPosition ?? getCascadePosition()
+      initialPosition ?? { x: 0, y: 0 }
     );
     const [dimensions, setDimensions] = React.useState<{
       width?: number;
@@ -250,7 +138,18 @@ const DialogContent = React.forwardRef<
       direction: "se",
     });
     const contentRef = React.useRef<HTMLDivElement | null>(null);
-    const draftSaveTimeoutRef = React.useRef<number | null>(null);
+    const fieldSafety = useDialogFieldSafety(contentRef, contentMounted, autosave, autosaveKey);
+    const { requestClose } = useDialogSafety();
+    React.useEffect(() => {
+      if (!isActive) return;
+      const escape = () => {
+        const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+        onEscapeKeyDown?.(event);
+        if (!event.defaultPrevented) requestClose();
+      };
+      window.addEventListener('bauplan:close-active-dialog', escape);
+      return () => window.removeEventListener('bauplan:close-active-dialog', escape);
+    }, [isActive, onEscapeKeyDown, requestClose]);
     const previousWindowRef = React.useRef<{
       width?: number;
       height?: number;
@@ -266,6 +165,7 @@ const DialogContent = React.forwardRef<
     const setRefs = React.useCallback(
       (node: HTMLDivElement | null) => {
         contentRef.current = node;
+        setContentMounted(Boolean(node));
         if (typeof ref === "function") {
           ref(node);
         } else if (ref) {
@@ -281,57 +181,6 @@ const DialogContent = React.forwardRef<
       }
     }, [initialPosition]);
 
-    React.useEffect(() => {
-      if (!autosave || !contentRef.current) return;
-
-      let cancelled = false;
-      const timeoutId = window.setTimeout(async () => {
-        const savedDraft = await DraftService.load<DraftSnapshot>(draftStorageKey);
-        if (!savedDraft || cancelled || !contentRef.current) {
-          return;
-        }
-
-        applyDraftFields(contentRef.current, savedDraft);
-      }, 80);
-
-      return () => {
-        cancelled = true;
-        window.clearTimeout(timeoutId);
-      };
-    }, [autosave, draftStorageKey]);
-
-    React.useEffect(() => {
-      if (!autosave || !contentRef.current) return;
-
-      const saveDraft = () => {
-        if (!contentRef.current) return;
-        const snapshot = serializeDraftFields(contentRef.current);
-        void DraftService.save(draftStorageKey, snapshot);
-      };
-
-      const scheduleSave = () => {
-        if (draftSaveTimeoutRef.current) {
-          window.clearTimeout(draftSaveTimeoutRef.current);
-        }
-
-        draftSaveTimeoutRef.current = window.setTimeout(saveDraft, 300);
-      };
-
-      const element = contentRef.current;
-      element.addEventListener("input", scheduleSave, true);
-      element.addEventListener("change", scheduleSave, true);
-      window.addEventListener("beforeunload", saveDraft);
-
-      return () => {
-        if (draftSaveTimeoutRef.current) {
-          window.clearTimeout(draftSaveTimeoutRef.current);
-        }
-        saveDraft();
-        element.removeEventListener("input", scheduleSave, true);
-        element.removeEventListener("change", scheduleSave, true);
-        window.removeEventListener("beforeunload", saveDraft);
-      };
-    }, [autosave, draftStorageKey]);
 
     const startDrag = React.useCallback(
       (event: React.MouseEvent) => {
@@ -373,10 +222,12 @@ const DialogContent = React.forwardRef<
         if (interactionMode === "drag" && draggable) {
           const deltaX = event.screenX - dragOriginRef.current.screenX;
           const deltaY = event.screenY - dragOriginRef.current.screenY;
-          setPosition({
+          const rect = contentRef.current?.getBoundingClientRect();
+          const fitted = fitDialogGeometry({ width: rect?.width || MIN_DIALOG_WIDTH, height: rect?.height || MIN_DIALOG_HEIGHT,
             x: dragOriginRef.current.x + deltaX,
             y: dragOriginRef.current.y + deltaY,
-          });
+          }, { width: window.innerWidth, height: window.innerHeight });
+          setPosition({ x: fitted.x, y: fitted.y });
           return;
         }
 
@@ -434,8 +285,9 @@ const DialogContent = React.forwardRef<
             nextY = positionY - heightDelta / 2;
           }
 
-          setDimensions({ width: nextWidth, height: nextHeight });
-          setPosition({ x: nextX, y: nextY });
+          const fitted = fitDialogGeometry({ width: nextWidth, height: nextHeight, x: nextX, y: nextY }, { width: window.innerWidth, height: window.innerHeight });
+          setDimensions({ width: fitted.width, height: fitted.height });
+          setPosition({ x: fitted.x, y: fitted.y });
         }
       };
 
@@ -470,6 +322,7 @@ const DialogContent = React.forwardRef<
         onMouseDown?.(event);
         if (event.defaultPrevented || !draggable) return;
         const target = event.target as HTMLElement;
+        if (target.closest('button, input, textarea, select, a, [role="button"], [data-dialog-drag-ignore]')) return;
         const handle = target?.closest("[data-dialog-drag-handle]");
         const isDialogBackground = target === event.currentTarget;
 
@@ -493,6 +346,9 @@ const DialogContent = React.forwardRef<
 
     const combinedStyle: React.CSSProperties = {
       ...(style ?? {}),
+      // Generic enter keyframes also animate transform and otherwise override
+      // the centered/manual geometry during the first frame of an opening window.
+      ...(shouldDisableTransformAnimation ? { animation: 'none' } : {}),
       ...((draggable || resizable || isMaximized) && !disableMotionTransform
         ? {
             transform: isMaximized ? "translate(-50%, -50%)" : transformValue,
@@ -512,10 +368,10 @@ const DialogContent = React.forwardRef<
             maxHeight: "72px",
           }
         : {}),
-      ...(resizable && typeof dimensions.width === "number"
+      ...(resizable && !isMaximized && typeof dimensions.width === "number"
         ? { width: `${dimensions.width}px` }
         : {}),
-      ...(resizable && typeof dimensions.height === "number"
+      ...(resizable && !isMaximized && !isMinimized && typeof dimensions.height === "number"
         ? { height: `${dimensions.height}px` }
         : {}),
     };
@@ -549,16 +405,33 @@ const DialogContent = React.forwardRef<
       );
     };
 
+    React.useEffect(() => {
+      if (!contentMounted || disableMotionTransform) return;
+      const keepVisible = () => {
+        if (!contentRef.current || windowState !== 'normal') return;
+        const rect = contentRef.current.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const fitted = fitDialogGeometry({ width: rect.width, height: rect.height, x: position.x, y: position.y }, { width: window.innerWidth, height: window.innerHeight });
+        setPosition(current => current.x === fitted.x && current.y === fitted.y ? current : { x: fitted.x, y: fitted.y });
+        if (rect.width > fitted.width || rect.height > fitted.height) setDimensions({ width: fitted.width, height: fitted.height });
+      };
+      keepVisible();
+      window.addEventListener('resize', keepVisible);
+      return () => window.removeEventListener('resize', keepVisible);
+    }, [contentMounted, disableMotionTransform, position.x, position.y, windowState]);
+
     return (
-      <DialogPortal>
+      <DialogLayerContext.Provider value={zIndex}><DialogPortal>
         {modal && <DialogOverlay />}
         <DialogPrimitive.Content
           ref={setRefs}
+          data-dialog-id={dialogId}
           className={cn(
-            "fixed left-1/2 z-[101] grid w-[95vw] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-0 rounded-[calc(var(--radius)*1.5)] border border-border/50 bg-card/95 backdrop-blur-xl shadow-layered-xl transition-all duration-300 ease-out max-h-[95vh] overflow-hidden",
+            // Geometry must settle immediately: viewport clamping must never capture an animated intermediate size.
+            "dialog-container fixed left-1/2 z-[101] grid w-[95vw] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-0 rounded-[calc(var(--radius)*1.5)] border border-border bg-card text-card-foreground shadow-layered-xl transition-[box-shadow,border-color,background-color] duration-300 ease-out max-h-[95vh] overflow-hidden",
             isActive
               ? "border-primary/50 ring-1 ring-primary/20 shadow-primary/10"
-              : "opacity-90 grayscale-[0.2]",
+              : "shadow-lg",
             shouldDisableTransformAnimation || isMaximized ? "top-1/2" : "top-[40%]",
             shouldDisableTransformAnimation
               ? "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0"
@@ -572,16 +445,26 @@ const DialogContent = React.forwardRef<
           onInteractOutside={
             preventOutsideClose ? (e) => e.preventDefault() : undefined
           }
-          onEscapeKeyDown={
-            preventOutsideClose ? (e) => e.preventDefault() : undefined
-          }
+          onEscapeKeyDown={event => {
+            if (isActive) onEscapeKeyDown?.(event);
+            else { event.preventDefault(); window.dispatchEvent(new Event('bauplan:close-active-dialog')); }
+          }}
           onMouseDown={(e) => {
             handleContentMouseDown(e);
             focusDialog(dialogId);
           }}
+          onFocusCapture={(e) => {
+            focusDialog(dialogId);
+            onFocusCapture?.(e);
+          }}
           style={{ ...combinedStyle, zIndex }}
           {...props}
         >
+          {fieldSafety.available && <div role="status" className="border-b bg-muted p-3 text-sm" data-dialog-drag-ignore>
+            <p>Ein Zwischenentwurf ist in dieser Sitzung vorhanden. Wiederherstellen ersetzt passende Eingabefelder; Dateien und Unterschriften sind nicht enthalten.</p>
+            <div className="mt-2 flex flex-wrap gap-3"><button type="button" className="underline" onClick={fieldSafety.restore}>Zwischenentwurf wiederherstellen</button><button type="button" className="underline" onClick={fieldSafety.discard}>Zwischenentwurf verwerfen</button></div>
+          </div>}
+          {fieldSafety.status && <p role="status" className="px-4 py-2 text-xs text-muted-foreground">{fieldSafety.status === 'failed' ? 'Zwischensicherung fehlgeschlagen. Fenster offen lassen und Eingaben regulär speichern.' : fieldSafety.status === 'restored' ? 'Zwischenentwurf wiederhergestellt – bitte vor dem Speichern prüfen.' : 'Eingabefelder in dieser Sitzung zwischengesichert.'}</p>}
           {children}
           {!hideDefaultClose && (
             <div
@@ -608,13 +491,15 @@ const DialogContent = React.forwardRef<
                   <Maximize2 className="h-4 w-4" aria-hidden="true" />
                 )}
               </button>
-              <DialogPrimitive.Close
+              <button
+                type="button"
+                onClick={() => requestClose()}
                 aria-label="Dialog schliessen"
                 className="rounded-[var(--radius)] border border-transparent p-1.5 text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-1 focus:ring-offset-background disabled:pointer-events-none"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
                 <span className="sr-only">Schliessen</span>
-              </DialogPrimitive.Close>
+              </button>
             </div>
           )}
 
@@ -695,17 +580,18 @@ const DialogContent = React.forwardRef<
             </>
           )}
         </DialogPrimitive.Content>
-      </DialogPortal>
+      </DialogPortal></DialogLayerContext.Provider>
     );
   }
 );
 DialogContent.displayName = DialogPrimitive.Content.displayName;
 
-const DialogHeader = ({
+const DialogHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(({
   className,
   ...props
-}: React.HTMLAttributes<HTMLDivElement>) => (
+}, ref) => (
   <div
+    ref={ref}
     className={cn(
       "flex flex-col space-y-1.5 border-b border-border/50 bg-background/50 px-4 pb-3 pt-4 pr-24 text-center sm:px-6 sm:text-left cursor-move",
       className
@@ -713,21 +599,22 @@ const DialogHeader = ({
     data-dialog-drag-handle
     {...props}
   />
-);
+));
 DialogHeader.displayName = "DialogHeader";
 
-const DialogFooter = ({
+const DialogFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(({
   className,
   ...props
-}: React.HTMLAttributes<HTMLDivElement>) => (
+}, ref) => (
   <div
+    ref={ref}
     className={cn(
-      "flex flex-col-reverse border-t border-border/50 bg-muted/20 px-4 pb-4 pt-4 sm:flex-row sm:justify-end sm:space-x-2 sm:px-6",
+      "dialog-footer flex flex-col-reverse gap-2 border-t border-border/50 bg-muted/20 px-4 pb-4 pt-4 dialog-sm:flex-row dialog-sm:flex-wrap dialog-sm:justify-end dialog-sm:px-6",
       className
     )}
     {...props}
   />
-);
+));
 DialogFooter.displayName = "DialogFooter";
 
 const DialogTitle = React.forwardRef<

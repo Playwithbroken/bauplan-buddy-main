@@ -110,11 +110,12 @@ export const DeliveryNoteForm: React.FC<DeliveryNoteFormProps> = ({
   }, [createDraftDeliveryNote, getFormValidationMessage, setIsGeneratingPdf, toast]);
 
   return (
-    <div className="space-y-6">
+    <div className="dialog-container space-y-6">
       <form onSubmit={handleSubmit} id="delivery-note-form">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 dialog-lg:grid-cols-2 gap-6">
           <DeliveryNoteCustomerSection
             data={formData}
+            locked={Boolean(initialData?.projectId && initialData?.customerId)}
             onChange={(field, value) => updateField(field, value)}
           />
           <DeliveryNoteDetailsSection

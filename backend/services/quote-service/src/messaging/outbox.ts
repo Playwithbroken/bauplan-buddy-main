@@ -15,7 +15,7 @@ worker.start();
 
 const isInMemoryPublisher = publisher instanceof InMemoryPublisher;
 
-const shutdown = async () => {
+export const shutdown = async () => {
   worker.stop();
   await Promise.allSettled([cleanupStore(), cleanupPublisher()]);
 };

@@ -1,4 +1,9 @@
 // Jest setup: polyfills and global mocks
+import { TextEncoder } from 'node:util';
+
+if (typeof globalThis.TextEncoder === 'undefined') {
+  Object.defineProperty(globalThis, 'TextEncoder', { value: TextEncoder, configurable: true, writable: true });
+}
 
 // ResizeObserver polyfill for Radix ScrollArea
 class ResizeObserverMock {

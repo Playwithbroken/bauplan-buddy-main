@@ -1,0 +1,7 @@
+{
+  "appUrl": "https://staging.example.invalid",
+  "apiUrl": "https://api-staging.example.invalid/api",
+  "supabaseUrl": "https://auth-staging.example.invalid",
+  "supabaseAnonKey": "",
+  "isolatedDataAcknowledgement": ""
+}

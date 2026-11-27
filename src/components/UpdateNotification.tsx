@@ -3,12 +3,18 @@
  * Zeigt verfügbare Updates an
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { X, Download, Info, AlertTriangle } from 'lucide-react';
 import { updateService } from '@/services/updateService';
+
+const UpdateRestartGuardDialog = lazy(() =>
+  import('@/components/UpdateRestartGuardDialog').then((m) => ({
+    default: m.UpdateRestartGuardDialog,
+  })),
+);
 
 interface UpdateCheck {
   hasUpdate: boolean;
@@ -30,6 +36,7 @@ interface UpdateCheck {
 const UpdateNotification: React.FC = () => {
   const [update, setUpdate] = useState<UpdateCheck | null>(null);
   const [showDetails, setShowDetails] = useState(false);
+  const [guardOpen, setGuardOpen] = useState(false);
 
   useEffect(() => {
     checkForUpdates();
@@ -44,7 +51,7 @@ const UpdateNotification: React.FC = () => {
   };
 
   const handleUpdate = () => {
-    updateService.applyUpdate();
+    setGuardOpen(true);
   };
 
   const handleDismiss = () => {
@@ -165,6 +172,20 @@ const UpdateNotification: React.FC = () => {
           </div>
         </CardContent>
       </Card>
+      {guardOpen ? (
+        <Suspense fallback={null}>
+          <UpdateRestartGuardDialog
+            open={guardOpen}
+            onOpenChange={setGuardOpen}
+            targetLabel="Anwendung aktualisieren"
+            versionLabel={update.latestVersion}
+            onConfirmRestart={() => {
+              setGuardOpen(false);
+              updateService.applyUpdate();
+            }}
+          />
+        </Suspense>
+      ) : null}
     </div>
   );
 };

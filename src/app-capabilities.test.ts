@@ -17,6 +17,8 @@ describe("app capabilities", () => {
     expect(capabilities.canImportDocuments).toBe(false);
     expect(capabilities.canLinkDocuments).toBe(false);
     expect(capabilities.canOpenDocuments).toBe(false);
+    expect(capabilities.canDeleteImportedDocuments).toBe(false);
+    expect(capabilities.canDeleteEInvoiceArtifacts).toBe(false);
     expect(capabilities.canCheckDesktopUpdates).toBe(false);
     expect(capabilities.showGlobalSearch).toBe(true);
   });
@@ -27,6 +29,8 @@ describe("app capabilities", () => {
       openFileDialog: jest.fn(),
       readFile: jest.fn(),
       writeFile: jest.fn(),
+      deleteImportedFile: jest.fn(),
+      deleteEInvoiceArtifact: jest.fn(),
       fileExists: jest.fn(),
       openPath: jest.fn(),
       checkForUpdates: jest.fn(),
@@ -42,6 +46,8 @@ describe("app capabilities", () => {
     expect(capabilities.canImportDocuments).toBe(true);
     expect(capabilities.canLinkDocuments).toBe(true);
     expect(capabilities.canOpenDocuments).toBe(true);
+    expect(capabilities.canDeleteImportedDocuments).toBe(true);
+    expect(capabilities.canDeleteEInvoiceArtifacts).toBe(true);
     expect(capabilities.canRestoreDocumentFiles).toBe(true);
     expect(capabilities.canCheckDesktopUpdates).toBe(true);
     expect(capabilities.showGlobalSearch).toBe(false);
@@ -62,6 +68,8 @@ describe("app capabilities", () => {
     expect(capabilities.canImportDocuments).toBe(false);
     expect(capabilities.canLinkDocuments).toBe(true);
     expect(capabilities.canOpenDocuments).toBe(false);
+    expect(capabilities.canDeleteImportedDocuments).toBe(false);
+    expect(capabilities.canDeleteEInvoiceArtifacts).toBe(false);
     expect(capabilities.canCheckDesktopUpdates).toBe(false);
   });
 });

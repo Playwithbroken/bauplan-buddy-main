@@ -1,4 +1,4 @@
-﻿import React, { useState } from "react";
+import React from "react";
 import {
   Card,
   CardContent,
@@ -22,12 +22,7 @@ import {
 } from "@/components/ui/select";
 import {
   MultiWindowDialog,
-  Dialog,
-  DialogContent,
   DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
 } from "@/components/ui/dialog";
 import { DialogFrame } from "@/components/ui/dialog-frame";
 import { LayoutWithSidebar } from "@/components/LayoutWithSidebar";
@@ -47,187 +42,37 @@ import {
   Clock,
   AlertTriangle,
 } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
 import {
-  NotificationService,
-  Notification,
-} from "@/services/notificationService";
+  type Supplier,
+  type SupplyChainEvent,
+  useSuppliersPageState,
+} from "@/components/supplier/useSuppliersPageState";
+import { PageHeaderCard, PageKpiGrid } from "@/components/ui/page-patterns";
 
-interface Supplier {
-  id: string;
-  companyName: string;
-  contactPerson: string;
-  email: string;
-  phone: string;
-  address: string;
-  city: string;
-  category:
-    | "materials"
-    | "services"
-    | "equipment"
-    | "subcontractor"
-    | "utilities"
-    | "other";
-  status: "active" | "inactive" | "pending" | "blocked";
-  rating: 1 | 2 | 3 | 4 | 5;
-  paymentTerms: string;
-  totalOrders: number;
-  totalAmount: number;
-  createdAt: string;
-}
-
-interface SupplyChainEvent {
-  id: string;
-  supplierId: string;
-  supplierName: string;
-  description: string;
-  reference: string;
-  eta: string;
-  status: "planned" | "in-transit" | "delayed" | "delivered";
-  risk: "low" | "medium" | "high";
-  lastUpdate: string;
-}
 const Suppliers = () => {
-  const { toast } = useToast();
-  const [activeTab, setActiveTab] = useState("overview");
-  const [searchTerm, setSearchTerm] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<string>("all");
-  const [showSupplierDialog, setShowSupplierDialog] = useState(false);
-  const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
-
-  // Mock data for suppliers
-  const [suppliers, setSuppliers] = useState<Supplier[]>([
-    {
-      id: "SUP-001",
-      companyName: "Baustoff Weber GmbH",
-      contactPerson: "Hans Weber",
-      email: "hans.weber@baustoff-weber.de",
-      phone: "+49 89 123456",
-      address: "Industriestraße 15",
-      city: "München",
-      category: "materials",
-      status: "active",
-      rating: 5,
-      paymentTerms: "30 Tage netto",
-      totalOrders: 45,
-      totalAmount: 125000,
-      createdAt: "2024-01-15",
-    },
-    {
-      id: "SUP-002",
-      companyName: "Elektro Schmidt & Co.",
-      contactPerson: "Maria Schmidt",
-      email: "maria@elektro-schmidt.com",
-      phone: "+49 30 987654",
-      address: "Alexanderplatz 8",
-      city: "Berlin",
-      category: "services",
-      status: "active",
-      rating: 4,
-      paymentTerms: "14 Tage netto",
-      totalOrders: 23,
-      totalAmount: 78000,
-      createdAt: "2024-01-20",
-    },
-    {
-      id: "SUP-003",
-      companyName: "Dachdeckerei Nord",
-      contactPerson: "Peter Hansen",
-      email: "info@dachdeckerei-nord.de",
-      phone: "+49 40 555123",
-      address: "Hafenstraße 42",
-      city: "Hamburg",
-      category: "subcontractor",
-      status: "active",
-      rating: 5,
-      paymentTerms: "Sofort nach Abnahme",
-      totalOrders: 12,
-      totalAmount: 65000,
-      createdAt: "2024-02-01",
-    },
-  ]);
-
-  const [formData, setFormData] = useState<Partial<Supplier>>({
-    companyName: "",
-    contactPerson: "",
-    email: "",
-    phone: "",
-    address: "",
-    city: "",
-    category: "materials",
-    status: "active",
-    rating: 3,
-    paymentTerms: "30 Tage netto",
-  });
-
-  const filteredSuppliers = suppliers.filter((supplier) => {
-    const matchesSearch =
-      supplier.companyName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      supplier.contactPerson.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      supplier.email.toLowerCase().includes(searchTerm.toLowerCase());
-
-    const matchesCategory =
-      selectedCategory === "all" || supplier.category === selectedCategory;
-
-    return matchesSearch && matchesCategory;
-  });
-
-  const supplyChainEvents: SupplyChainEvent[] = [
-    {
-      id: "SC-001",
-      supplierId: "SUP-001",
-      supplierName: "Baustoff Weber GmbH",
-      description: "Betonstahl Lieferung fuer Rohbau Abschnitt A",
-      reference: "PO-2024-341",
-      eta: "2024-09-30T08:00:00Z",
-      status: "in-transit",
-      risk: "medium",
-      lastUpdate: "2024-09-26T12:30:00Z",
-    },
-    {
-      id: "SC-002",
-      supplierId: "SUP-002",
-      supplierName: "Elektro Schmidt & Co.",
-      description: "Elektroverteiler und Kabelsaetze fuer Ausbau",
-      reference: "PO-2024-356",
-      eta: "2024-09-28T06:30:00Z",
-      status: "delayed",
-      risk: "high",
-      lastUpdate: "2024-09-27T17:45:00Z",
-    },
-    {
-      id: "SC-003",
-      supplierId: "SUP-003",
-      supplierName: "Dachdeckerei Nord",
-      description: "Abdichtungselemente fuer Dachphase 2",
-      reference: "PO-2024-362",
-      eta: "2024-10-02T09:15:00Z",
-      status: "planned",
-      risk: "low",
-      lastUpdate: "2024-09-25T09:00:00Z",
-    },
-  ];
-
-  const supplyChainSummary = {
-    planned: supplyChainEvents.filter((event) => event.status === "planned")
-      .length,
-    inTransit: supplyChainEvents.filter(
-      (event) => event.status === "in-transit"
-    ).length,
-    delayed: supplyChainEvents.filter((event) => event.status === "delayed")
-      .length,
-    delivered: supplyChainEvents.filter((event) => event.status === "delivered")
-      .length,
-  };
-
-  const upcomingDeliveries = [...supplyChainEvents]
-    .filter((event) => event.status !== "delivered")
-    .sort((a, b) => new Date(a.eta).getTime() - new Date(b.eta).getTime());
-
-  const highRiskEvents = supplyChainEvents.filter(
-    (event) => event.status === "delayed" || event.risk === "high"
-  );
-
+  const {
+    activeTab,
+    setActiveTab,
+    searchTerm,
+    setSearchTerm,
+    selectedCategory,
+    setSelectedCategory,
+    showSupplierDialog,
+    setShowSupplierDialog,
+    editingSupplier,
+    suppliers,
+    formData,
+    setFormData,
+    filteredSuppliers,
+    supplyChainSummary,
+    upcomingDeliveries,
+    highRiskEvents,
+    handleNotifyLogistics,
+    handleSaveSupplier,
+    handleEditSupplier,
+    handleNewSupplier,
+    handleDeleteSupplier,
+  } = useSuppliersPageState();
   const getStatusBadgeClasses = (status: SupplyChainEvent["status"]) => {
     switch (status) {
       case "delayed":
@@ -261,100 +106,6 @@ const Suppliers = () => {
       hour: "2-digit",
       minute: "2-digit",
     });
-
-  const handleNotifyLogistics = (event: SupplyChainEvent) => {
-    const priority =
-      event.status === "delayed" || event.risk === "high" ? "high" : "medium";
-    const type = event.status === "delayed" ? "overdue" : "system";
-
-    const notification: Notification = {
-      id: `supply-${event.id}-${Date.now()}`,
-      appointmentId: event.id,
-      type,
-      title: `Lieferkette: ${
-        event.status === "delayed" ? "Verzoegerung" : "Update"
-      }`,
-      message: `${event.supplierName}: ${event.description} (${event.reference}) - Status ${event.status}.`,
-      timestamp: new Date().toISOString(),
-      read: false,
-      reminderTime: 0,
-      priority,
-    };
-
-    NotificationService.saveNotification(notification);
-    toast({
-      title: "Feldteams informiert",
-      description: `${event.reference} wurde an die Einsatzplanung gemeldet.`,
-    });
-  };
-
-  const handleSaveSupplier = () => {
-    if (!formData.companyName || !formData.contactPerson || !formData.email) {
-      toast({
-        title: "Unvollständige Angaben",
-        description: "Bitte füllen Sie alle Pflichtfelder aus.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    const supplierData: Supplier = {
-      id:
-        editingSupplier?.id ||
-        `SUP-${String(suppliers.length + 1).padStart(3, "0")}`,
-      companyName: formData.companyName!,
-      contactPerson: formData.contactPerson!,
-      email: formData.email!,
-      phone: formData.phone || "",
-      address: formData.address || "",
-      city: formData.city || "",
-      category: formData.category || "materials",
-      status: formData.status || "active",
-      rating: formData.rating || 3,
-      paymentTerms: formData.paymentTerms || "30 Tage netto",
-      totalOrders: editingSupplier?.totalOrders || 0,
-      totalAmount: editingSupplier?.totalAmount || 0,
-      createdAt:
-        editingSupplier?.createdAt || new Date().toISOString().split("T")[0],
-    };
-
-    if (editingSupplier) {
-      setSuppliers((prev) =>
-        prev.map((s) => (s.id === editingSupplier.id ? supplierData : s))
-      );
-      toast({
-        title: "Lieferant aktualisiert",
-        description: `${supplierData.companyName} wurde erfolgreich aktualisiert.`,
-      });
-    } else {
-      setSuppliers((prev) => [...prev, supplierData]);
-      toast({
-        title: "Lieferant hinzugefügt",
-        description: `${supplierData.companyName} wurde erfolgreich hinzugefügt.`,
-      });
-    }
-
-    setShowSupplierDialog(false);
-    setEditingSupplier(null);
-    setFormData({
-      companyName: "",
-      contactPerson: "",
-      email: "",
-      phone: "",
-      address: "",
-      city: "",
-      category: "materials",
-      status: "active",
-      rating: 3,
-      paymentTerms: "30 Tage netto",
-    });
-  };
-
-  const handleEditSupplier = (supplier: Supplier) => {
-    setFormData(supplier);
-    setEditingSupplier(supplier);
-    setShowSupplierDialog(true);
-  };
 
   const getCategoryLabel = (category: string) => {
     const labels = {
@@ -407,19 +158,20 @@ const Suppliers = () => {
         { label: "Lieferanten" },
       ]}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Page Header */}
-        <div className="mb-8">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        <PageHeaderCard
+          className="mb-8"
+          eyebrow="Lieferkette"
+          title={
+            <span className="flex items-center gap-3">
               <Building2 className="h-8 w-8 text-blue-600" />
-              <div>
-                <p className="text-gray-600 dark:text-gray-300">
-                  Lieferanten und Dienstleister verwalten
-                </p>
-              </div>
-            </div>
+              <span>Lieferanten</span>
+            </span>
+          }
+          description="Lieferanten, Dienstleister und risikorelevante Lieferkettenereignisse in einer gemeinsamen Uebersicht."
+          actions={
             <Button
+              className="w-full bg-blue-600 hover:bg-blue-700 sm:w-auto"
               onClick={() => {
                 setFormData({
                   companyName: "",
@@ -436,16 +188,15 @@ const Suppliers = () => {
                 setEditingSupplier(null);
                 setShowSupplierDialog(true);
               }}
-              className="bg-blue-600 hover:bg-blue-700"
             >
-              <Plus className="h-4 w-4 mr-2" />
+              <Plus className="mr-2 h-4 w-4" />
               Neuer Lieferant
             </Button>
-          </div>
-        </div>
+          }
+        />
 
         {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+        <PageKpiGrid className="mb-8">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">
@@ -514,7 +265,7 @@ const Suppliers = () => {
               </p>
             </CardContent>
           </Card>
-        </div>
+        </PageKpiGrid>
 
         {/* Supply Chain Overview */}
         <Card className="mb-8">
@@ -617,6 +368,7 @@ const Suppliers = () => {
             </div>
           </CardContent>
         </Card>
+
         {/* Main Content */}
         <Card>
           <CardHeader>
@@ -889,8 +641,11 @@ const Suppliers = () => {
                   <Label htmlFor="category">Kategorie</Label>
                   <Select
                     value={formData.category}
-                    onValueChange={(val: any) =>
-                      setFormData((prev) => ({ ...prev, category: val }))
+                    onValueChange={(val) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        category: val as Supplier["category"],
+                      }))
                     }
                   >
                     <SelectTrigger id="category">
@@ -915,8 +670,11 @@ const Suppliers = () => {
                   <Label htmlFor="status">Status</Label>
                   <Select
                     value={formData.status}
-                    onValueChange={(val: any) =>
-                      setFormData((prev) => ({ ...prev, status: val }))
+                    onValueChange={(val) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        status: val as Supplier["status"],
+                      }))
                     }
                   >
                     <SelectTrigger id="status">
@@ -961,7 +719,7 @@ const Suppliers = () => {
                       onClick={() =>
                         setFormData((prev) => ({
                           ...prev,
-                          rating: star as any,
+                          rating: star as Supplier["rating"],
                         }))
                       }
                     />

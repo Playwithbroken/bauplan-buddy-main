@@ -19,6 +19,7 @@ export interface ApiRequestOptions extends RequestInit {
   retries?: number;
   retryDelay?: number;
   params?: RequestParams;
+  responseType?: 'blob';
 }
 
 export class ApiError extends Error {
@@ -33,6 +34,12 @@ export class ApiError extends Error {
   }
 }
 
+/** Local cancellation, never an HTTP conflict or evidence of a rolled-back write. */
+export class ApiSessionChangedError extends Error {
+  readonly code = 'API_SESSION_CHANGED';
+  constructor() { super('Die Firmensitzung hat gewechselt. Bitte die aktuellen Daten neu laden.'); Object.setPrototypeOf(this, ApiSessionChangedError.prototype); }
+}
+
 class ApiClient {
   private readonly baseURL: string;
   private timeout = 30_000;
@@ -40,18 +47,43 @@ class ApiClient {
   private retryDelay = 1_000;
   private accessToken: string | null = null;
   private organizationId: string | null = null;
+  private identityVersion = 0;
+  private sessionBlocked = false;
   private unauthorizedHandler?: () => Promise<boolean>;
 
   constructor(baseURL: string = '/api') {
     this.baseURL = baseURL.replace(/\/+$/, '') || '/api';
   }
 
+  get baseUrl(): string {
+    return this.baseURL;
+  }
+
   setAccessToken(token: string | null) {
+    if (this.accessToken !== token) this.identityVersion++;
     this.accessToken = token;
+    if (token) this.sessionBlocked = false;
   }
 
   setOrganizationId(orgId: string | null) {
+    if (this.organizationId !== orgId) this.identityVersion++;
     this.organizationId = orgId;
+    if (orgId) this.sessionBlocked = false;
+  }
+
+  clearSession() {
+    this.identityVersion++;
+    this.accessToken = null; this.organizationId = null; this.unauthorizedHandler = undefined;
+    this.sessionBlocked = true;
+  }
+
+  captureIdentity(): () => boolean {
+    const version = this.identityVersion;
+    return () => this.identityVersion === version;
+  }
+
+  getOrganizationId(): string | null {
+    return this.organizationId;
   }
 
   setUnauthorizedHandler(handler?: () => Promise<boolean>) {
@@ -179,28 +211,38 @@ class ApiClient {
       retryDelay: retryDelayOverride,
       params,
       headers,
+      responseType,
       ...init
     } = options;
 
     const retryDelay = retryDelayOverride ?? this.retryDelay;
     const url = this.buildUrl(endpoint, params);
-    const resolvedHeaders = this.resolveHeaders(headers);
+    let expectedIdentity = this.identityVersion;
+    const ensureCurrent = () => { if (this.sessionBlocked || this.identityVersion !== expectedIdentity) throw new ApiSessionChangedError(); };
 
     let lastError: Error | null = null;
     let hasRetriedUnauthorized = false;
 
     for (let attempt = 0; attempt <= retries; attempt++) {
       try {
+        ensureCurrent();
         const response = await this.fetchWithTimeout(
           url,
           {
             ...init,
-            headers: resolvedHeaders,
+            cache: 'no-store',
+            headers: this.resolveHeaders(headers),
           },
           timeout
         );
+        ensureCurrent();
 
         if (response.ok) {
+          if (responseType === 'blob') {
+            const blob = await response.blob();
+            ensureCurrent();
+            return blob as unknown as T;
+          }
           if (response.status === 204) {
             return {} as T;
           }
@@ -208,7 +250,7 @@ class ApiClient {
           const contentType = response.headers.get('content-type') ?? '';
 
           if (contentType.includes('application/json')) {
-            return (await response.json()) as T;
+            const data = await response.json(); ensureCurrent(); return data as T;
           }
 
           if (
@@ -216,31 +258,41 @@ class ApiClient {
             contentType.includes('application/octet-stream')
           ) {
             const blob = await response.blob();
+            ensureCurrent();
             return blob as unknown as T;
           }
 
           if (contentType.startsWith('text/')) {
             const text = await response.text();
+            ensureCurrent();
             return (text as unknown) as T;
           }
 
           // Fallback: attempt to parse as JSON, otherwise return ArrayBuffer
           const raw = await response.arrayBuffer();
+          ensureCurrent();
           return raw as unknown as T;
         }
 
         const rawBody = await response.text().catch(() => '');
+        ensureCurrent();
         const apiError = this.createApiError(response, rawBody);
 
         if (response.status === 401) {
           if (this.unauthorizedHandler && !hasRetriedUnauthorized) {
             try {
+              const previousOrganization = this.organizationId, previousToken = this.accessToken;
               const handled = await this.unauthorizedHandler();
               if (handled) {
+                // Only the approved single token rotation may renew this request.
+                if (this.identityVersion !== expectedIdentity && !(this.identityVersion === expectedIdentity + 1 && this.organizationId === previousOrganization && this.accessToken && previousToken !== this.accessToken)) throw new ApiSessionChangedError();
+                expectedIdentity = this.identityVersion;
                 hasRetriedUnauthorized = true;
                 lastError = null;
+                attempt--;
                 continue;
               }
+              ensureCurrent();
             } catch (handlerError) {
               lastError = handlerError instanceof Error ? handlerError : new Error(String(handlerError));
               throw lastError;
@@ -256,6 +308,7 @@ class ApiClient {
         // For 5xx errors, attempt retry
         lastError = apiError;
       } catch (error) {
+        ensureCurrent();
         lastError = error instanceof Error ? error : new Error(String(error));
 
         const isTimeoutError =
@@ -277,6 +330,7 @@ class ApiClient {
       }
     }
 
+    ensureCurrent();
     throw (
       lastError ||
       new ApiError('Request failed', 500, 'UNKNOWN_ERROR')
@@ -329,7 +383,7 @@ class ApiClient {
 }
 
 const DEFAULT_BASE_URL =
-  getEnvVar('VITE_API_URL', 'http://localhost:3001/api/v1') ?? 'http://localhost:3001/api/v1';
+  getEnvVar('VITE_API_URL', 'http://localhost:4000/api') ?? 'http://localhost:4000/api';
 
 export const apiClient = new ApiClient(DEFAULT_BASE_URL);
 

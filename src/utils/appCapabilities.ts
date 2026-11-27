@@ -12,6 +12,8 @@ export type AppCapabilities = {
   canImportDocuments: boolean;
   canLinkDocuments: boolean;
   canOpenDocuments: boolean;
+  canDeleteImportedDocuments: boolean;
+  canDeleteEInvoiceArtifacts: boolean;
   canRestoreDocumentFiles: boolean;
   canCheckDesktopUpdates: boolean;
   showBetaNavigation: boolean;
@@ -33,6 +35,10 @@ export function getAppCapabilities(
   const canWriteFiles = Boolean(desktopApi?.writeFile);
   const canCheckFiles = Boolean(desktopApi?.fileExists);
   const canOpenFiles = Boolean(desktopApi?.openPath);
+  const canDeleteImportedFiles = Boolean(desktopApi?.deleteImportedFile);
+  const canDeleteEInvoiceArtifacts = Boolean(
+    desktopApi?.deleteEInvoiceArtifact,
+  );
 
   return {
     mode,
@@ -42,10 +48,20 @@ export function getAppCapabilities(
     canReadLocalFiles: Boolean(desktopApi?.isDesktop && canReadFiles),
     canWriteLocalFiles: Boolean(desktopApi?.isDesktop && canWriteFiles),
     canImportDocuments: Boolean(
-      desktopApi?.isDesktop && canPickFiles && canReadFiles && canWriteFiles,
+      desktopApi?.isDesktop &&
+        canPickFiles &&
+        canReadFiles &&
+        canWriteFiles &&
+        canDeleteImportedFiles,
     ),
     canLinkDocuments: Boolean(desktopApi?.isDesktop && canPickFiles),
     canOpenDocuments: Boolean(desktopApi?.isDesktop && canCheckFiles && canOpenFiles),
+    canDeleteImportedDocuments: Boolean(
+      desktopApi?.isDesktop && canDeleteImportedFiles,
+    ),
+    canDeleteEInvoiceArtifacts: Boolean(
+      desktopApi?.isDesktop && canDeleteEInvoiceArtifacts,
+    ),
     canRestoreDocumentFiles: Boolean(desktopApi?.isDesktop && canWriteFiles),
     canCheckDesktopUpdates: Boolean(desktopApi?.isDesktop && desktopApi.checkForUpdates),
     showBetaNavigation: isBetaSurface,
